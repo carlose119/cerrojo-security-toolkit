@@ -15,6 +15,10 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Domain: cerrojo-security-toolkit\n"
 
+#: src/Admin/FileIntegrityAdmin.php:397 src/Admin/FileIntegrityAdmin.php:422
+msgid "%1$d watched path(s) cannot be tracked at the stored footprint bound, so movements of those paths are not compared."
+msgstr "Hay %1$d ruta(s) vigilada(s) que no se pueden rastrear en el límite de huella almacenado, por lo que los movimientos de esas rutas no se comparan."
+
 #: src/Admin/FileIntegrityAdmin.php:246
 msgid "%d change(s) are currently marked known."
 msgstr "Hay %d cambio(s) marcados como conocidos actualmente."
@@ -112,8 +116,8 @@ msgid "Alerted about"
 msgstr "Alertado sobre"
 
 #: src/Admin/FileIntegrityAdmin.php:284
-msgid "Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert."
-msgstr "Las alertas están activadas, pero no hay ningún destinatario válido configurado, así que el ciclo no pudo enviar ninguna alerta."
+msgid "Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert. %1$d undelivered finding(s) are kept waiting for a configured recipient. Each cycle still hashes its next rotation slice."
+msgstr "Las alertas están activadas, pero no hay ningún destinatario válido configurado, así que el ciclo no pudo enviar ninguna alerta. %1$d hallazgo(s) sin entregar quedan a la espera de un destinatario configurado. Cada ciclo sigue calculando el hash de su siguiente segmento de rotación."
 
 #: src/Admin/FileIntegrityAdmin.php:506
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
@@ -1045,8 +1049,8 @@ msgid "The cycle could not store a baseline, so no comparison happened."
 msgstr "El ciclo no pudo almacenar una línea base, así que no se realizó ninguna comparación."
 
 #: src/Admin/FileIntegrityAdmin.php:283
-msgid "The cycle found changes and tried to send one alert email, but the mail transport failed. These changes remain unacknowledged and are attempted again on the next cycle; no alert went out."
-msgstr "El ciclo encontró cambios e intentó enviar un correo de alerta, pero el transporte de correo falló. Estos cambios quedan sin reconocer y se intentará enviarlos de nuevo en el siguiente ciclo; no salió ninguna alerta."
+msgid "The cycle found changes and tried to send one alert email, but the mail transport failed. %1$d undelivered finding(s) are kept waiting and are attempted again on the next cycle; no alert went out. Each cycle still hashes its next rotation slice, so the outage does not freeze the rotation."
+msgstr "El ciclo encontró cambios e intentó enviar un correo de alerta, pero el transporte de correo falló. %1$d hallazgo(s) sin entregar quedan a la espera y se intentará enviarlos de nuevo en el siguiente ciclo; no salió ninguna alerta. Cada ciclo sigue calculando el hash de su siguiente segmento de rotación, de modo que la interrupción no congela la rotación."
 
 #: src/Admin/FileIntegrityAdmin.php:282
 msgid "The cycle ran and compared the watched files with the stored baseline. There are no changes that still demand an alert in this record; that alone is not proof that the site remains clean."
@@ -1388,9 +1392,13 @@ msgstr "sin un endpoint de informes configurado."
 msgid "recorded"
 msgstr "registrado"
 
-#: src/Admin/FileIntegrityAdmin.php:331
-msgid "the capture was truncated at its file bound, so some watched files were not compared"
-msgstr "la captura se truncó en su límite de archivos, por lo que algunos archivos vigilados no se compararon"
+#: src/Admin/FileIntegrityAdmin.php:409
+msgid "Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported."
+msgstr "Todas las superficies vigiladas existían y no enumeraron ningún archivo vigilado, así que cada entrada almacenada de las superficies vigiladas se reporta como eliminada: así es como se reporta un borrado total del conjunto vigilado."
+
+#: src/Admin/FileIntegrityAdmin.php:423
+msgid "the stored footprint guard bounded the capture, so some watched paths were not compared"
+msgstr "el límite de huella almacenado acotó la captura, por lo que algunas rutas vigiladas no se compararon"
 
 #: src/Admin/SecurityHeadersAdmin.php:189
 msgid "values because they add no meaningful isolation."

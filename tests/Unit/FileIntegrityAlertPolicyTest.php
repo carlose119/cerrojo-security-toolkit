@@ -19,11 +19,12 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     private const HASH_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
     private const HASH_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
-    /** The documented stored-result key order, with the rotation progress keys. */
+    /** The documented stored-result key order, with the progress keys, the pending retries, the untrackable-path count and the enumerated-path count. */
     private const RESULT_KEYS = [
         'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
         'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
         'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
+        'pending', 'untracked', 'enumerated',
     ];
 
     /** @var array<string, mixed> */
@@ -301,7 +302,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         // Downgrade the stored copy to the pre-rotation shape: schema 1, no
         // progress keys, in the legacy key order.
         $legacy = $stored;
-        foreach (['hashed', 'remaining', 'pass_complete'] as $key) {
+        foreach (['hashed', 'remaining', 'pass_complete', 'pending', 'untracked', 'enumerated'] as $key) {
             unset($legacy[$key]);
         }
         $legacy['schema'] = 1;
@@ -313,6 +314,9 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(0, $result['hashed']);
         self::assertSame(0, $result['remaining']);
         self::assertFalse($result['pass_complete']);
+        self::assertSame([], $result['pending'], 'A schema-1 result reads with an empty pending list.');
+        self::assertSame(0, $result['untracked']);
+        self::assertSame(0, $result['enumerated']);
         self::assertSame(self::RESULT_KEYS, array_keys($result), 'The upgraded result must carry the new key order.');
     }
 
@@ -324,7 +328,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
         self::assertIsArray($stored);
-        self::assertSame(2, $stored['schema']);
+        self::assertSame(3, $stored['schema'], 'The stored schema moved to 3 with the pending and footprint keys.');
 
         $tampered = $stored;
         $tampered['hashed'] = -1;
@@ -432,10 +436,61 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(1, $result['skipped']);
         self::assertSame('checked', $result['status']);
         self::assertSame(1, $result['changed'], 'The path whose turn it was this cycle and whose hash differed is a change.');
-        self::assertSame(1, $result['added'], 'A path beyond the stored footprint is still added: path coverage is complete.');
+        self::assertSame(0, $result['added'], 'A path beyond the storable footprint is never reported added: it cannot be held by the manifest, so it would flap in as an unacknowledgeable addition on every cycle.');
+        self::assertSame(1, $result['untracked'], 'The untrackable count stays available to the panel.');
         self::assertStringContainsString('incomplete', $mails[0]['message']);
         self::assertStringContainsString('plugins/locked.php', $mails[0]['message']);
         self::assertSame($result, $this->storedResult());
+    }
+
+    public function testAMovementBeyondTheStorableFootprintIsNeverReportedNeverAlertedAndNeverFlaps(): void
+    {
+        // A manifest at the footprint guard plus an enumeration that overflows
+        // it: the new path sorts beyond the first MAX_PATHS keys of the merged
+        // manifest, so the manifest cannot hold it and it must never flap in as
+        // an unacknowledgeable addition on every cycle.
+        $keys = array_map(static fn (int $index): string => sprintf('plugins/r-%05d.php', $index), range(1, FileIntegrityBaseline::MAX_PATHS));
+        $previousFiles = [];
+        foreach ($keys as $key) {
+            $previousFiles[$key] = self::HASH_A;
+        }
+
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/r-00001.php' => self::HASH_B],
+            true,
+            $mails,
+            $previousFiles,
+            [
+                'paths' => [...$keys, 'plugins/zzz-beyond.php'],
+                'total' => FileIntegrityBaseline::MAX_PATHS + 1,
+                'hashed' => 1,
+                'remaining' => FileIntegrityBaseline::MAX_PATHS,
+                'pass_complete' => false,
+                'next_cursor' => 'plugins/r-00001.php',
+            ],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame(1, $result['changed'], 'A movement inside the storable set is still reported.');
+        self::assertSame(0, $result['added'], 'A path the manifest cannot store is never reported added.');
+        self::assertSame(1, $result['findings_total'], 'The findings list and its count stay in agreement.');
+        self::assertStringContainsString('plugins/r-00001.php', $mails[0]['message']);
+        self::assertStringNotContainsString('zzz-beyond', $mails[0]['message'], 'A movement outside the storable set is never alerted.');
+        self::assertTrue($result['truncated'], 'The footprint guard still reports bounded coverage.');
+        self::assertSame(1, $result['untracked'], 'The count of watched paths that cannot be tracked is available to the panel.');
+
+        $second = $policy->check();
+
+        self::assertSame(0, $second['added'], 'The untrackable path must not flap back in on the next cycle.');
+        self::assertCount(1, $mails, 'The untrackable path must never alert.');
+        self::assertSame(
+            self::HASH_B,
+            $this->storedBaseline()['files']['plugins/r-00001.php'],
+            'The storable movement still rolled into the manifest.',
+        );
+        self::assertArrayNotHasKey('plugins/zzz-beyond.php', $this->storedBaseline()['files']);
     }
 
     public function testAPartiallyEnumeratedCaptureIsNeverComparedAgainstTheBaseline(): void
@@ -465,6 +520,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             enabled: true,
             mails: $mails,
             baselineFiles: ['plugins/a.php' => self::HASH_A],
+            scanExtra: ['next_cursor' => 'plugins/a.php'],
             mailResult: false,
         );
 
@@ -474,10 +530,273 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(0, $result['notified']);
         self::assertSame(1, $result['changed']);
         self::assertSame(
-            ['plugins/a.php' => self::HASH_A],
-            $this->storedBaseline()['files'],
-            'An undelivered alert must not roll the manifest: the change must be attempted again on the next cycle.',
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B]],
+            $result['pending'],
+            'The undelivered finding is kept pending in the stored result so the next cycle can retry it.',
         );
+        self::assertSame(
+            ['plugins/a.php' => self::HASH_B],
+            $this->storedBaseline()['files'],
+            'The roll is never withheld: the manifest rolls even when the mail transport fails, or the cursor freezes for the whole outage.',
+        );
+        self::assertSame('plugins/a.php', $this->storedBaseline()['cursor'], 'The rotation cursor advances during the outage.');
+    }
+
+    public function testAnUndeliveredFindingIsKeptPendingRetriedOnRecoveryAndClearedOnDelivery(): void
+    {
+        $store = &$this->store;
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
+            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
+            'captured_at' => 1_700_000_000,
+            'files' => ['plugins/a.php' => self::HASH_A],
+            'total' => 1,
+            'truncated' => false,
+            'cursor' => null,
+        ];
+        $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
+            'schema' => 1,
+            'enabled' => true,
+            'recipients' => ['admin@example.test'],
+            'known' => [],
+        ];
+
+        $baseline = new FileIntegrityBaseline(
+            readOption: static function () use (&$store): mixed {
+                return $store[FileIntegrityBaseline::OPTION_NAME] ?? null;
+            },
+            writeOption: static function (array $value) use (&$store): bool {
+                $store[FileIntegrityBaseline::OPTION_NAME] = $value;
+
+                return true;
+            },
+            deleteOption: static function () use (&$store): bool {
+                unset($store[FileIntegrityBaseline::OPTION_NAME]);
+
+                return true;
+            },
+            clock: static fn (): int => 1_700_000_100,
+        );
+
+        $scan = [
+            'files' => ['plugins/a.php' => self::HASH_B],
+            'paths' => ['plugins/a.php'],
+            'total' => 1,
+            'hashed' => 1,
+            'remaining' => 0,
+            'pass_complete' => true,
+            'next_cursor' => 'plugins/a.php',
+            'bytes' => 10,
+            'unreadable' => [],
+            'skipped' => [],
+            'failed_surfaces' => [],
+        ];
+
+        $mails = [];
+        $mailFails = true;
+        $policy = new FileIntegrityAlertPolicy(
+            $baseline,
+            static fn (): array => $scan,
+            readOption: static function (string $name) use (&$store): mixed {
+                return $store[$name] ?? null;
+            },
+            writeOption: static function (string $name, array $value) use (&$store): bool {
+                $store[$name] = $value;
+
+                return true;
+            },
+            mail: static function (array $to, string $subject, string $message) use (&$mails, &$mailFails): bool {
+                $mails[] = ['to' => $to, 'subject' => $subject, 'message' => $message];
+
+                return ! $mailFails;
+            },
+            clock: static fn (): int => 1_700_000_200,
+        );
+
+        $first = $policy->check();
+
+        self::assertSame('mail_failed', $first['status']);
+        self::assertSame(0, $first['notified'], 'The first attempt did not deliver, so nothing was reported as sent.');
+        self::assertSame(
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B]],
+            $first['pending'],
+            'The undelivered finding is kept pending, not dropped and not silenced.',
+        );
+        self::assertSame(
+            ['plugins/a.php' => self::HASH_B],
+            $this->storedBaseline()['files'],
+            'The manifest rolls during the outage so the rotation keeps advancing.',
+        );
+
+        // The transport recovers: the pending finding is retried and alerts exactly once.
+        $mailFails = false;
+        $second = $policy->check();
+
+        self::assertSame('checked', $second['status']);
+        self::assertSame(1, $second['notified'], 'The retried finding is the one that delivered.');
+        self::assertCount(2, $mails, 'The retry is the second attempt, not a second alert for the same finding.');
+        self::assertSame([], $second['pending'], 'A delivered cycle must not leave anything pending.');
+        self::assertTrue($policy->isKnown('plugins/a.php', self::HASH_B), 'The delivered retry was recorded as known.');
+
+        $third = $policy->check();
+
+        self::assertSame(0, $third['changed']);
+        self::assertSame([], $third['pending']);
+        self::assertCount(2, $mails, 'The delivered finding never alerts again.');
+    }
+
+    public function testPendingIsBoundedByTheListedFindingsBoundAndDedupedByFingerprint(): void
+    {
+        $keys = array_map(static fn (int $index): string => sprintf('plugins/r-%02d.php', $index), range(1, 60));
+        $baselineFiles = [];
+        $scanFiles = [];
+        foreach ($keys as $key) {
+            $baselineFiles[$key] = self::HASH_A;
+            $scanFiles[$key] = self::HASH_B;
+        }
+
+        $mails = [];
+        $policy = $this->policy($scanFiles, true, $mails, $baselineFiles, ['next_cursor' => 'plugins/r-60.php'], mailResult: false);
+
+        $first = $policy->check();
+
+        self::assertSame('mail_failed', $first['status']);
+        self::assertSame(FileIntegrityAlertPolicy::MAX_LISTED_FINDINGS, count($first['pending']), 'The pending list is bounded by MAX_LISTED_FINDINGS.');
+        $fingerprints = array_map(
+            static fn (array $finding): string => $finding['path'] . '|' . $finding['hash'],
+            $first['pending'],
+        );
+        self::assertCount(
+            count($fingerprints),
+            array_unique($fingerprints),
+            'The pending list is deduplicated by fingerprint.',
+        );
+
+        // The manifest rolled during the first failure, so the second cycle has
+        // no fresh movements; the pending list must survive without duplicates
+        // instead of growing on every failed retry.
+        $second = $policy->check();
+
+        self::assertSame('mail_failed', $second['status']);
+        self::assertSame(FileIntegrityAlertPolicy::MAX_LISTED_FINDINGS, count($second['pending']));
+        $secondFingerprints = array_map(
+            static fn (array $finding): string => $finding['path'] . '|' . $finding['hash'],
+            $second['pending'],
+        );
+        self::assertSame($fingerprints, $secondFingerprints, 'The retry keeps the same undelivered findings, without duplicates.');
+        self::assertCount(2, $mails, 'Two failed cycles attempted exactly two mails.');
+    }
+
+    public function testAPendingFindingStopsRetryingOnceAcknowledged(): void
+    {
+        $store = &$this->store;
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
+            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
+            'captured_at' => 1_700_000_000,
+            'files' => ['plugins/a.php' => self::HASH_A],
+            'total' => 1,
+            'truncated' => false,
+            'cursor' => null,
+        ];
+        $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
+            'schema' => 1,
+            'enabled' => true,
+            'recipients' => ['admin@example.test'],
+            'known' => [],
+        ];
+
+        $baseline = new FileIntegrityBaseline(
+            readOption: static function () use (&$store): mixed {
+                return $store[FileIntegrityBaseline::OPTION_NAME] ?? null;
+            },
+            writeOption: static function (array $value) use (&$store): bool {
+                $store[FileIntegrityBaseline::OPTION_NAME] = $value;
+
+                return true;
+            },
+            deleteOption: static function () use (&$store): bool {
+                unset($store[FileIntegrityBaseline::OPTION_NAME]);
+
+                return true;
+            },
+            clock: static fn (): int => 1_700_000_100,
+        );
+
+        $scan = [
+            'files' => ['plugins/a.php' => self::HASH_B],
+            'paths' => ['plugins/a.php'],
+            'total' => 1,
+            'hashed' => 1,
+            'remaining' => 0,
+            'pass_complete' => true,
+            'next_cursor' => 'plugins/a.php',
+            'bytes' => 10,
+            'unreadable' => [],
+            'skipped' => [],
+            'failed_surfaces' => [],
+        ];
+
+        $mails = [];
+        $mailFails = true;
+        $policy = new FileIntegrityAlertPolicy(
+            $baseline,
+            static fn (): array => $scan,
+            readOption: static function (string $name) use (&$store): mixed {
+                return $store[$name] ?? null;
+            },
+            writeOption: static function (string $name, array $value) use (&$store): bool {
+                $store[$name] = $value;
+
+                return true;
+            },
+            mail: static function (array $to, string $subject, string $message) use (&$mails, &$mailFails): bool {
+                $mails[] = ['subject' => $subject];
+
+                return ! $mailFails;
+            },
+            clock: static fn (): int => 1_700_000_200,
+        );
+
+        $first = $policy->check();
+        self::assertSame('mail_failed', $first['status']);
+        self::assertSame(
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B]],
+            $first['pending'],
+        );
+
+        self::assertSame('acknowledged', $policy->acknowledge(['plugins/a.php' => self::HASH_B]));
+
+        $mailFails = false;
+        $second = $policy->check();
+
+        self::assertSame('checked', $second['status'], 'The acknowledged finding is no longer a retry candidate.');
+        self::assertSame([], $second['pending'], 'Acknowledging clears the pending entry.');
+        self::assertCount(1, $mails, 'The acknowledged finding never alerts again.');
+        self::assertSame(1, $second['suppressed'], 'The acknowledged finding is reported as suppressed, not as lost.');
+    }
+
+    public function testLastResultUpgradesASchemaTwoStoredResultWithAnEmptyPendingList(): void
+    {
+        $mails = [];
+        $policy = $this->policy([], enabled: true, mails: $mails);
+        $policy->check();
+
+        $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
+        self::assertIsArray($stored);
+        // Downgrade the stored copy to the schema-2 shape: the result predates
+        // the pending and footprint-count keys but carries the progress keys.
+        $legacy = $stored;
+        foreach (['pending', 'untracked', 'enumerated'] as $key) {
+            unset($legacy[$key]);
+        }
+        $legacy['schema'] = 2;
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $legacy;
+
+        $result = $policy->lastResult();
+
+        self::assertIsArray($result, 'A schema-2 result must upgrade instead of blanking the panel section.');
+        self::assertSame([], $result['pending'], 'A result that predates pending reads with an empty pending list.');
+        self::assertSame(0, $result['untracked']);
+        self::assertSame(0, $result['enumerated']);
     }
 
     public function testTheSameChangeAlertsAgainAfterTheAcknowledgementIsCleared(): void
@@ -656,6 +975,128 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame([], $mails, 'A refused cycle must never alert.');
     }
 
+    public function testAnEmptyEnumerationOfExistingSelectedSurfacesReportsTheTotalWipeAsRemovals(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins'];
+        $policy = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'plugins/never-hash.php' => null],
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'next_cursor' => null,
+                'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => true]],
+            ],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'A wipe with every selected surface present is reported, not refused.');
+        self::assertSame(2, $result['removed'], 'Every stored entry of the selected surfaces is reported as removed.');
+        self::assertSame(0, $result['added']);
+        self::assertSame(2, $result['findings_total']);
+        self::assertSame([
+            ['path' => 'plugins/a.php', 'change' => 'removed', 'hash' => self::HASH_A],
+            ['path' => 'plugins/never-hash.php', 'change' => 'removed', 'hash' => ''],
+        ], $result['findings'], 'Never-hashed content keeps the existing empty placeholder.');
+        self::assertSame(0, $result['enumerated'], 'The count of enumerated watched paths is available to the panel.');
+        self::assertSame([], $this->storedBaseline()['files'], 'The wipe is stored: the manifest matches what the enumeration proved.');
+        self::assertStringContainsString('plugins/never-hash.php', $mails[0]['message'], 'A wipe alerts like any other movement.');
+    }
+
+    public function testAnEnumerationReportingEverySelectedSurfaceAbsentIsStillRefused(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins'];
+        $policy = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false]],
+            ],
+        );
+
+        $before = $this->storedBaseline();
+        $result = $policy->check();
+
+        self::assertSame('scan_unavailable', $result['status'], 'An absent surface cannot prove that its entries are gone.');
+        self::assertSame(0, $result['removed'], 'An absent surface is not a wipe.');
+        self::assertSame($before, $this->storedBaseline(), 'A refused cycle must leave the manifest byte-identical.');
+        self::assertSame([], $mails, 'A refused cycle must never alert.');
+    }
+
+    public function testAWipeWhereASurfaceThrewOrIsAbsentWhileHoldingEntriesIsRefused(): void
+    {
+        // A surface can report exists=true while its walk threw, or a selected
+        // surface can be absent while the manifest holds its entries. Neither
+        // state proves that the paths are gone, so the refuse-instead-of-compare
+        // rule stands.
+        $mails = [];
+        $threw = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => true]],
+                'failed_surfaces' => ['themes'],
+            ],
+        );
+
+        $before = $this->storedBaseline();
+        $result = $threw->check();
+
+        self::assertSame('scan_unavailable', $result['status'], 'A surface that threw keeps the existing refusal.');
+        self::assertSame($before, $this->storedBaseline());
+        self::assertSame([], $mails);
+
+        $mails = [];
+        $absentWithEntries = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'themes/gone.php' => self::HASH_B],
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'surfaces' => [
+                    'plugins' => ['total' => 0, 'hashed' => 0, 'exists' => true],
+                    'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+                    'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+                ],
+            ],
+        );
+
+        $before = $this->storedBaseline();
+        $result = $absentWithEntries->check();
+
+        self::assertSame('scan_unavailable', $result['status'], 'A selected surface that is absent while holding entries cannot be read as wiped.');
+        self::assertSame(0, $result['removed'], 'Entries of a surface that is absent or threw are never reported removed.');
+        self::assertSame($before, $this->storedBaseline());
+        self::assertSame([], $mails);
+    }
+
     /**
      * @param array<string, string> $scanFiles
      * @param list<array{to: mixed, subject: string, message: string}> $mails
@@ -708,6 +1149,51 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(2, $result['added'], 'First watch of a surface reports the files it finds.');
         self::assertSame(0, $result['removed'], 'The unwatched surface entry is frozen, never removed.');
         self::assertSame(2, $result['findings_total']);
+    }
+
+    public function testAdditionsTheWrittenManifestHoldsAreReportedEvenWhenThePreviousSetContributesRemovals(): void
+    {
+        $previous = [];
+        for ($i = 1; $i <= FileIntegrityBaseline::MAX_PATHS; ++$i) {
+            $previous[sprintf('plugins/p%05d.php', $i)] = str_repeat('a', 64);
+        }
+
+        $removed = array_slice(array_keys($previous), -400);
+        $added = [];
+        for ($i = 0; $i < 300; ++$i) {
+            $added[] = sprintf('plugins/pa%03d.php', $i);
+        }
+
+        $paths = array_values(array_diff(array_keys($previous), $removed));
+        foreach ($added as $path) {
+            $paths[] = $path;
+        }
+        sort($paths, SORT_STRING);
+
+        $files = [];
+        foreach ($added as $path) {
+            $files[$path] = str_repeat('b', 64);
+        }
+
+        $mails = [];
+        $policy = $this->policy($files, true, $mails, $previous, [
+            'paths' => $paths,
+            'total' => count($paths),
+            'hashed' => count($files),
+            'remaining' => count($paths) - count($files),
+            'pass_complete' => false,
+            'next_cursor' => $added[0],
+        ]);
+        $result = $policy->check();
+
+        $stored = $this->storedBaseline();
+        self::assertFalse($stored['truncated'], 'The manifest this cycle wrote holds every enumerated path.');
+        self::assertCount(count($paths), $stored['files']);
+        self::assertSame(300, $result['added'], 'Every addition the written manifest holds is reported.');
+        self::assertSame(400, $result['removed'], 'Removals are evidence and are always reported.');
+        self::assertSame(0, $result['untracked'], 'untracked describes the written manifest, not the previous one.');
+        self::assertFalse($result['truncated']);
+        self::assertStringContainsString('plugins/pa000.php', $mails[0]['message'], 'A stored addition is never silently absorbed.');
     }
 
     private function policy(

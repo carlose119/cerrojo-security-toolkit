@@ -78,13 +78,16 @@ final class FileIntegrityScanner
      * is NOT visited, so the next cycle resumes exactly after the last visited
      * key without a gap.
      *
-     * A missing or unreadable surface contributes nothing instead of failing;
-     * the walk order and the returned maps are deterministic (sorted by
-     * relative path), so two scans of the same tree yield the same arrays.
+     * A surface that does not exist is reported as absent (`exists` false),
+     * never as one that exists and yielded no watched file: only the latter
+     * can prove that its watched paths are really gone. A surface that is
+     * missing or unreadable contributes nothing instead of failing; the walk
+     * order and the returned maps are deterministic (sorted by relative
+     * path), so two scans of the same tree yield the same arrays.
      *
      * @param string|null $cursor the last path hashed by the previous cycle, or null for a fresh pass from the first key
      * @param list<string>|null $surfaces the watched-surface selection; null keeps every surface so existing callers are unchanged, and a selection with no valid surface enumerates nothing
-     * @return array{files: array<string, string>, paths: list<string>, total: int, hashed: int, remaining: int, pass_complete: bool, next_cursor: ?string, bytes: int, unreadable: list<string>, skipped: list<string>, failed_surfaces: list<string>, surfaces: array<string, array{total: int, hashed: int}>}
+     * @return array{files: array<string, string>, paths: list<string>, total: int, hashed: int, remaining: int, pass_complete: bool, next_cursor: ?string, bytes: int, unreadable: list<string>, skipped: list<string>, failed_surfaces: list<string>, surfaces: array<string, array{total: int, hashed: int, exists: bool}>}
      *         `files` maps relative path (surface/rest/of/path.php, forward
      *         slashes, no leading slash) to lowercase SHA-256 and holds only
      *         what was hashed this cycle; `paths` is the complete, sorted
@@ -121,7 +124,11 @@ final class FileIntegrityScanner
 
             $surfaceProgress = [];
             foreach ($enumerated['surfaces'] as $surface => $enumeratedSurface) {
-                $surfaceProgress[(string) $surface] = ['total' => $enumeratedSurface['total'], 'hashed' => 0];
+                $surfaceProgress[(string) $surface] = [
+                    'total' => $enumeratedSurface['total'],
+                    'hashed' => 0,
+                    'exists' => (bool) ($enumeratedSurface['exists'] ?? false),
+                ];
             }
 
             $start = 0;
@@ -203,7 +210,7 @@ final class FileIntegrityScanner
      * three surfaces are walked, exactly as every earlier caller saw.
      *
      * @param list<string>|null $surfaces the watched-surface selection; null keeps every surface
-     * @return array{paths: array<string, string>, total: int, surfaces: array<string, array{total: int}>, failed_surfaces: list<string>}|null
+     * @return array{paths: array<string, string>, total: int, surfaces: array<string, array{total: int, exists: bool}>, failed_surfaces: list<string>}|null
      */
     public function enumerate(?array $surfaces = null): ?array
     {
@@ -213,7 +220,7 @@ final class FileIntegrityScanner
             if ($root === '') {
                 $empty = ['paths' => [], 'total' => 0, 'surfaces' => [], 'failed_surfaces' => []];
                 foreach ($active as $surface) {
-                    $empty['surfaces'][$surface] = ['total' => 0];
+                    $empty['surfaces'][$surface] = ['total' => 0, 'exists' => false];
                 }
 
                 return $empty;
@@ -221,16 +228,15 @@ final class FileIntegrityScanner
 
             $paths = [];
             $surfacesProgress = [];
-            foreach ($active as $surface) {
-                $surfacesProgress[$surface] = ['total' => 0];
-            }
             $failedSurfaces = [];
 
             foreach ($active as $surface) {
                 $surfaceDir = $root . DIRECTORY_SEPARATOR . $surface;
-                $surfacesProgress[$surface] = ['total' => 0];
+                // Presence is reported per surface, so a caller can distinguish
+                // "absent" from "exists and yielded no watched file" (S12).
+                $surfacesProgress[$surface] = ['total' => 0, 'exists' => (bool) ($this->exists)($surfaceDir)];
 
-                if (! (bool) ($this->exists)($surfaceDir)) {
+                if (! $surfacesProgress[$surface]['exists']) {
                     continue;
                 }
 
@@ -268,7 +274,7 @@ final class FileIntegrityScanner
         }
     }
 
-    /** @return array{files: array<string, string>, paths: list<string>, total: int, hashed: int, remaining: int, pass_complete: bool, next_cursor: ?string, bytes: int, unreadable: list<string>, skipped: list<string>, failed_surfaces: list<string>, surfaces: array<string, array{total: int, hashed: int}>} */
+    /** @return array{files: array<string, string>, paths: list<string>, total: int, hashed: int, remaining: int, pass_complete: bool, next_cursor: ?string, bytes: int, unreadable: list<string>, skipped: list<string>, failed_surfaces: list<string>, surfaces: array<string, array{total: int, hashed: int, exists: bool}>} */
     private static function empty(): array
     {
         return [

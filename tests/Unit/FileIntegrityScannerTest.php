@@ -61,10 +61,10 @@ final class FileIntegrityScannerTest extends TestCase
             'themes/parent/functions.php',
         ], $result['paths'], 'The path enumeration is complete on every cycle, whatever slice hashing covers.');
         self::assertSame([
-            'plugins' => ['total' => 2, 'hashed' => 2],
-            'mu-plugins' => ['total' => 1, 'hashed' => 1],
-            'themes' => ['total' => 2, 'hashed' => 2],
-        ], $result['surfaces']);
+            'plugins' => ['total' => 2, 'hashed' => 2, 'exists' => true],
+            'mu-plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+            'themes' => ['total' => 2, 'hashed' => 2, 'exists' => true],
+        ], $result['surfaces'], 'The progress reports per-surface presence, so an absent surface never reads as empty-and-watched.');
         self::assertSame([], $result['unreadable']);
         self::assertSame([], $result['skipped']);
     }
@@ -88,7 +88,7 @@ final class FileIntegrityScannerTest extends TestCase
         self::assertIsArray($enumerated);
         self::assertSame(0, $hashed, 'Enumerating must not hash: that is what makes path coverage complete every cycle.');
         self::assertSame(['plugins/a/a.php', 'themes/t/t.php'], array_keys($enumerated['paths']));
-        self::assertSame(['plugins' => ['total' => 1], 'mu-plugins' => ['total' => 0], 'themes' => ['total' => 1]], $enumerated['surfaces']);
+        self::assertSame(['plugins' => ['total' => 1, 'exists' => true], 'mu-plugins' => ['total' => 0, 'exists' => false], 'themes' => ['total' => 1, 'exists' => true]], $enumerated['surfaces'], 'Presence is reported per surface even when enumeration hashes nothing.');
     }
 
     public function testScanIgnoresFilesWhoseExtensionIsNotExecutable(): void
@@ -423,7 +423,7 @@ final class FileIntegrityScannerTest extends TestCase
 
         $result = $this->makeScanner($root)->scan();
 
-        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0], 'mu-plugins' => ['total' => 0, 'hashed' => 0], 'themes' => ['total' => 0, 'hashed' => 0]]], $result);
+        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
     }
 
     public function testDefaultContentDirectoryResolverYieldsAnEmptyResultWhenWpContentDirIsNotDefined(): void
@@ -432,7 +432,7 @@ final class FileIntegrityScannerTest extends TestCase
 
         $result = (new FileIntegrityScanner())->scan();
 
-        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0], 'mu-plugins' => ['total' => 0, 'hashed' => 0], 'themes' => ['total' => 0, 'hashed' => 0]]], $result);
+        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
     }
 
     public function testAnUnreadableContentDirectoryReturnsAnEmptyResultWithoutThrowing(): void
@@ -495,6 +495,32 @@ final class FileIntegrityScannerTest extends TestCase
 
     // ------------------------------------------------------------------
 
+    public function testSurfaceProgressReportsWhetherEachSelectedSurfaceExists(): void
+    {
+        // The wipe decision needs per-surface presence: an absent surface must
+        // never be read as "exists and enumerated nothing".
+        $root = $this->tempTree();
+        $this->write($root, 'plugins/a/a.php', '<?php a;');
+        $this->write($root, 'themes/t/t.php', '<?php t;');
+        self::assertDirectoryDoesNotExist($root . '/mu-plugins');
+
+        $scan = $this->makeScanner($root)->scan();
+
+        self::assertSame([
+            'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+            'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            'themes' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+        ], $scan['surfaces'], 'The progress must distinguish an absent surface from one that exists and yielded no watched file.');
+
+        $enumerated = $this->makeScanner($root)->enumerate();
+
+        self::assertSame([
+            'plugins' => ['total' => 1, 'exists' => true],
+            'mu-plugins' => ['total' => 0, 'exists' => false],
+            'themes' => ['total' => 1, 'exists' => true],
+        ], $enumerated['surfaces']);
+    }
+
     public function testASurfaceSelectionEnumeratesAndHashesOnlyTheSelectedSurfaces(): void
     {
         $root = $this->tempTree();
@@ -511,11 +537,11 @@ final class FileIntegrityScannerTest extends TestCase
         self::assertSame(0, $scan['remaining']);
         self::assertTrue($scan['pass_complete']);
         self::assertSame('themes/t/t.php', $scan['next_cursor']);
-        self::assertSame(['themes' => ['total' => 1, 'hashed' => 1]], $scan['surfaces'], 'A surface outside the selection must not appear in surfaces.');
+        self::assertSame(['themes' => ['total' => 1, 'hashed' => 1, 'exists' => true]], $scan['surfaces'], 'A surface outside the selection must not appear in surfaces.');
 
         $enumerated = $this->makeScanner($root)->enumerate(['plugins']);
         self::assertSame(['plugins/a/a.php'], array_keys($enumerated['paths']));
-        self::assertSame(['plugins' => ['total' => 1]], $enumerated['surfaces']);
+        self::assertSame(['plugins' => ['total' => 1, 'exists' => true]], $enumerated['surfaces']);
     }
 
     public function testTheCursorRotatesOverTheReducedSelection(): void

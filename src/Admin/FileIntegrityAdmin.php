@@ -308,12 +308,13 @@ final class FileIntegrityAdmin
     {
         $status = $result['status'];
         $notified = is_int($result['notified']) ? $result['notified'] : 0;
+        $pending = is_array($result['pending'] ?? null) ? count($result['pending']) : 0;
         $message = match ($status) {
             'checked' => $notified > 0
                 ? \__('The mail transport accepted one alert for the changes reported here. Acceptance is not proof that the message reached its destination.', 'cerrojo-security-toolkit')
                 : \__('The cycle ran and compared the watched files with the stored baseline. There are no changes that still demand an alert in this record; that alone is not proof that the site remains clean.', 'cerrojo-security-toolkit'),
-            'mail_failed' => \__('The cycle found changes and tried to send one alert email, but the mail transport failed. These changes remain unacknowledged and are attempted again on the next cycle; no alert went out.', 'cerrojo-security-toolkit'),
-            'no_recipients' => \__('Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert.', 'cerrojo-security-toolkit'),
+            'mail_failed' => \sprintf(\__('The cycle found changes and tried to send one alert email, but the mail transport failed. %1$d undelivered finding(s) are kept waiting and are attempted again on the next cycle; no alert went out. Each cycle still hashes its next rotation slice, so the outage does not freeze the rotation.', 'cerrojo-security-toolkit'), $pending),
+            'no_recipients' => \sprintf(\__('Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert. %1$d undelivered finding(s) are kept waiting for a configured recipient. Each cycle still hashes its next rotation slice.', 'cerrojo-security-toolkit'), $pending),
             'baseline_created' => \__('No baseline existed, so this cycle created one from the current scan. No files were compared and nothing was concluded.', 'cerrojo-security-toolkit'),
             'baseline_unavailable' => \__('The cycle could not store a baseline, so no comparison happened.', 'cerrojo-security-toolkit'),
             'scan_unavailable' => \__('The scan could not run, so no comparison happened.', 'cerrojo-security-toolkit'),
@@ -366,6 +367,11 @@ final class FileIntegrityAdmin
     }
 
     /**
+     * State the coverage of the last cycle: what the footprint guard and the
+     * capture could verify, and — when every watched surface existed and
+     * enumerated nothing — that the removals below report a wipe of the watched
+     * set rather than a clean capture.
+     *
      * @param array{schema: int, captured_at: int, files: array<string, string>, total: int, truncated: bool}|null $snapshot
      */
     private function renderCoverage(array $result): void
@@ -381,8 +387,15 @@ final class FileIntegrityAdmin
             return;
         }
 
+        $untracked = is_int($result['untracked'] ?? null) ? $result['untracked'] : 0;
+        $enumerated = is_int($result['enumerated'] ?? null) ? $result['enumerated'] : 0;
+        $removed = is_int($result['removed'] ?? null) ? $result['removed'] : 0;
+
         if ($status === 'baseline_created') {
             echo '<p>' . \esc_html__('Coverage: this cycle stored the first baseline; no comparison was made yet.', 'cerrojo-security-toolkit') . '</p>';
+            if ($untracked > 0) {
+                echo '<p>' . \esc_html(\sprintf(\__('%1$d watched path(s) cannot be tracked at the stored footprint bound, so movements of those paths are not compared.', 'cerrojo-security-toolkit'), $untracked)) . '</p>';
+            }
 
             return;
         }
@@ -390,8 +403,18 @@ final class FileIntegrityAdmin
         $truncated = $result['truncated'] === true;
         $unreadable = is_int($result['unreadable']) ? $result['unreadable'] : 0;
         $skipped = is_int($result['skipped']) ? $result['skipped'] : 0;
+        // The wipe sentence describes a schema-3 cycle that enumerated nothing. A
+        // result upgraded from an earlier schema carries no `enumerated` reading,
+        // so it must never borrow that claim.
+        $wiped = is_int($result['schema'] ?? null)
+            && $result['schema'] === FileIntegrityAlertPolicy::RESULT_SCHEMA_VERSION
+            && $enumerated === 0
+            && $removed > 0
+            && ($result['pass_complete'] ?? null) === true;
 
-        if (! $truncated && $unreadable === 0 && $skipped === 0) {
+        if ($wiped) {
+            echo '<p>' . \esc_html__('Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported.', 'cerrojo-security-toolkit') . '</p>';
+        } elseif (! $truncated && $unreadable === 0 && $skipped === 0) {
             echo '<p>' . \esc_html__('Coverage: complete for the watched surfaces in this capture.', 'cerrojo-security-toolkit') . '</p>';
 
             return;
@@ -399,7 +422,12 @@ final class FileIntegrityAdmin
 
         $parts = [];
         if ($truncated) {
-            $parts[] = \__('the capture was truncated at its file bound, so some watched files were not compared', 'cerrojo-security-toolkit');
+            // The footprint guard bounds what the manifest can hold, so a path
+            // beyond it cannot be tracked — never reported added, removed or
+            // changed — and the count states exactly how many.
+            $parts[] = $untracked > 0
+                ? \sprintf(\__('%1$d watched path(s) cannot be tracked at the stored footprint bound, so movements of those paths are not compared.', 'cerrojo-security-toolkit'), $untracked)
+                : \__('the stored footprint guard bounded the capture, so some watched paths were not compared', 'cerrojo-security-toolkit');
         }
 
         if ($unreadable > 0) {
@@ -411,7 +439,11 @@ final class FileIntegrityAdmin
             $parts[] = \sprintf(\__('%d watched file(s) were skipped for exceeding the size bound.', 'cerrojo-security-toolkit'), $skipped);
         }
 
-        echo '<div class="notice notice-warning inline"><p>' . \esc_html__('Coverage was incomplete:', 'cerrojo-security-toolkit') . ' ' . \esc_html(implode('; ', $parts)) . '</p></div>';
+        // A genuine wipe has nothing incomplete to report, so the warning box only
+        // renders when there is something to say.
+        if ($parts !== []) {
+            echo '<div class="notice notice-warning inline"><p>' . \esc_html__('Coverage was incomplete:', 'cerrojo-security-toolkit') . ' ' . \esc_html(implode('; ', $parts)) . '</p></div>';
+        }
     }
 
     /** @param array<string, mixed> $result */

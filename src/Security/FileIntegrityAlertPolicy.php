@@ -24,7 +24,11 @@ use Throwable;
  * list is bounded so a mass change cannot grow the stored option without limit.
  * The manifest rolls: check() seeds it when it does not exist, and after every
  * comparison cycle it refreshes the hash slice that was hashed and stores the
- * rotation cursor. Nothing else moves it: an administrator's capture replaces
+ * rotation cursor. The roll is never withheld: an alert attempt whose delivery
+ * failed keeps its findings in the stored result as `pending` — bounded, deduped
+ * by fingerprint, retried on every subsequent cycle until delivered or
+ * acknowledged, cleared on delivery — so a mail outage cannot freeze the whole
+ * rotation. Nothing else moves the manifest: an administrator's capture replaces
  * it wholesale.
  */
 final class FileIntegrityAlertPolicy
@@ -33,7 +37,7 @@ final class FileIntegrityAlertPolicy
     public const RESULT_OPTION_NAME = 'bastion_security_wp_file_integrity_alert_result';
 
     public const SCHEMA_VERSION = 1;
-    public const RESULT_SCHEMA_VERSION = 2;
+    public const RESULT_SCHEMA_VERSION = 3;
 
     public const MAX_RECIPIENTS = 50;
     public const MAX_KNOWN = 200;
@@ -44,8 +48,16 @@ final class FileIntegrityAlertPolicy
     /** Fingerprint separator between a path and its hash. */
     private const SEPARATOR = '|';
 
-    /** The documented stored-result key order, with the rotation progress keys. */
+    /** The documented stored-result key order, with the rotation progress keys, the pending retries, the untrackable-path count and the enumerated-path count. */
     private const RESULT_KEYS = [
+        'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
+        'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
+        'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
+        'pending', 'untracked', 'enumerated',
+    ];
+
+    /** The schema-2 stored-result key order (progress keys, no pending, no footprint count, no enumeration count). */
+    private const SCHEMA_TWO_RESULT_KEYS = [
         'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
         'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
         'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
@@ -286,6 +298,11 @@ final class FileIntegrityAlertPolicy
 
         $surfaces = $this->surfaces();
 
+        // The undelivered findings of the previous cycle are retried on every
+        // compared cycle until they are delivered or acknowledged, so a mail
+        // outage cannot silence the finding after the manifest rolls under it.
+        $pendingPrev = $this->pendingOfLastResult();
+
         try {
             $previous = $this->baseline->read();
         } catch (Throwable) {
@@ -299,7 +316,7 @@ final class FileIntegrityAlertPolicy
         }
 
         if (! is_array($scan) || ! is_array($scan['files'] ?? null)) {
-            return $this->record(self::emptyResult('scan_unavailable', $at));
+            return $this->record(self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev));
         }
 
         // A surface that could not be enumerated makes the capture partial. The
@@ -307,7 +324,7 @@ final class FileIntegrityAlertPolicy
         // would report every known file as removed while claiming full coverage.
         $failedSurfaces = is_array($scan['failed_surfaces'] ?? null) ? $scan['failed_surfaces'] : [];
         if ($failedSurfaces !== []) {
-            $partial = self::emptyResult('scan_unavailable', $at);
+            $partial = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
             $partial['unreadable'] = count($failedSurfaces);
 
             return $this->record($partial);
@@ -318,7 +335,7 @@ final class FileIntegrityAlertPolicy
         // slice alone would report every known path outside the slice as removed.
         $enumeratedPaths = is_array($scan['paths'] ?? null) ? self::listOf($scan['paths']) : null;
         if ($enumeratedPaths === null) {
-            $refused = self::emptyResult('scan_unavailable', $at);
+            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
             $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
             $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
 
@@ -329,10 +346,26 @@ final class FileIntegrityAlertPolicy
         // entries of deselected surfaces are frozen in the manifest and are never
         // reported removed while their surface is not watched.
         $previousFiles = [];
-        $frozenPaths = 0;
+
+        // The storable set is judged on every path this cycle's manifest state
+        // involves: the enumeration, the previous entries of the selected
+        // surfaces, and the frozen entries. A movement outside its first
+        // MAX_PATHS sorted keys cannot be held by the manifest, so it is never
+        // reported and never alerted — that is what stops a path beyond the
+        // footprint guard from being re-reported added on every cycle (rule A).
+        // The manifest this cycle writes is exactly the enumeration plus the frozen
+        // entries of the surfaces it does not watch. A path outside that write set
+        // can never be stored, so its movements would be noise; a removal is the
+        // exception, because a path that left the site is absent from the write set
+        // by definition and is precisely what a tripwire must still report.
+        $writeSet = [];
+        foreach ($enumeratedPaths as $path) {
+            $writeSet[$path] = true;
+        }
+
         if (is_array($previous)) {
             foreach ($previous['files'] as $path => $hash) {
-                if (! is_string($path)) {
+                if (! is_string($path) || $path === '') {
                     continue;
                 }
 
@@ -342,37 +375,47 @@ final class FileIntegrityAlertPolicy
                     continue;
                 }
 
-                ++$frozenPaths;
+                // Frozen: the capture keeps it, so it counts against the footprint
+                // guard, and it is never reported as removed while unwatched.
+                $writeSet[$path] = true;
             }
         }
 
-        // An empty enumerated set against a stored manifest would be read as a
-        // total removal, and the roll that follows the comparison would wipe the
-        // stored baseline. Refuse it exactly like a missing path set. A first
-        // run with an empty enumeration has no manifest to wipe and seeds it.
-        if ($enumeratedPaths === [] && count($previousFiles) > 0) {
-            $refused = self::emptyResult('scan_unavailable', $at);
+        ksort($writeSet, SORT_STRING);
+        $storable = array_fill_keys(array_slice(array_keys($writeSet), 0, FileIntegrityBaseline::MAX_PATHS), true);
+        $untracked = max(0, count($writeSet) - FileIntegrityBaseline::MAX_PATHS);
+
+        // An empty enumerated set against a stored manifest was refused
+        // outright, which also hid a real wipe (rule C). A surface that exists
+        // and enumerated nothing proves its watched paths are gone; a surface
+        // that is absent, threw, or whose presence is unknown proves nothing,
+        // so the refusal stands there.
+        if ($enumeratedPaths === [] && count($previousFiles) > 0 && ! self::everySelectedSurfaceExists($scan, $surfaces)) {
+            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
             $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
             $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
 
             return $this->record($refused);
         }
 
-        // The stored manifest this cycle will write is the selected surfaces'
-        // enumeration plus the frozen entries of the ones it does not watch, so
-        // the footprint guard has to be judged on that total, not on the
-        // enumeration alone: otherwise a manifest cut by the guard is reported
-        // as complete coverage.
+        // The stored manifest this cycle will write is bounded by the footprint
+        // guard over every path it involves, so bounded coverage comes from that
+        // judgement, not from the enumeration alone (see the decision on the
+        // written map, extended to the previous entries whose removal or change
+        // this cycle would have to report).
         $coverage = [
-            'truncated' => count($enumeratedPaths) + $frozenPaths > FileIntegrityBaseline::MAX_PATHS,
+            'truncated' => $untracked > 0,
+            'untracked' => $untracked,
             'unreadable' => self::listOf($scan['unreadable'] ?? []),
             'skipped' => self::listOf($scan['skipped'] ?? []),
         ];
 
-        $progress = static function (array $result) use ($scan): array {
+        $progress = static function (array $result) use ($scan, $enumeratedPaths, $untracked): array {
             $result['hashed'] = self::intOf($scan['hashed'] ?? null);
             $result['remaining'] = self::intOf($scan['remaining'] ?? null);
             $result['pass_complete'] = ($scan['pass_complete'] ?? null) === true;
+            $result['untracked'] = $untracked;
+            $result['enumerated'] = count($enumeratedPaths);
 
             return $result;
         };
@@ -386,6 +429,7 @@ final class FileIntegrityAlertPolicy
             $result = self::emptyResult($seeded ? 'baseline_created' : 'baseline_unavailable', $at);
             $result['baseline_files'] = is_array($manifest) ? count($manifest['files']) : 0;
             $result = $progress($result);
+            $result['untracked'] = is_array($manifest) ? max(0, (int) $manifest['total'] - count($manifest['files'])) : 0;
             $result['truncated'] = is_array($manifest) ? (bool) $manifest['truncated'] : false;
             $result['unreadable'] = count($coverage['unreadable']);
             $result['skipped'] = count($coverage['skipped']);
@@ -394,63 +438,99 @@ final class FileIntegrityAlertPolicy
         }
 
         $delta = FileIntegrityDelta::compare($previousFiles, (array) $scan['files'], $enumeratedPaths);
+        // A movement whose path the manifest cannot hold is never reported and
+        // never alerted: outside the storable set the delta is silent (rule A).
+        $delta = self::scopeToStorable($delta, $storable);
         $movements = self::flatten($delta);
         $config = $this->readConfiguration();
 
-        $fresh = [];
+        // The findings of this cycle plus the pending retries of the previous
+        // one make up the alert attempt. An entry whose fingerprint became known
+        // meanwhile is dropped here: it is acknowledged, not delivered.
+        $attemptMap = [];
         $suppressed = 0;
+        $suppressedKeys = [];
         foreach ($movements as $finding) {
+            $key = self::attemptKey($finding);
             $fingerprint = self::fingerprint($finding['path'], $finding['hash']);
             if ($fingerprint !== null && in_array($fingerprint, $config['known'], true)) {
-                ++$suppressed;
+                if (! isset($suppressedKeys[$key])) {
+                    ++$suppressed;
+                    $suppressedKeys[$key] = true;
+                }
+
                 continue;
             }
 
-            $fresh[] = $finding;
+            $attemptMap[$key] = $finding;
         }
+
+        foreach ($pendingPrev as $finding) {
+            $key = self::attemptKey($finding);
+            $fingerprint = self::fingerprint($finding['path'], $finding['hash']);
+            if ($fingerprint !== null && in_array($fingerprint, $config['known'], true)) {
+                if (! isset($suppressedKeys[$key])) {
+                    ++$suppressed;
+                    $suppressedKeys[$key] = true;
+                }
+
+                continue;
+            }
+
+            // A finding a retry already carries stays authoritative for its
+            // recorded shape; a fresh movement of the same path and hash keeps
+            // its own entry.
+            $attemptMap[$key] ??= $finding;
+        }
+
+        $attempt = array_values($attemptMap);
 
         $status = 'checked';
         $notified = 0;
         $delivered = false;
+        $pending = [];
 
-        if ($config['enabled'] && $fresh !== []) {
+        if ($config['enabled'] && $attempt !== []) {
             if ($config['recipients'] === []) {
                 $status = 'no_recipients';
             } else {
-                $delivered = $this->send($config['recipients'], $fresh, $delta, $coverage, $at, $surfaces);
+                $delivered = $this->send($config['recipients'], $attempt, $delta, $coverage, $at, $surfaces);
                 $status = $delivered ? 'checked' : 'mail_failed';
-                $notified = $delivered ? count($fresh) : 0;
+                $notified = $delivered ? count($attempt) : 0;
             }
-        }
 
-        if ($delivered) {
-            // Only a delivered alert becomes known; an undelivered one must be
-            // attempted again on the next cycle instead of vanishing.
-            $added = [];
-            foreach ($fresh as $finding) {
-                $fingerprint = self::fingerprint($finding['path'], $finding['hash']);
-                if ($fingerprint !== null) {
-                    $added[] = $fingerprint;
+            if ($delivered) {
+                // Only a delivered alert becomes known; an undelivered one is
+                // kept pending below instead of vanishing.
+                $added = [];
+                foreach ($attempt as $finding) {
+                    $fingerprint = self::fingerprint($finding['path'], $finding['hash']);
+                    if ($fingerprint !== null) {
+                        $added[] = $fingerprint;
+                    }
                 }
-            }
 
-            $this->writeConfiguration([
-                'schema' => self::SCHEMA_VERSION,
-                'enabled' => $config['enabled'],
-                'recipients' => $config['recipients'],
-                'known' => self::boundKnown(array_merge($config['known'], $added)),
-            ]);
+                $this->writeConfiguration([
+                    'schema' => self::SCHEMA_VERSION,
+                    'enabled' => $config['enabled'],
+                    'recipients' => $config['recipients'],
+                    'known' => self::boundKnown(array_merge($config['known'], $added)),
+                ]);
+            } else {
+                // The roll is never withheld (rule B): an undelivered finding is
+                // kept pending — bounded and deduped by fingerprint — and retried
+                // on the next cycle instead of freezing the rotation for the
+                // whole outage.
+                $pending = self::boundPending([...$pendingPrev, ...$attempt]);
+            }
         }
 
         // The merged rolling manifest is stored after the delta is computed, so
-        // the comparison always sees the state the previous cycle stored. A cycle
-        // whose alert was attempted and failed does NOT roll: the stored hash
-        // would silence a change the next cycle has to report again. Every other
-        // cycle rolls, including one with alerting disabled, where there is no
-        // alert to retry and withholding the roll would freeze the rotation.
-        if ($status !== 'mail_failed' && $status !== 'no_recipients') {
-            $this->baseline->capture((array) $scan['files'], $enumeratedPaths, self::cursorOf($scan), $at > 0 ? $at : null, $surfaces);
-        }
+        // the comparison always sees the state the previous cycle stored. The
+        // roll is never withheld: an outage that held it would freeze the cursor
+        // and stop hashing content outside the current wedge for the whole
+        // outage. The undelivered finding lives in the pending list instead.
+        $this->baseline->capture((array) $scan['files'], $enumeratedPaths, self::cursorOf($scan), $at > 0 ? $at : null, $surfaces);
 
         $result = [
             'schema' => self::RESULT_SCHEMA_VERSION,
@@ -470,6 +550,9 @@ final class FileIntegrityAlertPolicy
             'skipped' => count($coverage['skipped']),
             'findings' => array_slice($movements, 0, self::MAX_LISTED_FINDINGS),
             'findings_total' => count($movements),
+            'pending' => $pending,
+            'untracked' => $untracked,
+            'enumerated' => count($enumeratedPaths),
         ];
 
         return $this->record($result);
@@ -477,9 +560,11 @@ final class FileIntegrityAlertPolicy
 
     /**
      * The stored outcome of the last cycle, or null when the option is absent
-     * or does not validate completely. A result stored before rotation
-     * (schema 1, no progress keys) is upgraded with zeroed progress instead of
-     * being discarded, so an upgrade does not blank the panel section.
+     * or does not validate completely. A result stored before the pending/
+     * footprint keys (schema 1 with no progress keys, schema 2 with progress
+     * keys only) is upgraded instead of being discarded, so an upgrade does not
+     * blank the panel section; a schema-1 or schema-2 result reads with
+     * `pending => []`, `untracked => 0` and `enumerated => 0`.
      *
      * @return array<string, mixed>|null
      */
@@ -496,11 +581,20 @@ final class FileIntegrityAlertPolicy
         }
 
         $storedKeys = array_keys($stored);
+        $appended = ['pending' => [], 'untracked' => 0, 'enumerated' => 0];
 
         if ($storedKeys === self::RESULT_KEYS) {
             if ($stored['schema'] !== self::RESULT_SCHEMA_VERSION) {
                 return null;
             }
+        } elseif ($storedKeys === self::SCHEMA_TWO_RESULT_KEYS) {
+            if ($stored['schema'] !== 2) {
+                return null;
+            }
+
+            // A schema-2 result predates the pending, footprint and enumeration
+            // keys; the upgrade appends them at their documented positions.
+            $stored = array_merge($stored, $appended);
         } elseif ($storedKeys === self::LEGACY_RESULT_KEYS) {
             if ($stored['schema'] !== 1) {
                 return null;
@@ -512,6 +606,7 @@ final class FileIntegrityAlertPolicy
                 array_slice($stored, 0, 9, true),
                 ['hashed' => 0, 'remaining' => 0, 'pass_complete' => false],
                 array_slice($stored, 9, null, true),
+                $appended,
             );
         } else {
             return null;
@@ -521,7 +616,7 @@ final class FileIntegrityAlertPolicy
             return null;
         }
 
-        foreach (['checked_at', 'baseline_files', 'added', 'removed', 'changed', 'notified', 'suppressed', 'hashed', 'remaining', 'unreadable', 'skipped', 'findings_total'] as $key) {
+        foreach (['checked_at', 'baseline_files', 'added', 'removed', 'changed', 'notified', 'suppressed', 'hashed', 'remaining', 'unreadable', 'skipped', 'findings_total', 'untracked', 'enumerated'] as $key) {
             if (! is_int($stored[$key]) || $stored[$key] < 0) {
                 return null;
             }
@@ -531,25 +626,31 @@ final class FileIntegrityAlertPolicy
             return null;
         }
 
-        foreach ($stored['findings'] as $finding) {
-            if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash']) {
-                return null;
-            }
+        if (! is_array($stored['pending']) || count($stored['pending']) > self::MAX_LISTED_FINDINGS) {
+            return null;
+        }
 
-            if (! in_array($finding['change'], ['added', 'removed', 'changed'], true)) {
-                return null;
-            }
-
-            if (self::fingerprint($finding['path'], $finding['hash']) === null) {
-                // A path whose content was never hashed has no fingerprint. It is
-                // listed so the count and the list agree. A removal of such a path
-                // cannot be fingerprinted for acknowledgement, and it cannot
-                // re-alert because the manifest no longer holds it.
-                if (($finding['change'] === 'added' || $finding['change'] === 'removed') && $finding['hash'] === '') {
-                    continue;
+        foreach (['findings' => $stored['findings'], 'pending' => $stored['pending']] as $list) {
+            foreach ($list as $finding) {
+                if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash']) {
+                    return null;
                 }
 
-                return null;
+                if (! in_array($finding['change'], ['added', 'removed', 'changed'], true)) {
+                    return null;
+                }
+
+                if (self::fingerprint($finding['path'], $finding['hash']) === null) {
+                    // A path whose content was never hashed has no fingerprint. It is
+                    // listed so the count and the list agree. A removal of such a path
+                    // cannot be fingerprinted for acknowledgement, and it cannot
+                    // re-alert because the manifest no longer holds it.
+                    if (($finding['change'] === 'added' || $finding['change'] === 'removed') && $finding['hash'] === '') {
+                        continue;
+                    }
+
+                    return null;
+                }
             }
         }
 
@@ -558,16 +659,16 @@ final class FileIntegrityAlertPolicy
 
     /**
      * @param list<string> $recipients
-     * @param list<array{path: string, change: string, hash: string}> $fresh
+     * @param list<array{path: string, change: string, hash: string}> $reported the findings of this cycle plus the pending retries of the previous one
      * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
-     * @param array{truncated: bool, unreadable: list<string>, skipped: list<string>} $coverage
+     * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
      */
-    private function send(array $recipients, array $fresh, array $delta, array $coverage, int $at, array $surfaces): bool
+    private function send(array $recipients, array $reported, array $delta, array $coverage, int $at, array $surfaces): bool
     {
         $subject = sprintf(
             'Cerrojo: %d watched code %s changed',
-            count($fresh),
-            count($fresh) === 1 ? 'file' : 'files',
+            count($reported),
+            count($reported) === 1 ? 'file' : 'files',
         );
 
         $lines = [
@@ -577,15 +678,15 @@ final class FileIntegrityAlertPolicy
             sprintf('Changed: %d', count($delta['changed'])),
             sprintf('Removed: %d', count($delta['removed'])),
             '',
-            sprintf('Files reported now (showing up to %d of %d):', self::MAX_LISTED_FINDINGS, count($fresh)),
+            sprintf('Files reported now (showing up to %d of %d):', self::MAX_LISTED_FINDINGS, count($reported)),
         ];
 
-        foreach (array_slice($fresh, 0, self::MAX_LISTED_FINDINGS) as $finding) {
+        foreach (array_slice($reported, 0, self::MAX_LISTED_FINDINGS) as $finding) {
             $lines[] = sprintf('- %-8s %s', $finding['change'], $finding['path']);
         }
 
-        if (count($fresh) > self::MAX_LISTED_FINDINGS) {
-            $lines[] = sprintf('... and %d more.', count($fresh) - self::MAX_LISTED_FINDINGS);
+        if (count($reported) > self::MAX_LISTED_FINDINGS) {
+            $lines[] = sprintf('... and %d more.', count($reported) - self::MAX_LISTED_FINDINGS);
         }
 
         $lines[] = '';
@@ -601,7 +702,7 @@ final class FileIntegrityAlertPolicy
     }
 
     /**
-     * @param array{truncated: bool, unreadable: list<string>, skipped: list<string>} $coverage
+     * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
      */
     private static function coverageLine(array $coverage): string
     {
@@ -611,7 +712,10 @@ final class FileIntegrityAlertPolicy
 
         $parts = [];
         if ($coverage['truncated']) {
-            $parts[] = 'the capture was truncated at the file bound, so some candidates were not compared';
+            $parts[] = sprintf(
+                'the footprint guard leaves %d watched path(s) untracked, so their movements were not compared',
+                $coverage['untracked'],
+            );
         }
 
         if ($coverage['unreadable'] !== []) {
@@ -672,7 +776,142 @@ final class FileIntegrityAlertPolicy
             'skipped' => 0,
             'findings' => [],
             'findings_total' => 0,
+            'pending' => [],
+            'untracked' => 0,
+            'enumerated' => 0,
         ];
+    }
+
+    /** Keep the pending retries of the previous cycle on a refused result: the refusal compares nothing and stores no manifest, so the retry chain stays open. */
+    private static function withPending(array $result, array $pending): array
+    {
+        $result['pending'] = $pending;
+
+        return $result;
+    }
+
+    /**
+     * The pending findings of the last stored cycle, or an empty list when the
+     * stored result does not validate or predates the pending key (a schema-1
+     * or schema-2 result reads with `pending => []`). Each entry is re-validated
+     * here so a retried attempt never carries an unusable shape into the alert.
+     *
+     * @return list<array{path: string, change: string, hash: string}>
+     */
+    private function pendingOfLastResult(): array
+    {
+        try {
+            $previous = $this->lastResult();
+        } catch (Throwable) {
+            return [];
+        }
+
+        if ($previous === null || ! is_array($previous['pending'] ?? null)) {
+            return [];
+        }
+
+        $pending = [];
+        foreach ($previous['pending'] as $finding) {
+            if (
+                is_array($finding)
+                && in_array($finding['change'] ?? null, ['added', 'removed', 'changed'], true)
+                && is_string($finding['path'] ?? null)
+                && is_string($finding['hash'] ?? null)
+            ) {
+                $pending[] = ['path' => $finding['path'], 'change' => $finding['change'], 'hash' => $finding['hash']];
+            }
+        }
+
+        return $pending;
+    }
+
+    /**
+     * Whether every selected surface is reported as present by this scan. An
+     * absent surface proves nothing about the watched paths under it, and a
+     * scan that says nothing about presence proves nothing at all, so a wipe
+     * requires every selected surface to exist.
+     *
+     * @param array<string, mixed> $scan
+     * @param list<string> $surfaces
+     */
+    private static function everySelectedSurfaceExists(array $scan, array $surfaces): bool
+    {
+        $progress = is_array($scan['surfaces'] ?? null) ? $scan['surfaces'] : [];
+        foreach ($surfaces as $surface) {
+            $state = is_array($progress[$surface] ?? null) ? $progress[$surface] : null;
+            if ($state === null || ($state['exists'] ?? null) !== true) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Scope a computed delta to the storable set: a movement naming a path the
+     * manifest cannot hold is dropped, so a path beyond the footprint guard is
+     * never re-reported added on every cycle (rule A). Order inside each
+     * category is preserved.
+     *
+     * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
+     * @param array<string, true> $storable
+     * @return array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>}
+     */
+    private static function scopeToStorable(array $delta, array $storable): array
+    {
+        // A movement whose path the written manifest cannot hold is never reported
+        // and never alerted. Removals are the exception: a path that left the site
+        // is absent from that manifest by definition, and its removal is the
+        // evidence the manifest would otherwise lose.
+        foreach (['added', 'changed'] as $category) {
+            $entries = is_array($delta[$category] ?? null) ? $delta[$category] : [];
+            $kept = [];
+            foreach ($entries as $path => $value) {
+                if (is_string($path) && isset($storable[$path])) {
+                    $kept[$path] = $value;
+                }
+            }
+
+            $delta[$category] = $kept;
+        }
+
+        return $delta;
+    }
+
+    /**
+     * A retry key for an alert attempt: the fingerprint of a finding whose
+     * content hash is known, or the finding's own shape when it has none — a
+     * movement reported without a hash cannot be fingerprinted, but it must
+     * still not duplicate itself across cycles.
+     *
+     * @param array{path: string, change: string, hash: string} $finding
+     */
+    private static function attemptKey(array $finding): string
+    {
+        // The change kind is part of the identity: a removal left undelivered and
+        // a later addition of the same path and content are two different events,
+        // and collapsing them would swallow the removal that never went out.
+        return $finding['path'] . self::SEPARATOR . $finding['change'] . self::SEPARATOR . $finding['hash'];
+    }
+
+    /**
+     * Bound the pending list: unique by retry key, keeping the most recent
+     * MAX_LISTED_FINDINGS findings and dropping the oldest first, mirroring
+     * the known list's bound.
+     *
+     * @param list<array{path: string, change: string, hash: string}> $findings
+     * @return list<array{path: string, change: string, hash: string}>
+     */
+    private static function boundPending(array $findings): array
+    {
+        $unique = [];
+        foreach ($findings as $finding) {
+            $unique[self::attemptKey($finding)] = $finding;
+        }
+
+        $list = array_values($unique);
+
+        return array_slice($list, max(0, count($list) - self::MAX_LISTED_FINDINGS));
     }
 
     /**

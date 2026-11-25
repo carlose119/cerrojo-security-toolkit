@@ -480,6 +480,86 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('it alerts again on the next cycle until it is acknowledged', $decoded);
         }
 
+        public function testThePanelStatesHowManyWatchedPathsCannotBeTrackedAtTheFootprintBound(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = [
+                'schema' => 3,
+                'status' => 'checked',
+                'checked_at' => 1_700_000_000,
+                'baseline_files' => 2,
+                'added' => 0,
+                'removed' => 0,
+                'changed' => 0,
+                'notified' => 0,
+                'suppressed' => 0,
+                'hashed' => 1,
+                'remaining' => 1,
+                'pass_complete' => false,
+                'truncated' => true,
+                'unreadable' => 0,
+                'skipped' => 0,
+                'findings' => [],
+                'findings_total' => 0,
+                'pending' => [],
+                'untracked' => 7,
+                'enumerated' => 2,
+            ];
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('7 watched path(s) cannot be tracked', $decoded, 'The panel states how many watched paths cannot be tracked at the footprint bound.');
+            self::assertStringContainsString('movements of those paths are not compared', $decoded);
+            self::assertStringNotContainsString('Coverage: complete', $decoded, 'A bounded capture must not read as complete.');
+        }
+
+        public function testAMailFailedResultStatesThatTheUndeliveredFindingsAreKeptWaiting(): void
+        {
+            $harness = $this->admin(
+                baselineFiles: ['plugins/a.php' => self::HASH_A],
+                scanFiles: ['plugins/a.php' => self::HASH_B],
+                enabled: true,
+                mailResult: false,
+            );
+            $harness['policy']->check();
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('kept waiting', $decoded, 'A failed delivery states what is kept for the retry.');
+            self::assertStringContainsString('1 undelivered finding(s)', $decoded, 'The kept count is stated.');
+        }
+
+        public function testAnEmptyEnumerationOfExistingSurfacesIsStatedAsAWipeNotAsCompleteCoverage(): void
+        {
+            $harness = $this->admin(
+                baselineFiles: ['plugins/gone.php' => null, 'plugins/kept.php' => self::HASH_A],
+                scanFiles: [],
+                scanExtra: [
+                    'paths' => [],
+                    'total' => 0,
+                    'hashed' => 0,
+                    'remaining' => 0,
+                    'pass_complete' => true,
+                    'next_cursor' => null,
+                    'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => true]],
+                ],
+            );
+            $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins'];
+            $harness['policy']->check();
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('enumerated no watched file', $decoded, 'The panel names the wipe for what it is.');
+            self::assertStringContainsString('reported as removed', $decoded);
+            self::assertStringNotContainsString('Coverage: complete', $decoded, 'A cycle that reported the whole watched set as removed is not a clean capture.');
+        }
+
         public function testSaveRefusesAnEmptySurfaceSelectionAndWritesNothing(): void
         {
             $harness = $this->admin();
@@ -572,6 +652,27 @@ namespace BastionSecurityWP\Tests\Unit {
          * @param array<string, mixed> $scanExtra
          * @return array<string, mixed>
          */
+        public function testASchemaTwoStoredResultNeverClaimsAWipeOnUpgrade(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = [
+                'schema' => 2, 'status' => 'checked', 'checked_at' => 1_699_990_000, 'baseline_files' => 4,
+                'added' => 0, 'removed' => 1, 'changed' => 0, 'notified' => 1, 'suppressed' => 0,
+                'hashed' => 3, 'remaining' => 0, 'pass_complete' => true, 'truncated' => false,
+                'unreadable' => 0, 'skipped' => 0,
+                'findings' => [['path' => 'plugins/gone.php', 'change' => 'removed', 'hash' => self::HASH_A]],
+                'findings_total' => 1,
+            ];
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('plugins/gone.php', $decoded);
+            self::assertStringNotContainsString('enumerated no watched file', $decoded, 'A result stored before the wipe rule existed never claims a wipe.');
+            self::assertStringNotContainsString('Coverage was incomplete:', $decoded, 'A wipe never renders an empty warning box.');
+        }
+
         private function admin(
             ?array $baselineFiles = null,
             array $scanFiles = [],
