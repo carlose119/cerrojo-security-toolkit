@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.1.4
-Stable tag: 0.5.0
+Stable tag: 0.6.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -79,6 +79,16 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the eighteen options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, and the REST surface and file-integrity baselines. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.6.0 =
+
+* Added the file change tripwire: it keeps a baseline of the code files under the selected surfaces (plugins, mu-plugins and themes), compares it on a scheduled check and reports files that were added, changed or removed, by email and in a section of the tools page. It never writes, moves, deletes or repairs a watched file, and it is a tripwire, not an integrity guarantee.
+* Paths that appear or vanish are reported on the cycle they change. Content hashing rotates: each cycle hashes a bounded slice and continues after a stored cursor, so a file's content change is detected at that file's next turn, and a full pass over a large site takes several cycles. The panel states how many files were hashed, how many remain before a full pass, and that limit.
+* The watched surfaces are chosen with checkboxes, at least one. A deselected surface is not enumerated or compared and its stored hashes are kept, so a change made while it was deselected is reported when it is turned back on. Disabling alerting is never blocked by the selection.
+* A change alerts once. An undelivered alert is kept and retried on every cycle until it is delivered or acknowledged, and clearing the acknowledgements re-arms only changes the rolling baseline has not already absorbed.
+* Coverage is stated honestly: an unreadable surface, a capture that cannot enumerate, or a watched set beyond the stored footprint bound is reported as unverifiable or bounded coverage instead of a clean result, and a total wipe of the watched surfaces is reported as removals rather than as an empty but healthy capture.
+* Added a neutral Spanish translation for the whole plugin, shipped in the package and loaded automatically for `es_ES` sites.
+* Fixed the REST exposure panel, which `Bootstrap` never constructed and therefore never rendered.
 
 = 0.5.0 =
 
