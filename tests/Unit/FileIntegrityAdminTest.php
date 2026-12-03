@@ -673,6 +673,58 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('Coverage was incomplete:', $decoded, 'A wipe never renders an empty warning box.');
         }
 
+        /**
+         * A capture that could not run must say exactly that, in both commands
+         * that can refuse one. The words are pinned because the honest limit is
+         * the whole message: an earlier revision claimed the scan "found no
+         * watched file" on a cycle that never enumerated anything, and a
+         * refused cycle must never borrow the schedule or the coverage of a
+         * cycle that compared something.
+         */
+        public function testTheRefusedCaptureCopyStatesWhatHappenedInBothCommands(): void
+        {
+            $harness = $this->admin(
+                baselineFiles: ['plugins/a.php' => self::HASH_A],
+                enabled: true,
+                scanUnavailable: true,
+            );
+
+            $_POST = [];
+            $harness['admin']->handle($this->payload('check'));
+
+            self::assertStringContainsString('check_recorded', $harness['redirects'][0]);
+            self::assertSame('scan_unavailable', $harness['policy']->lastResult()['status'] ?? null);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('The scan could not run, so no comparison happened.', $decoded);
+            self::assertStringContainsString(
+                'Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared.',
+                $decoded,
+            );
+            self::assertStringNotContainsString('Coverage: complete', $decoded, 'A refused cycle has no coverage to call complete.');
+            self::assertStringNotContainsString('Hashing pass:', $decoded, 'A refused cycle has no hashing schedule to state.');
+
+            $capture = $this->admin(scanUnavailable: true);
+
+            $_POST = [];
+            $capture['admin']->handle($this->payload('baseline'));
+
+            self::assertStringContainsString('scan_unavailable', $capture['redirects'][0]);
+            self::assertNull($capture['baseline']->read(), 'A refused capture never writes a baseline.');
+
+            ob_start();
+            $capture['admin']->renderToolSection('scan_unavailable');
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'The scan did not return a usable result or found no watched file, so no baseline was written. No change was made.',
+                $decoded,
+            );
+        }
+
         private function admin(
             ?array $baselineFiles = null,
             array $scanFiles = [],
