@@ -120,7 +120,7 @@ jobs:
       - name: Run pinned WooCommerce integration
         shell: bash
         env:
-          WP_SHA256: a147146c159362778ecbbbfb07bb20ddf4e85b130f971c824e656a8f938c5f87
+          WP_SHA256: cd44160a3fcce179fe170331132fcfc05e84e2f9284e2aad38df2aea6edaeab1
           WC_SHA256: 88837ea0504544fdb835078d39c68c6c4abde00cdb4af8f67027255ee8ae494c
         run: |
           set -euo pipefail
@@ -130,7 +130,7 @@ jobs:
           mkdir -p "$fixture/downloads" "$fixture/site"
           curl --fail --location --proto '=https' --tlsv1.2 \
             --output "$fixture/downloads/wordpress.zip" \
-            https://downloads.wordpress.org/release/wordpress-7.1.4.zip
+            https://downloads.wordpress.org/release/wordpress-7.1.5.zip
           curl --fail --location --proto '=https' --tlsv1.2 \
             --output "$fixture/downloads/woocommerce.zip" \
             https://github.com/woocommerce/woocommerce/releases/download/11.0.1/woocommerce.zip
