@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BastionSecurityWP\Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The declared compatibility target is only honest while the three places that
+ * carry it agree: the published readme header, the release archive the hosted
+ * integration job installs, and the version that smoke run asserts. A revert of
+ * any one of them used to leave every local test green, so the declaration could
+ * drift away from the only evidence behind it without a failure.
+ */
+final class CompatibilityDeclarationTest extends TestCase
+{
+    public function testDeclaredTestedUpToMatchesThePinnedIntegrationFixture(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $readme = (string) file_get_contents($root . '/readme.txt');
+        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+\.\d+)\r?$/m', $readme, $readmeMatch), 'readme.txt must declare a patch version.');
+        $declared = $readmeMatch[1];
+
+        $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
+        self::assertSame(1, preg_match('~downloads\.wordpress\.org/release/wordpress-(\d+\.\d+\.\d+)\.zip~', $workflow, $fixtureMatch), 'ci.yml must pin a WordPress release archive.');
+        self::assertSame($declared, $fixtureMatch[1], 'The pinned fixture must be the version readme.txt declares.');
+
+        $smoke = (string) file_get_contents($root . '/tests/Integration/WordPressSmoke.php');
+        self::assertSame(1, preg_match("/get_bloginfo\\('version'\\) === '(\\d+\\.\\d+\\.\\d+)'/", $smoke, $smokeMatch), 'WordPressSmoke.php must assert an exact version.');
+        self::assertSame($declared, $smokeMatch[1], 'The smoke assertion must be the version readme.txt declares.');
+
+        self::assertMatchesRegularExpression('/^\s+WP_SHA256: [0-9a-f]{64}\r?$/m', $workflow, 'ci.yml must pin a full WP_SHA256.');
+    }
+
+    public function testDocumentedCompatibilityTargetMatchesTheDeclaration(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $readme = (string) file_get_contents($root . '/readme.txt');
+        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+\.\d+)\r?$/m', $readme, $readmeMatch));
+        $declared = $readmeMatch[1];
+
+        $documentation = (string) file_get_contents($root . '/README.md');
+        self::assertStringContainsString('- WordPress 6.8 through ' . $declared, $documentation, 'README.md compatibility target must match readme.txt.');
+        self::assertStringContainsString('WordPress ' . $declared . ', WooCommerce', $documentation, 'README.md CI-tuple sentence must match readme.txt.');
+
+        $config = (string) file_get_contents($root . '/openspec/config.yaml');
+        self::assertStringContainsString('wordpress_compatibility: "6.8 through ' . $declared . '"', $config, 'openspec/config.yaml must match readme.txt.');
+    }
+}
