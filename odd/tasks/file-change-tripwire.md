@@ -65,19 +65,32 @@ Risk: item 1 pending assessment — the feature stores a baseline derived from f
 - L15 (correction, parent): per-surface guards, a `failed_surfaces` list and a policy that refuses to compare or alert when any surface failed, with `scan_unavailable` as the recorded status. 96 diff lines against the 200-line correction budget. No new user-facing string, so the Spanish catalogue stays complete. Suite after the fix: 497 tests / 7,220 assertions, syntax clean over 93 files.
 - L16 (incident, parent): the correction was first left uncommitted on a detached HEAD, so the provider reported `corrected_candidate_unavailable` and closed the lineage at `correction_required` with the plan accepted but the candidate no longer matching the frozen target. Lesson: a correction must be committed into the candidate before it is declared, never left floating.
 
-## Next design: batched coverage instead of a truncation bound
+## Delivered design: batched coverage instead of a truncation bound
 
-The delivered tripwire hashes at most MAX_FILES entries and reports the rest as truncated. Because the cut is alphabetical, the same files are compared forever and later surfaces such as `themes/` are never watched. Raising the bound only moves the cliff, and raising it far enough to cover a real site (~4,500 candidates on the site that reported this) makes one cycle cost several seconds with no upper bound on bytes.
+Status: delivered in 0.6.0 (`61b135b`, `5dd630e`, `1f12e6b`, `5070c96`, `91170e3`). This section is the design and delivery record, not a pending plan.
+
+Before rotation, the tripwire hashed at most MAX_FILES entries and reported the rest as truncated. Because the cut is alphabetical, the same files are compared forever and later surfaces such as `themes/` are never watched. Raising the bound only moves the cliff, and raising it far enough to cover a real site (~4,500 candidates on the site that reported this) makes one cycle cost several seconds with no upper bound on bytes.
 
 The user's decision replaces the bound with rotation, so no file stays outside coverage permanently:
 
 - **Every cycle enumerates all candidates** under the three surfaces. That walk is cheap, it needs no hashing, and it makes the path-level comparison complete on every cycle: a file that appeared or vanished is reported immediately, never at an arbitrary turn.
 - **Content hashing rotates.** One cycle hashes a bounded slice of the candidate list, continuing after the cursor stored in the baseline and wrapping at the end. Bytes remain the budget, not file count, so a cycle's cost is bounded on a slow disk.
-- **The baseline becomes a rolling manifest.** Hashes for the visited slice are refreshed in place; the cursor advances by the slice size. A file's stored hash therefore ages until its next turn, and a complete pass over the site takes several cycles.
-- **The panel must say all of it**: how many files were hashed this cycle, how many remain until a full pass, and that a content change is detected at that file's next turn, not immediately. Path additions and removals are immediate; only content changes rotate. That distinction is the honest limit of this design and the one a reader could most easily misread.
-- Cost: a baseline schema bump for the cursor, per-surface progress in the result, and new panel strings that need translating.
+- **The baseline is a rolling manifest.** Hashes for the visited slice are refreshed in place; the cursor advances by the slice size. A file's stored hash therefore ages until its next turn, and a complete pass over the site takes several cycles.
+- **The panel says all of it**: how many files were hashed this cycle, how many remain until a full pass, and that a content change is detected at that file's next turn, not immediately. Path additions and removals are immediate; only content changes rotate. That distinction is the honest limit of this design and the one a reader could most easily misread.
 
-Why this is worth doing: a tripwire that silently never looks at `themes/` is worse than one that says "I compared 1,800 of 4,513 files this cycle and I am 2 cycles away from a full pass". The first is a false guarantee; the second is a schedule.
+The point of the change: a tripwire that silently never looks at `themes/` is worse than one that says "I hashed 1,800 of 4,513 watched files this cycle and 2,713 still wait their turn". The first is a false guarantee; the second is a schedule.
+
+### What shipped
+
+- `FileIntegrityScanner::scan(?string $cursor = null, ?array $surfaces = null)` (`src/FileIntegrityScanner.php:108`) enumerates every candidate under the selected surfaces on each cycle and hashes from the first key after `$cursor`, wrapping at the end. The budget is bytes: `MAX_TOTAL_BYTES = 268435456` per cycle and `MAX_FILE_BYTES = 8388608` per file (`:33`, `:35`), so one outsized file cannot dominate a cycle. The result carries `total`, `hashed`, `remaining`, `pass_complete`, `next_cursor`, `bytes`, `unreadable`, `skipped`, `failed_surfaces` and per-surface progress.
+- The baseline is schema 3 (`src/FileIntegrityBaseline.php:23`): `path => ?sha256` (null means watched but not hashed yet), plus `cursor`, `total` and `truncated`. `MAX_PATHS = 10000` (`:35`) is a footprint guard on the stored option, not a coverage bound. A schema-1 manifest migrates by writing a null hash for each known path, so no stored path is reported as added on the next cycle.
+- The delta compares the complete enumerated path set against the manifest instead of comparing two hash maps (`src/FileIntegrityDelta.php`). An added path whose turn has not come is reported on the cycle it appears with the copy that says its content is recorded at its first turn and compared from the turn after (`src/Admin/FileIntegrityAdmin.php:475`), and it cannot be acknowledged because there is no content to compare.
+- The panel reports the pass progress and the aging limit in both of its shapes (`src/Admin/FileIntegrityAdmin.php:361`, `:366`).
+- Watched-surface selection (`5dd630e`) is stored in `bastion_security_wp_file_integrity_surfaces`; a deselected surface keeps its stored hashes, so a change made while it was deselected is reported when it is selected again, and at least one surface must stay selected (`:516`).
+- A cycle refuses outright as `scan_unavailable` when a surface failed or the scan seam returns no path list: the manifest is untouched and no mail is sent, so a partial read can never become a mass-removal alert (L24, `1f12e6b`).
+- With alerting off the cycle still rolls the cursor and the change lives in the cycle result; only an attempted-and-failed alert (`mail_failed`, `no_recipients`) withholds the roll (L23, `5070c96`).
+
+What this still does not claim: a content change is detected at that file's turn, not immediately, and the turn that records a file's first hash only records it — comparisons for that file start the turn after. A site above `MAX_PATHS` gets bounded coverage, which the panel states instead of reporting a clean result.
 
 - L17 (verbatim, user): "tambien se podria hacer por lote, de manera que no quede ningun archivo por fuera" — replace the truncation bound with batched rotation.
 - L18 (decision, parent): the approach chosen is rotation over a complete per-cycle enumeration, not a larger bound: path additions and removals stay immediate and complete, content hashing rotates with a cursor, and the panel states the pass progress and the aging limit.
