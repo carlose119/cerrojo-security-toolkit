@@ -165,7 +165,7 @@ final class FileIntegrityAdmin
         echo '<section id="bastion-file-integrity" class="bastion-tools bastion-file-integrity"><h2>' . \esc_html__('File change tripwire', 'cerrojo-security-toolkit') . '</h2>';
         $this->renderNotice($notice);
         echo '<p>' . \esc_html(\sprintf(\__('Cerrojo scans the watched code files under %1$s, keeps that list as a baseline, and reports files that are added, changed or removed since the baseline. One alert is attempted per change until the change is acknowledged. Cerrojo never writes, moves, deletes or repairs a watched file, and it never uploads content.', 'cerrojo-security-toolkit'), \implode(', ', $surfaces))) . '</p>';
-        echo '<p>' . \esc_html__('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads, WordPress core files, and non-PHP files are not watched, and a bounded scan can leave coverage incomplete.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p>' . \esc_html__('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads, WordPress core files, and files outside the watched extensions are not watched, and a bounded scan can leave coverage incomplete.', 'cerrojo-security-toolkit') . '</p>';
         $this->renderStatus($state);
         $this->renderLastCycle($result);
         $this->renderForms($state, $surfaces);

@@ -67,6 +67,21 @@ final class TranslationCatalogueTest extends TestCase
     }
 
     /** @return array<string, array{msgid: string, msgstr: string, fuzzy: bool}> */
+    public function testTheTemplateNamesTheCurrentVersion(): void
+    {
+        $header = (string) file_get_contents(dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php');
+        self::assertSame(1, preg_match('/^\s*\*\s*Version:\s*(\S+)/m', $header, $matches), 'The plugin header carries no Version line.');
+
+        // The template carries a derived version pin that no release step names
+        // explicitly: make-pot writes it from the header, so a bump that forgets
+        // to regenerate leaves the published package describing the last release.
+        self::assertStringContainsString(
+            'Project-Id-Version: Cerrojo Security Toolkit ' . $matches[1],
+            (string) file_get_contents($this->potPath()),
+            'The translation template still names a version the plugin header does not.',
+        );
+    }
+
     public function testEveryAlertBodyLabelStaysInsideTheTextDomain(): void
     {
         $template = $this->parse($this->potPath());

@@ -113,8 +113,8 @@ final class CriticalSettingsAlertPolicy
             if (! is_string($oldValue) || ! is_string($newValue) || $oldValue === $newValue) {
                 return;
             }
-            $oldDisplay = $this->safeUrlDisplay($oldValue) ?? 'Unavailable';
-            $newDisplay = $this->safeUrlDisplay($newValue) ?? 'Unavailable';
+            $oldDisplay = $this->safeUrlDisplay($oldValue) ?? __('Unavailable', 'cerrojo-security-toolkit');
+            $newDisplay = $this->safeUrlDisplay($newValue) ?? __('Unavailable', 'cerrojo-security-toolkit');
 
             $configuration = $this->state();
             if (! $configuration['enabled'] || $configuration['recipients'] === []) {

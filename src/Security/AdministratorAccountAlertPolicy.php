@@ -141,7 +141,7 @@ final class AdministratorAccountAlertPolicy
                 return;
             }
 
-            $login = 'Unavailable';
+            $login = __('Unavailable', 'cerrojo-security-toolkit');
             try {
                 $login = $this->userLogin(($this->getUser)($userId));
             } catch (Throwable) {
@@ -160,8 +160,8 @@ final class AdministratorAccountAlertPolicy
             return;
         }
 
-        $actorId = 'Unavailable';
-        $actorLogin = 'Unavailable';
+        $actorId = __('Unavailable', 'cerrojo-security-toolkit');
+        $actorLogin = __('Unavailable', 'cerrojo-security-toolkit');
         try {
             $actor = ($this->getCurrentUser)();
             if (is_object($actor)) {
@@ -308,7 +308,7 @@ final class AdministratorAccountAlertPolicy
 
     private function userLogin(mixed $user): string
     {
-        return is_object($user) ? $this->safeField($user->user_login ?? null, 'Unavailable') : 'Unavailable';
+        return is_object($user) ? $this->safeField($user->user_login ?? null, __('Unavailable', 'cerrojo-security-toolkit')) : __('Unavailable', 'cerrojo-security-toolkit');
     }
 
     private function safeField(mixed $value, string $fallback): string

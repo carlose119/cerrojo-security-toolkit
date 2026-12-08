@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Cerrojo Security Toolkit 0.6.0\n"
+"Project-Id-Version: Cerrojo Security Toolkit 0.6.1\n"
 "Report-Msgid-Bugs-To: https://github.com/carlose119/cerrojo-security-toolkit/issues\n"
 "POT-Creation-Date: \n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -23,11 +23,11 @@ msgstr ""
 msgid "%d change(s) are currently marked known."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:858
+#: src/Security/FileIntegrityAlertPolicy.php:857
 msgid "%d file(s) could not be read and are unverifiable, not unchanged: %s"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:866
+#: src/Security/FileIntegrityAlertPolicy.php:865
 msgid "%d file(s) were skipped for exceeding the size bound: %s"
 msgstr ""
 
@@ -39,7 +39,7 @@ msgstr ""
 msgid "%d watched file(s) were skipped for exceeding the size bound."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:742
+#: src/Security/FileIntegrityAlertPolicy.php:741
 msgid "... and %d more."
 msgstr ""
 
@@ -103,7 +103,7 @@ msgstr ""
 msgid "Added route keys"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:726
+#: src/Security/FileIntegrityAlertPolicy.php:725
 msgid "Added: %d"
 msgstr ""
 
@@ -207,7 +207,7 @@ msgstr ""
 msgid "Capture a new baseline"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:789
+#: src/Security/FileIntegrityAlertPolicy.php:788
 msgid "Capture a new baseline from Tools > Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file."
 msgstr ""
 
@@ -247,7 +247,7 @@ msgstr ""
 msgid "Cerrojo attempts wp_mail delivery independently for each recipient, continues after a failed send, does not retry, and does not prove delivery. The tool does not block or roll back account changes."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:722
+#: src/Security/FileIntegrityAlertPolicy.php:721
 msgid "Cerrojo compared the watched code files (%s) with the stored baseline."
 msgstr ""
 
@@ -259,11 +259,11 @@ msgstr ""
 msgid "Cerrojo diagnostics"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:794
+#: src/Security/FileIntegrityAlertPolicy.php:793
 msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:787
+#: src/Security/FileIntegrityAlertPolicy.php:786
 msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it."
 msgstr ""
 
@@ -283,17 +283,17 @@ msgstr ""
 msgid "Cerrojo stores one WordPress option. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:711
+#: src/Security/FileIntegrityAlertPolicy.php:710
 msgid "Cerrojo: %d watched code file changed"
 msgid_plural "Cerrojo: %d watched code files changed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:792
+#: src/Security/FileIntegrityAlertPolicy.php:791
 msgid "Cerrojo: the stored file-integrity baseline did not verify"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:785
+#: src/Security/FileIntegrityAlertPolicy.php:784
 msgid "Cerrojo: the stored file-integrity baseline predates signing"
 msgstr ""
 
@@ -301,7 +301,7 @@ msgstr ""
 msgid "Changed"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:727
+#: src/Security/FileIntegrityAlertPolicy.php:726
 msgid "Changed: %d"
 msgstr ""
 
@@ -377,11 +377,11 @@ msgstr ""
 msgid "Coverage: complete for the watched surfaces in this capture."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:845
+#: src/Security/FileIntegrityAlertPolicy.php:844
 msgid "Coverage: complete for the watched surfaces."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:872
+#: src/Security/FileIntegrityAlertPolicy.php:871
 msgid "Coverage: incomplete — %s."
 msgstr ""
 
@@ -633,7 +633,7 @@ msgstr ""
 msgid "File integrity"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:731
+#: src/Security/FileIntegrityAlertPolicy.php:730
 msgid "Files reported now (showing up to %d of %d):"
 msgstr ""
 
@@ -993,7 +993,7 @@ msgstr ""
 msgid "Removed route keys"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:728
+#: src/Security/FileIntegrityAlertPolicy.php:727
 msgid "Removed: %d"
 msgstr ""
 
@@ -1345,7 +1345,7 @@ msgstr ""
 msgid "This cycle reported no individual findings against the baseline."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:796
+#: src/Security/FileIntegrityAlertPolicy.php:795
 msgid "This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Tools > Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison."
 msgstr ""
 
@@ -1354,10 +1354,10 @@ msgid "This is a safe-intent policy set, not byte-for-byte parity with the refer
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:168
-msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads, WordPress core files, and non-PHP files are not watched, and a bounded scan can leave coverage incomplete."
+msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads, WordPress core files, and files outside the watched extensions are not watched, and a bounded scan can leave coverage incomplete."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:748
+#: src/Security/FileIntegrityAlertPolicy.php:747
 msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything."
 msgstr ""
 
@@ -1425,7 +1425,7 @@ msgstr ""
 msgid "URL Change Alerts"
 msgstr ""
 
-#: src/Security/AdministratorAccountAlertPolicy.php:178 src/Security/AdministratorAccountAlertPolicy.php:179 src/Security/AdministratorAccountAlertPolicy.php:180 src/Security/CriticalSettingsAlertPolicy.php:135 src/Security/CriticalSettingsAlertPolicy.php:136 src/Security/CriticalSettingsAlertPolicy.php:137
+#: src/Security/AdministratorAccountAlertPolicy.php:144 src/Security/AdministratorAccountAlertPolicy.php:163 src/Security/AdministratorAccountAlertPolicy.php:164 src/Security/AdministratorAccountAlertPolicy.php:178 src/Security/AdministratorAccountAlertPolicy.php:179 src/Security/AdministratorAccountAlertPolicy.php:180 src/Security/AdministratorAccountAlertPolicy.php:311 src/Security/CriticalSettingsAlertPolicy.php:116 src/Security/CriticalSettingsAlertPolicy.php:117 src/Security/CriticalSettingsAlertPolicy.php:135 src/Security/CriticalSettingsAlertPolicy.php:136 src/Security/CriticalSettingsAlertPolicy.php:137
 msgid "Unavailable"
 msgstr ""
 
@@ -1537,7 +1537,7 @@ msgstr ""
 msgid "already known (reported earlier or acknowledged); it will not alert again until the acknowledgements are cleared."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:879
+#: src/Security/FileIntegrityAlertPolicy.php:878
 msgid "and %d more"
 msgstr ""
 
@@ -1601,7 +1601,7 @@ msgstr ""
 msgid "recorded"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:851
+#: src/Security/FileIntegrityAlertPolicy.php:850
 msgid "the footprint guard leaves %d watched path(s) untracked, so their movements were not compared"
 msgstr ""
 
