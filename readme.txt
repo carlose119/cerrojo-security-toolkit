@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.1.5
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -79,6 +79,16 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the eighteen options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, and the REST surface and file-integrity baselines. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.6.1 =
+
+* Hardened the file change tripwire. A baseline is now signed, and the tripwire refuses to compare against one it cannot authenticate: a baseline that was edited by hand, or one written by a version of the plugin that did not sign, is reported once by email and in the panel instead of being compared and instead of being silently re-captured, because re-capturing would launder an attacker's edit into a trusted snapshot. The signing key is the site's own authentication salt, which lives in `wp-config.php` rather than in the database; on a site that never defined salts, WordPress generates and stores them, and the panel states that limit rather than hiding it.
+* Upgrading a site that already had a baseline: the first check cycle after the update reports the existing unsigned baseline once and compares nothing. Capture a baseline from the tools page to start comparing again. This happens once, not once per cycle.
+* Hidden directories are enumerated. The previous walk skipped every path that began with a dot, which excluded a plugin directory named with a leading dot from the watch; now only a directory that proves it is a version control checkout (`.git`, `.svn`, `.hg`, `.bzr`, each recognised by its own marker file) is skipped, and the reason is stated in the panel.
+* The watched executable extensions now include `pht`, `phtm`, `phps`, `phar`, `htaccess` and `ini`, which decide whether a file executes or how a directory is served. `js`, `css` and `svg` stay out on purpose: they do not execute, and watching them would spend the hashing budget on data.
+* Added the `cerrojo_security_toolkit_file_integrity_findings` action, which fires on every cycle that produced findings, with the cycle result, even when the email could not be sent. A subscriber that throws does not break the cycle or suppress the email.
+* The plugin activity, administrator account and URL change alert emails are translated: their subjects and body labels now follow the site locale, so a site running the bundled Spanish catalogue receives them in Spanish. Values inside a message, such as a plugin name or a site address, are reported as the site stores them.
+* Fixed the tripwire baseline's age, which the panel rendered as a date that was never stored, and an unreadable baseline, which was treated as absent and therefore re-captured without a word.
 
 = 0.6.0 =
 
