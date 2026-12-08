@@ -1412,3 +1412,100 @@ msgstr "antes"
 msgid "workflows."
 msgstr "flujos de trabajo."
 
+#: src/Security/FileIntegrityAlertPolicy.php:787
+msgid "%d file(s) could not be read and are unverifiable, not unchanged: %s"
+msgstr "%d archivo(s) no pudieron leerse y no son verificables, no están sin cambios: %s"
+
+#: src/Security/FileIntegrityAlertPolicy.php:795
+msgid "%d file(s) were skipped for exceeding the size bound: %s"
+msgstr "%d archivo(s) se omitieron por superar el límite de tamaño: %s"
+
+#: src/Security/FileIntegrityAlertPolicy.php:721
+msgid "... and %d more."
+msgstr "... y %d más."
+
+#: src/Security/FileIntegrityAlertPolicy.php:705
+msgid "Added: %d"
+msgstr "Añadidos: %d"
+
+#: src/Security/FileIntegrityAlertPolicy.php:701
+msgid "Cerrojo compared the watched code files (%s) with the stored baseline."
+msgstr "Cerrojo comparó los archivos de código vigilados (%s) con la línea base guardada."
+
+#: src/Security/FileIntegrityAlertPolicy.php:690
+msgid "Cerrojo: %d watched code file changed"
+msgid_plural "Cerrojo: %d watched code files changed"
+msgstr[0] "Cerrojo: cambió %d archivo de código vigilado"
+msgstr[1] "Cerrojo: cambiaron %d archivos de código vigilados"
+
+#: src/Security/FileIntegrityAlertPolicy.php:706
+msgid "Changed: %d"
+msgstr "Modificados: %d"
+
+#: src/Security/FileIntegrityAlertPolicy.php:774
+msgid "Coverage: complete for the watched surfaces."
+msgstr "Cobertura: completa para las superficies vigiladas."
+
+#: src/Security/FileIntegrityAlertPolicy.php:801
+msgid "Coverage: incomplete — %s."
+msgstr "Cobertura: incompleta — %s."
+
+#: src/Security/FileIntegrityAlertPolicy.php:710
+msgid "Files reported now (showing up to %d of %d):"
+msgstr "Archivos informados ahora (se muestran hasta %d de %d):"
+
+#: src/Security/FileIntegrityAlertPolicy.php:707
+msgid "Removed: %d"
+msgstr "Eliminados: %d"
+
+#: src/Security/FileIntegrityAlertPolicy.php:727
+msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything."
+msgstr "Esto es una alarma de cambios, no una garantía de integridad: un cambio no prueba un compromiso, y una lista sin cambios no prueba que el sitio esté limpio. Revisa el archivo antes de restaurar o eliminar cualquier cosa."
+
+#: src/Security/FileIntegrityAlertPolicy.php:808
+msgid "and %d more"
+msgstr "y %d más"
+
+#: src/Security/FileIntegrityAlertPolicy.php:780
+msgid "the footprint guard leaves %d watched path(s) untracked, so their movements were not compared"
+msgstr "el límite de huella deja %d ruta(s) vigilada(s) sin seguimiento, de modo que sus movimientos no se compararon"
+
+#: src/Security/FileIntegrityAlertPolicy.php:777
+msgid "Cerrojo: the stored file-integrity baseline did not verify"
+msgstr "Cerrojo: la línea base de integridad de archivos no verificó"
+
+#: src/Admin/FileIntegrityAdmin.php:394
+msgid "Coverage: unknown for this cycle — the stored baseline did not verify, so nothing was compared and nothing was overwritten."
+msgstr "Cobertura: desconocida para este ciclo — la línea base guardada no verificó, por lo que no se comparó nada y no se sobrescribió nada."
+
+#: src/Admin/FileIntegrityAdmin.php:320
+msgid "The stored baseline failed its signature check, so this cycle refused to compare and did not overwrite it. This happens when the site salts in wp-config.php change, and also when the baseline was rewritten outside Cerrojo. Review what changed, then capture a new baseline."
+msgstr "La línea base guardada no superó su comprobación de firma, por lo que este ciclo se negó a comparar y no la sobrescribió. Esto ocurre cuando cambian las sales del sitio en wp-config.php, y también cuando la línea base se reescribió fuera de Cerrojo. Revisa qué cambió y luego captura una nueva línea base."
+
+#: src/Admin/FileIntegrityAdmin.php:319
+msgid "The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it. Its hashes are not reused: capture a new baseline to restore the comparison, and expect the next hashing pass to re-hash every watched file."
+msgstr "La línea base guardada se escribió antes de que Cerrojo la firmara, por lo que este ciclo se negó a comparar y no la sobrescribió. Sus hashes no se reutilizan: captura una nueva línea base para restaurar la comparación, y espera que el siguiente pase de hashing vuelva a hashear todos los archivos vigilados."
+
+#: src/Security/FileIntegrityAlertPolicy.php:781
+msgid "This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Tools > Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison."
+msgstr "Esto ocurre cuando cambian las sales del sitio en wp-config.php, y también cuando la línea base guardada se reescribió fuera de Cerrojo. Abre Herramientas > Cerrojo Security Toolkit > Integridad de archivos, revisa qué cambió y captura una nueva línea base para restaurar la comparación."
+
+#: src/Admin/FileIntegrityAdmin.php:334
+msgid "Baseline captured on %s, holding %d watched path(s)."
+msgstr "Línea base capturada el %s, con %d ruta(s) vigilada(s)."
+
+#: src/Security/FileIntegrityAlertPolicy.php:789
+msgid "Capture a new baseline from Tools > Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file."
+msgstr "Captura una nueva línea base desde Herramientas > Cerrojo Security Toolkit > Integridad de archivos para restaurar la comparación. Sus hashes no se reutilizan, así que espera que el siguiente pase completo vuelva a hashear todos los archivos vigilados."
+
+#: src/Security/FileIntegrityAlertPolicy.php:794
+msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it."
+msgstr "Cerrojo guarda una línea base firmada de los archivos de código vigilados. La línea base guardada no superó su comprobación de firma o no pudo leerse, por lo que este ciclo se negó a comparar y no la sobrescribió."
+
+#: src/Security/FileIntegrityAlertPolicy.php:787
+msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it."
+msgstr "Cerrojo guarda una línea base firmada de los archivos de código vigilados. La línea base guardada se escribió antes de que Cerrojo la firmara, por lo que este ciclo se negó a comparar y no la sobrescribió."
+
+#: src/Security/FileIntegrityAlertPolicy.php:785
+msgid "Cerrojo: the stored file-integrity baseline predates signing"
+msgstr "Cerrojo: la línea base de integridad de archivos guardada es anterior a la firma"

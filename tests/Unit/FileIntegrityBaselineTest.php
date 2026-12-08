@@ -21,7 +21,7 @@ final class FileIntegrityBaselineTest extends TestCase
     private const CLOCK = 1_700_000_000;
 
     /** @return array{0: FileIntegrityBaseline, 1: FileIntegrityBaselineOptionStore} */
-    private function baseline(int $clock = self::CLOCK): array
+    private function baseline(int $clock = self::CLOCK, string $salt = 'test-signing-salt'): array
     {
         $store = new FileIntegrityBaselineOptionStore();
         $baseline = new FileIntegrityBaseline(
@@ -45,9 +45,85 @@ final class FileIntegrityBaselineTest extends TestCase
                 return $store->deleteSucceeds;
             },
             clock: static fn (): int => $clock,
+            salt: static fn (): string => $salt,
         );
 
         return [$baseline, $store];
+    }
+
+    public function testACapturedManifestIsSignedAndReadsAsSigned(): void
+    {
+        [$baseline, $store] = $this->baseline();
+
+        self::assertTrue($baseline->capture([], ['plugins/hello.php']));
+        self::assertIsArray($store->value);
+        self::assertSame(FileIntegrityBaseline::SCHEMA_VERSION, $store->value['schema']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $store->value['signature'], 'The manifest carries a sha256 HMAC of its own payload.');
+
+        $stored = $baseline->read();
+        self::assertIsArray($stored);
+        self::assertSame('signed', $stored['trust']);
+        self::assertArrayNotHasKey('signature', $stored, 'The signature is verified, not re-exposed to callers.');
+    }
+
+    public function testARewrittenFileListReadsAsTampered(): void
+    {
+        [$baseline, $store] = $this->baseline();
+        $baseline->capture([], ['plugins/hello.php']);
+
+        self::assertIsArray($store->value);
+        $forged = $store->value;
+        $forged['files']['plugins/hello.php'] = str_repeat('d', 64);
+        $store->value = $forged;
+
+        $stored = $baseline->read();
+        self::assertIsArray($stored, 'A tampered manifest is reported as such, not discarded as absent.');
+        self::assertSame('tampered', $stored['trust'], 'An attacker with option write cannot present their own list as the baseline.');
+    }
+
+    public function testAPreSignatureManifestReadsAsLegacyWithoutLosingItsEntries(): void
+    {
+        [$baseline, $store] = $this->baseline();
+        $store->value = [
+            'schema' => 3,
+            'captured_at' => self::CLOCK,
+            'files' => ['plugins/hello.php' => str_repeat('a', 64)],
+            'total' => 1,
+            'truncated' => false,
+            'cursor' => null,
+        ];
+
+        $stored = $baseline->read();
+
+        self::assertIsArray($stored);
+        self::assertSame('legacy', $stored['trust'], 'A manifest written before signing is reported as unsigned, not silently trusted.');
+        self::assertSame(['plugins/hello.php' => str_repeat('a', 64)], $stored['files']);
+    }
+
+    public function testAnUnusableSigningKeyRefusesToWriteAManifest(): void
+    {
+        [$baseline, $store] = $this->baseline(salt: '');
+
+        self::assertFalse($baseline->capture([], ['plugins/hello.php']));
+        self::assertSame(0, $store->writes, 'An unsigned manifest must never be written in place of a signed one.');
+    }
+
+    public function testACaptureAfterATamperedManifestDoesNotInheritItsHashes(): void
+    {
+        [$baseline, $store] = $this->baseline();
+        $baseline->capture([], ['plugins/hello.php']);
+
+        self::assertIsArray($store->value);
+        $forged = $store->value;
+        $forged['files']['plugins/hello.php'] = str_repeat('d', 64);
+        $store->value = $forged;
+
+        // A path that is not hashed in this slice would carry the previous hash
+        // forward; from an untrusted manifest that would launder the forged one.
+        self::assertTrue($baseline->capture([], ['plugins/hello.php']));
+
+        self::assertIsArray($store->value);
+        self::assertNull($store->value['files']['plugins/hello.php'], 'A hash from a manifest that does not verify is never carried forward.');
     }
 
     /** @return array<string, string> */
@@ -78,8 +154,16 @@ final class FileIntegrityBaselineTest extends TestCase
 
         self::assertTrue($baseline->capture($this->files(), $this->paths()));
         self::assertSame(1, $store->writes);
+        self::assertIsArray($store->value);
+        self::assertSame(
+            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'],
+            array_keys($store->value),
+            'The stored payload must keep the documented exact key order, signature last.',
+        );
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $store->value['signature']);
+        $signature = $store->value['signature'];
         self::assertSame([
-            'schema' => 3,
+            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
             'captured_at' => self::CLOCK,
             'files' => [
                 'mu-plugins/sentinel.php' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
@@ -90,12 +174,27 @@ final class FileIntegrityBaselineTest extends TestCase
             'total' => 4,
             'truncated' => false,
             'cursor' => null,
+            'signature' => $signature,
         ], $store->value);
-        self::assertSame(
-            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor'],
-            array_keys($store->value),
-            'The stored payload must keep the documented exact key order.',
+
+        // Given the same clock and salt a fresh capture must store the exact
+        // same signed payload: the manifest is deterministic, not opportunistic.
+        [, $secondStore] = $this->baseline();
+        $second = new FileIntegrityBaseline(
+            readOption: static fn (): mixed => $secondStore->value,
+            writeOption: static function (array $value) use ($secondStore): bool {
+                ++$secondStore->writes;
+                $secondStore->value = $value;
+
+                return true;
+            },
+            deleteOption: static fn (): bool => true,
+            clock: static fn (): int => self::CLOCK,
+            salt: static fn (): string => 'test-signing-salt',
         );
+        self::assertTrue($second->capture($this->files(), $this->paths()));
+        self::assertSame(1, $secondStore->writes);
+        self::assertSame($store->value, $secondStore->value, 'The same enumeration reproduces the same signed manifest byte for byte.');
     }
 
     public function testCaptureStoresTheCursorOfThisCycle(): void
@@ -166,6 +265,7 @@ final class FileIntegrityBaselineTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_000,
+            salt: static fn (): string => 'test-signing-salt',
         );
 
         $hashes = ['plugins/a.php' => hash('sha256', 'a')];
@@ -183,7 +283,10 @@ final class FileIntegrityBaselineTest extends TestCase
 
         $read = $reader->read();
         self::assertNotNull($read);
-        self::assertSame($writerStore->value, $read);
+        $expected = $writerStore->value;
+        unset($expected['signature']);
+        $expected['trust'] = 'signed';
+        self::assertSame($expected, $read, 'The valid manifest round-trips with the signature verified away and its trust reported.');
         self::assertSame(0, $readerStore->writes, 'A read must never write.');
         self::assertSame(0, $readerStore->deletes, 'A read must never delete.');
     }
@@ -201,14 +304,19 @@ final class FileIntegrityBaselineTest extends TestCase
         [$baseline, $store] = $this->baseline();
 
         self::assertTrue($baseline->capture([], []));
-        self::assertSame([
-            'schema' => 3,
-            'captured_at' => self::CLOCK,
-            'files' => [],
-            'total' => 0,
-            'truncated' => false,
-            'cursor' => null,
-        ], $store->value);
+        self::assertIsArray($store->value);
+        self::assertSame(FileIntegrityBaseline::SCHEMA_VERSION, $store->value['schema']);
+        self::assertSame(self::CLOCK, $store->value['captured_at']);
+        self::assertSame([], $store->value['files'], 'The empty enumeration is stored honestly, not as an absent option.');
+        self::assertSame(0, $store->value['total']);
+        self::assertFalse($store->value['truncated']);
+        self::assertNull($store->value['cursor']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $store->value['signature']);
+        self::assertSame(
+            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'],
+            array_keys($store->value),
+            'Even the empty baseline is stored signed, in the exact documented key order.',
+        );
     }
 
     public function testCaptureRefusesANonPositiveOrNonIntegerClockAndWritesNothing(): void
@@ -358,6 +466,7 @@ final class FileIntegrityBaselineTest extends TestCase
             },
             deleteOption: static fn (): bool => true,
             clock: static fn (): int => self::CLOCK,
+            salt: static fn (): string => 'test-signing-salt',
         );
 
         self::assertFalse($baseline->capture($this->files(), $this->paths()));
@@ -460,7 +569,7 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertFalse($normalized['truncated']);
     }
 
-    public function testReadAcceptsAValidStoredPayloadAndYieldsItUnchanged(): void
+    public function testReadAcceptsAValidStoredPayloadAndYieldsItWithItsTrustReported(): void
     {
         $payload = [
             'schema' => 3,
@@ -473,16 +582,21 @@ final class FileIntegrityBaselineTest extends TestCase
         [$reader, $store] = $this->baseline();
         $store->value = $payload;
 
-        self::assertSame($payload, $reader->read());
+        self::assertSame(
+            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            $reader->read(),
+            'A valid stored payload yields every stored field unchanged, with the current schema and its trust added.',
+        );
         self::assertSame(0, $store->writes);
         self::assertSame(0, $store->deletes);
 
-        // A payload bounded by the footprint guard with a real total above the
-        // cap also validates, including null hashes for watched paths.
         $truncated = $this->truncatedPayload();
         [$reader, $store] = $this->baseline();
         $store->value = $truncated;
-        self::assertSame($truncated, $reader->read());
+        self::assertSame(
+            array_merge($truncated, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            $reader->read(),
+        );
     }
 
     public function testASchemaThreeManifestWithNullHashesRoundTrips(): void
@@ -501,12 +615,16 @@ final class FileIntegrityBaselineTest extends TestCase
         [$reader, $store] = $this->baseline();
         $store->value = $payload;
 
-        self::assertSame($payload, $reader->read(), 'A watched path without a hash is a valid rolling manifest state.');
+        self::assertSame(
+            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            $reader->read(),
+            'A watched path without a hash is a valid rolling manifest state, still readable before the upgrade to signing.',
+        );
         self::assertSame(0, $store->writes);
         self::assertSame(0, $store->deletes);
     }
 
-    public function testASchemaTwoManifestIsUpgradedToSchemaThreeInsteadOfDiscarded(): void
+    public function testASchemaTwoManifestIsUpgradedToTheCurrentSchemaInsteadOfDiscarded(): void
     {
         $stored = [
             'schema' => 2,
@@ -521,7 +639,8 @@ final class FileIntegrityBaselineTest extends TestCase
 
         $read = $reader->read();
         self::assertIsArray($read);
-        self::assertSame(3, $read['schema'], 'A schema-2 manifest must upgrade, not be discarded.');
+        self::assertSame(FileIntegrityBaseline::SCHEMA_VERSION, $read['schema'], 'A schema-2 manifest must upgrade, not be discarded.');
+        self::assertSame('legacy', $read['trust'], 'The upgraded manifest reads as unsigned, never silently trusted.');
         self::assertSame(['plugins/a.php' => str_repeat('a', 64)], $read['files']);
         self::assertSame('plugins/a.php', $read['cursor']);
         self::assertSame(0, $store->writes, 'Upgrading a manifest must not rewrite the option.');
@@ -711,18 +830,12 @@ final class FileIntegrityBaselineTest extends TestCase
     {
         [$baseline, $store] = $this->baseline();
 
-        $store->value = [
-            'schema' => 3,
-            'captured_at' => self::CLOCK,
-            'files' => [
-                'mu-plugins/sentinel.php' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-                'plugins/hello.php' => str_repeat('c', 64),
-                'themes/twentytwentyfour/functions.php' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
-            ],
-            'total' => 3,
-            'truncated' => false,
-            'cursor' => null,
+        $previousFiles = [
+            'mu-plugins/sentinel.php' => 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            'plugins/hello.php' => str_repeat('c', 64),
+            'themes/twentytwentyfour/functions.php' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         ];
+        self::assertTrue($baseline->capture($previousFiles, array_keys($previousFiles)), 'Seed a signed manifest: only its hashes are ever carried forward.');
 
         // Only plugins is selected now: plugins/hello.php left the enumeration and
         // is dropped, while the two deselected surfaces keep their stored entries

@@ -45,6 +45,14 @@ final class FileIntegrityAlertPolicy
     public const MAX_PATH_BYTES = 400;
     public const MAX_FUTURE_SECONDS = 86400;
 
+    /**
+     * The action a cycle fires so a site can deliver its findings through a
+     * transport `wp_mail` does not reach. It fires once per cycle with findings
+     * while alerting is enabled, whether the mail transport accepted the message
+     * or not, and it carries the same findings the mail body lists.
+     */
+    public const FINDINGS_HOOK = 'cerrojo_security_toolkit_file_integrity_findings';
+
     /** Fingerprint separator between a path and its hash. */
     private const SEPARATOR = '|';
 
@@ -81,6 +89,9 @@ final class FileIntegrityAlertPolicy
     /** @var Closure(list<string>, string, string): bool */
     private Closure $mail;
 
+    /** @var Closure(string, array<string, mixed>): void */
+    private Closure $dispatch;
+
     /** @var Closure(): int */
     private Closure $clock;
 
@@ -94,12 +105,16 @@ final class FileIntegrityAlertPolicy
         ?callable $writeOption = null,
         ?callable $mail = null,
         ?callable $clock = null,
+        ?callable $dispatch = null,
     ) {
         $this->scan = Closure::fromCallable($scan ?? static fn (?string $cursor = null): array => []);
         $this->readOption = Closure::fromCallable($readOption ?? static fn (string $name): mixed => \get_option($name, null));
         $this->writeOption = Closure::fromCallable($writeOption ?? static fn (string $name, array $value): bool => (bool) \update_option($name, $value, false));
         $this->mail = Closure::fromCallable($mail ?? static fn (array $to, string $subject, string $message): bool => (bool) \wp_mail($to, $subject, $message));
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => \time());
+        $this->dispatch = Closure::fromCallable($dispatch ?? static function (string $hook, array $payload): void {
+            \do_action($hook, $payload);
+        });
     }
 
     /**
@@ -309,6 +324,27 @@ final class FileIntegrityAlertPolicy
             $previous = null;
         }
 
+        // A manifest that does not verify is not evidence, and it is not absent
+        // either: comparing against it would trust a rewritten list, and
+        // re-capturing over it would launder that list into a freshly signed
+        // manifest. A present option that read() cannot validate is the same
+        // event — a manifest that was rewritten, not a site without one — so it
+        // is refused too instead of being re-seeded over.
+        $trust = is_array($previous) ? ($previous['trust'] ?? 'legacy') : null;
+        if ($trust === null && $this->baseline->exists()) {
+            $trust = 'unreadable';
+        }
+
+        if ($trust === 'legacy' || $trust === 'tampered' || $trust === 'unreadable') {
+            $status = $trust === 'legacy' ? 'baseline_unsigned' : 'baseline_tampered';
+            $refused = self::withPending(self::emptyResult($status, $at), $pendingPrev);
+            $refused['baseline_files'] = is_array($previous['files'] ?? null) ? count($previous['files']) : 0;
+
+            $this->alertUntrustedBaseline($status, $trust);
+
+            return $this->record($refused);
+        }
+
         try {
             $scan = ($this->scan)(is_string($previous['cursor'] ?? null) ? $previous['cursor'] : null, $surfaces);
         } catch (Throwable) {
@@ -499,6 +535,11 @@ final class FileIntegrityAlertPolicy
                 $notified = $delivered ? count($attempt) : 0;
             }
 
+            // Fired before the acknowledgement bookkeeping, so a subscriber sees
+            // the findings even when the mail transport failed and the finding
+            // therefore stays pending.
+            $this->dispatchFindings($attempt, $delta, $coverage, $surfaces, $at, $delivered, $config['recipients']);
+
             if ($delivered) {
                 // Only a delivered alert becomes known; an undelivered one is
                 // kept pending below instead of vanishing.
@@ -665,34 +706,46 @@ final class FileIntegrityAlertPolicy
      */
     private function send(array $recipients, array $reported, array $delta, array $coverage, int $at, array $surfaces): bool
     {
+        $count = count($reported);
         $subject = sprintf(
-            'Cerrojo: %d watched code %s changed',
-            count($reported),
-            count($reported) === 1 ? 'file' : 'files',
+            _n(
+                'Cerrojo: %d watched code file changed',
+                'Cerrojo: %d watched code files changed',
+                $count,
+                'cerrojo-security-toolkit',
+            ),
+            $count,
         );
 
         $lines = [
-            sprintf('Cerrojo compared the watched code files (%s) with the stored baseline.', implode(', ', $surfaces)),
+            sprintf(
+                __('Cerrojo compared the watched code files (%s) with the stored baseline.', 'cerrojo-security-toolkit'),
+                implode(', ', $surfaces),
+            ),
             '',
-            sprintf('Added: %d', count($delta['added'])),
-            sprintf('Changed: %d', count($delta['changed'])),
-            sprintf('Removed: %d', count($delta['removed'])),
+            sprintf(__('Added: %d', 'cerrojo-security-toolkit'), count($delta['added'])),
+            sprintf(__('Changed: %d', 'cerrojo-security-toolkit'), count($delta['changed'])),
+            sprintf(__('Removed: %d', 'cerrojo-security-toolkit'), count($delta['removed'])),
             '',
-            sprintf('Files reported now (showing up to %d of %d):', self::MAX_LISTED_FINDINGS, count($reported)),
+            sprintf(
+                __('Files reported now (showing up to %d of %d):', 'cerrojo-security-toolkit'),
+                self::MAX_LISTED_FINDINGS,
+                $count,
+            ),
         ];
 
         foreach (array_slice($reported, 0, self::MAX_LISTED_FINDINGS) as $finding) {
             $lines[] = sprintf('- %-8s %s', $finding['change'], $finding['path']);
         }
 
-        if (count($reported) > self::MAX_LISTED_FINDINGS) {
-            $lines[] = sprintf('... and %d more.', count($reported) - self::MAX_LISTED_FINDINGS);
+        if ($count > self::MAX_LISTED_FINDINGS) {
+            $lines[] = sprintf(__('... and %d more.', 'cerrojo-security-toolkit'), $count - self::MAX_LISTED_FINDINGS);
         }
 
         $lines[] = '';
         $lines[] = self::coverageLine($coverage);
         $lines[] = '';
-        $lines[] = 'This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything.';
+        $lines[] = __('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything.', 'cerrojo-security-toolkit');
 
         try {
             return (bool) ($this->mail)($recipients, $subject, implode("\n", $lines));
@@ -702,38 +755,128 @@ final class FileIntegrityAlertPolicy
     }
 
     /**
+     * Tell the configured recipients that the stored baseline cannot be used.
+     *
+     * Sent once per untrusted state, not once per cycle: the stored result keeps
+     * the status, and an unattended refusal must not mail every day. A legacy
+     * manifest mails too, because silence here would make a schema downgrade the
+     * cheapest way to stop the tripwire: the refusal is visible in the panel and
+     * the message asks for the one action that restores the comparison. The send
+     * is not recorded in the result, which reports the refused cycle itself.
+     */
+    private function alertUntrustedBaseline(string $status, string $reason): void
+    {
+        try {
+            $last = $this->lastResult();
+            if (is_array($last) && ($last['status'] ?? null) === $status) {
+                return;
+            }
+
+            $config = $this->readConfiguration();
+        } catch (Throwable) {
+            return;
+        }
+
+        if (! $config['enabled'] || $config['recipients'] === []) {
+            return;
+        }
+
+        if ($reason === 'legacy') {
+            $subject = __('Cerrojo: the stored file-integrity baseline predates signing', 'cerrojo-security-toolkit');
+            $message = implode("\n", [
+                __('Cerrojo keeps a signed baseline of the watched code files. The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it.', 'cerrojo-security-toolkit'),
+                '',
+                __('Capture a new baseline from Tools > Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file.', 'cerrojo-security-toolkit'),
+            ]);
+        } else {
+            $subject = __('Cerrojo: the stored file-integrity baseline did not verify', 'cerrojo-security-toolkit');
+            $message = implode("\n", [
+                __('Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it.', 'cerrojo-security-toolkit'),
+                '',
+                __('This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Tools > Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison.', 'cerrojo-security-toolkit'),
+            ]);
+        }
+
+        try {
+            ($this->mail)($config['recipients'], $subject, $message);
+        } catch (Throwable) {
+            // A failed untrusted-baseline alert does not change the refused cycle.
+        }
+    }
+
+    /**
+     * Hands the cycle's findings to integrators through a WordPress action, so a
+     * site can deliver them where `wp_mail` does not reach (a chat webhook, a log
+     * shipper, a monitoring endpoint).
+     *
+     * A subscriber that throws is not the tripwire failing: the finding was
+     * already computed, and the cycle keeps its recorded outcome and its pending
+     * retries.
+     *
+     * @param list<array{path: string, change: string, hash: string}> $findings
+     * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
+     * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
+     * @param list<string> $recipients
+     * @param list<string> $surfaces
+     */
+    private function dispatchFindings(array $findings, array $delta, array $coverage, array $surfaces, int $at, bool $delivered, array $recipients): void
+    {
+        try {
+            ($this->dispatch)(self::FINDINGS_HOOK, [
+                'checked_at' => $at,
+                'recipients' => $recipients,
+                'delivered' => $delivered,
+                'findings' => $findings,
+                'delta' => $delta,
+                'coverage' => $coverage,
+                'surfaces' => $surfaces,
+            ]);
+        } catch (Throwable) {
+            // A subscriber's failure must not cost the cycle its recorded outcome.
+        }
+    }
+
+    /**
      * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
      */
     private static function coverageLine(array $coverage): string
     {
         if (! $coverage['truncated'] && $coverage['unreadable'] === [] && $coverage['skipped'] === []) {
-            return 'Coverage: complete for the watched surfaces.';
+            return __('Coverage: complete for the watched surfaces.', 'cerrojo-security-toolkit');
         }
 
         $parts = [];
         if ($coverage['truncated']) {
             $parts[] = sprintf(
-                'the footprint guard leaves %d watched path(s) untracked, so their movements were not compared',
+                __('the footprint guard leaves %d watched path(s) untracked, so their movements were not compared', 'cerrojo-security-toolkit'),
                 $coverage['untracked'],
             );
         }
 
         if ($coverage['unreadable'] !== []) {
-            $parts[] = sprintf('%d file(s) could not be read and are unverifiable, not unchanged: %s', count($coverage['unreadable']), self::listPaths($coverage['unreadable']));
+            $parts[] = sprintf(
+                __('%d file(s) could not be read and are unverifiable, not unchanged: %s', 'cerrojo-security-toolkit'),
+                count($coverage['unreadable']),
+                self::listPaths($coverage['unreadable']),
+            );
         }
 
         if ($coverage['skipped'] !== []) {
-            $parts[] = sprintf('%d file(s) were skipped for exceeding the size bound: %s', count($coverage['skipped']), self::listPaths($coverage['skipped']));
+            $parts[] = sprintf(
+                __('%d file(s) were skipped for exceeding the size bound: %s', 'cerrojo-security-toolkit'),
+                count($coverage['skipped']),
+                self::listPaths($coverage['skipped']),
+            );
         }
 
-        return 'Coverage: incomplete — ' . implode('; ', $parts) . '.';
+        return sprintf(__('Coverage: incomplete — %s.', 'cerrojo-security-toolkit'), implode('; ', $parts));
     }
 
     /** @param list<string> $paths */
     private static function listPaths(array $paths): string
     {
         $shown = array_slice($paths, 0, 5);
-        $suffix = count($paths) > 5 ? sprintf(' and %d more', count($paths) - 5) : '';
+        $suffix = count($paths) > 5 ? ' ' . sprintf(__('and %d more', 'cerrojo-security-toolkit'), count($paths) - 5) : '';
 
         return implode(', ', $shown) . $suffix;
     }
@@ -1084,6 +1227,8 @@ final class FileIntegrityAlertPolicy
         return is_string($status) && in_array($status, [
             'baseline_created',
             'baseline_unavailable',
+            'baseline_unsigned',
+            'baseline_tampered',
             'scan_unavailable',
             'checked',
             'mail_failed',

@@ -282,6 +282,11 @@ final class FileIntegrityAdmin
     {
         echo '<h3>' . \esc_html__('Last check cycle', 'cerrojo-security-toolkit') . '</h3>';
 
+        // The age of the stored baseline is not a property of the last cycle: it
+        // is the only visible trace of a manifest that was deleted and re-seeded
+        // before any cycle ran, so it is stated even when there is no result yet.
+        $this->renderBaselineAge();
+
         if ($result === null) {
             echo '<p>' . \esc_html__('No check cycle has run yet, so there is no comparison to show. That does not mean the site is clean.', 'cerrojo-security-toolkit') . '</p>';
 
@@ -303,6 +308,39 @@ final class FileIntegrityAdmin
         $this->renderFindings($result);
     }
 
+    /**
+     * State when the stored baseline was captured.
+     *
+     * This is the only visible consequence of a deleted manifest: nothing can
+     * distinguish a deletion from a first install, so the age of the baseline is
+     * what a human can read — a baseline captured minutes ago on a site that has
+     * run for months is the signal, and the panel would otherwise state it
+     * nowhere.
+     */
+    private function renderBaselineAge(): void
+    {
+        try {
+            $manifest = $this->baseline->read();
+        } catch (\Throwable) {
+            return;
+        }
+
+        if (! is_array($manifest) || $manifest['trust'] !== 'signed') {
+            return;
+        }
+
+        $capturedAt = $manifest['captured_at'];
+        if (! is_int($capturedAt) || $capturedAt < 1) {
+            return;
+        }
+
+        echo '<p>' . \esc_html(\sprintf(
+            \__('Baseline captured on %s, holding %d watched path(s).', 'cerrojo-security-toolkit'),
+            ($this->formatDate)($capturedAt),
+            count($manifest['files']),
+        )) . '</p>';
+    }
+
     /** @param array<string, mixed> $result */
     private function renderCycleStatus(array $result): void
     {
@@ -316,6 +354,8 @@ final class FileIntegrityAdmin
             'mail_failed' => \sprintf(\__('The cycle found changes and tried to send one alert email, but the mail transport failed. %1$d undelivered finding(s) are kept waiting and are attempted again on the next cycle; no alert went out. Each cycle still hashes its next rotation slice, so the outage does not freeze the rotation.', 'cerrojo-security-toolkit'), $pending),
             'no_recipients' => \sprintf(\__('Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert. %1$d undelivered finding(s) are kept waiting for a configured recipient. Each cycle still hashes its next rotation slice.', 'cerrojo-security-toolkit'), $pending),
             'baseline_created' => \__('No baseline existed, so this cycle created one from the current scan. No files were compared and nothing was concluded.', 'cerrojo-security-toolkit'),
+            'baseline_unsigned' => \__('The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it. Its hashes are not reused: capture a new baseline to restore the comparison, and expect the next hashing pass to re-hash every watched file.', 'cerrojo-security-toolkit'),
+            'baseline_tampered' => \__('The stored baseline failed its signature check, so this cycle refused to compare and did not overwrite it. This happens when the site salts in wp-config.php change, and also when the baseline was rewritten outside Cerrojo. Review what changed, then capture a new baseline.', 'cerrojo-security-toolkit'),
             'baseline_unavailable' => \__('The cycle could not store a baseline, so no comparison happened.', 'cerrojo-security-toolkit'),
             'scan_unavailable' => \__('The scan could not run, so no comparison happened.', 'cerrojo-security-toolkit'),
             default => '',
@@ -339,7 +379,8 @@ final class FileIntegrityAdmin
     private function renderPassProgress(array $result): void
     {
         $status = is_string($result['status'] ?? null) ? $result['status'] : '';
-        if ($status === 'scan_unavailable' || $status === 'baseline_unavailable' || $status === 'baseline_created') {
+        if ($status === 'scan_unavailable' || $status === 'baseline_unavailable' || $status === 'baseline_created'
+            || $status === 'baseline_unsigned' || $status === 'baseline_tampered') {
             return;
         }
 
@@ -383,6 +424,12 @@ final class FileIntegrityAdmin
         // lie this feature exists to avoid.
         if ($status === 'scan_unavailable' || $status === 'baseline_unavailable') {
             echo '<p>' . \esc_html__('Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared.', 'cerrojo-security-toolkit') . '</p>';
+
+            return;
+        }
+
+        if ($status === 'baseline_unsigned' || $status === 'baseline_tampered') {
+            echo '<p>' . \esc_html__('Coverage: unknown for this cycle — the stored baseline did not verify, so nothing was compared and nothing was overwritten.', 'cerrojo-security-toolkit') . '</p>';
 
             return;
         }
