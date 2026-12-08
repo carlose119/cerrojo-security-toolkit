@@ -37,8 +37,34 @@ final class FileIntegrityScanner
     public const SURFACES = ['plugins', 'mu-plugins', 'themes'];
     /** The stored watched-surface selection: a subset of SURFACES; absent or unusable reads as all three. */
     public const SURFACES_OPTION_NAME = 'bastion_security_wp_file_integrity_surfaces';
-    /** @var list<string> */
-    public const EXTENSIONS = ['php', 'phtml', 'php5', 'php7', 'php8', 'inc'];
+    /**
+     * File extensions that can decide what the server executes in a directory.
+     * The `php*` family and `inc` are PHP source; `pht`, `phtm` and `phps` are
+     * PHP-executable on common Apache configurations; `phar` is an archive PHP
+     * can load and execute; `htaccess` and `ini` are the per-directory files that
+     * decide whether a file runs at all (an `auto_prepend_file` backdoor needs
+     * no `.php` of its own). A script or asset the server serves as data — `js`,
+     * `css`, `svg` — is deliberately outside this list: watching them would spend
+     * the byte budget on files that change with every plugin update.
+     *
+     * @var list<string>
+     */
+    public const EXTENSIONS = ['php', 'phtml', 'php5', 'php7', 'php8', 'pht', 'phtm', 'phps', 'phar', 'inc', 'htaccess', 'ini'];
+
+    /**
+     * Directory names that may be a version-control checkout, with the file each
+     * one leaves at its root. A directory is skipped only when one of these
+     * markers is present, so the exclusion covers a real checkout and nothing
+     * else: naming a folder `.git` is not enough to hide a file from the walk.
+     *
+     * @var array<string, non-empty-list<string>>
+     */
+    private const VERSION_CONTROL_MARKERS = [
+        '.git' => ['HEAD'],
+        '.svn' => ['wc.db', 'entries'],
+        '.hg' => ['requires'],
+        '.bzr' => ['branch'],
+    ];
 
     private Closure $contentDir;
     private Closure $walker;
@@ -359,11 +385,21 @@ final class FileIntegrityScanner
      * sorted, so the enumeration is deterministic regardless of the order the
      * filesystem reports. A missing directory yields an empty list.
      *
-     * Hidden directories are never entered. Version-control metadata and tool
-     * caches live there, and in this repository `.git` even holds frozen review
-     * snapshots that are full copies of the plugin: walking them reports hundreds
-     * of files as added or removed that were never installed code, and burns the
-     * file bound before the real surfaces are reached.
+     * A version-control checkout is never entered, and only a checkout is
+     * skipped: the directory has to carry the marker file its tool writes at the
+     * root (`.git/HEAD`, `.svn/wc.db`, `.hg/requires`, `.bzr/branch`). The reason
+     * is measured, not theoretical: a `.git` inside a watched surface holds full
+     * copies of installed code (frozen review snapshots, staged trees), and
+     * walking them reports hundreds of files that were never installed and burns
+     * the file bound before the real surfaces are reached. A checkout object
+     * store is also unreachable by a `require` and by WordPress loading, so
+     * nothing executable is lost by skipping it.
+     *
+     * Every other hidden directory is walked, because it is still an installed
+     * path: a payload dropped in `plugins/acme/.cache/shell.php` is code the
+     * site can serve, and skipping it by name alone was a silent blind spot.
+     * The remaining limit is stated: a directory that both carries the marker and
+     * holds a payload is not enumerated.
      *
      * @return list<string>
      */
@@ -377,7 +413,7 @@ final class FileIntegrityScanner
         $iterator = new RecursiveIteratorIterator(
             new \RecursiveCallbackFilterIterator(
                 new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
-                static fn (\SplFileInfo $item): bool => ! $item->isDir() || ! str_starts_with($item->getFilename(), '.'),
+                static fn (\SplFileInfo $item): bool => ! $item->isDir() || ! self::isVersionControlCheckout($item->getPathname(), $item->getFilename()),
             ),
         );
         foreach ($iterator as $item) {
@@ -389,5 +425,21 @@ final class FileIntegrityScanner
         sort($paths, SORT_STRING);
 
         return $paths;
+    }
+
+    /**
+     * Whether a directory proves it is a version-control checkout by carrying the
+     * marker file its tool writes at the root. A directory named like one but
+     * without the marker is an ordinary directory and is walked.
+     */
+    private static function isVersionControlCheckout(string $path, string $name): bool
+    {
+        foreach (self::VERSION_CONTROL_MARKERS[$name] ?? [] as $marker) {
+            if (is_file($path . '/' . $marker)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

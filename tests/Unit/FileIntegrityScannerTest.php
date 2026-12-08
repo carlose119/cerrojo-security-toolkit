@@ -108,17 +108,62 @@ final class FileIntegrityScannerTest extends TestCase
         self::assertSame([], $result['unreadable']);
     }
 
-    public function testHiddenDirectoriesAreNeverWalked(): void
+    public function testEveryExtensionThatDecidesExecutionIsWatched(): void
+    {
+        $root = $this->tempTree();
+        foreach (['shell.pht', 'shell.phtm', 'shell.phps', 'shell.phar', 'shell.htaccess', 'shell.user.ini'] as $name) {
+            $this->write($root, 'plugins/x/' . $name, 'payload');
+        }
+        $this->write($root, 'plugins/x/bundle.js', 'js');
+
+        $result = $this->makeScanner($root)->scan();
+
+        foreach (['.pht', '.phtm', '.phps', '.phar', '.htaccess', '.user.ini'] as $suffix) {
+            self::assertArrayHasKey('plugins/x/shell' . $suffix, $result['files'], $suffix . ' can be served or executed by PHP, so a payload carrying it is watched code.');
+        }
+
+        self::assertArrayNotHasKey('plugins/x/bundle.js', $result['files'], 'A script file the server does not execute stays out of the hash budget.');
+    }
+
+    public function testVersionControlMetadataIsNotWalked(): void
     {
         $root = $this->tempTree();
         $this->write($root, 'plugins/real/real.php', '<?php real;');
+        $this->write($root, 'plugins/real/.git/HEAD', "ref: refs/heads/master\n");
         $this->write($root, 'plugins/real/.git/gentle-ai/candidate-views/view/cerrojo.php', '<?php snapshot;');
-        $this->write($root, 'plugins/real/.build/stage/plugin.php', '<?php staged;');
+        $this->write($root, 'plugins/real/.svn/wc.db', 'sqlite');
+        $this->write($root, 'plugins/real/.svn/pristine/a1/ce.php', '<?php pristine;');
 
         $result = (new FileIntegrityScanner(contentDir: static fn (): string => $root))->scan();
 
-        self::assertSame(['plugins/real/real.php' => hash('sha256', '<?php real;')], $result['files'], 'Version-control metadata and tool caches are not installed code.');
+        self::assertSame(['plugins/real/real.php' => hash('sha256', '<?php real;')], $result['files'], 'A version-control checkout is not installed code: its object store holds copies that were never installed.');
         self::assertSame(1, $result['total']);
+    }
+
+    public function testAHiddenDirectoryThatIsNotVersionControlIsWalked(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'plugins/real/real.php', '<?php real;');
+        $this->write($root, 'plugins/real/.build/stage/plugin.php', '<?php staged;');
+        $this->write($root, 'plugins/real/.cache/deep/shell.php', '<?php shell;');
+
+        $result = (new FileIntegrityScanner(contentDir: static fn (): string => $root))->scan();
+
+        self::assertArrayHasKey('plugins/real/.cache/deep/shell.php', $result['files'], 'A hidden directory is still an installed path: a payload dropped inside one is watched code.');
+        self::assertArrayHasKey('plugins/real/.build/stage/plugin.php', $result['files']);
+        self::assertSame(3, $result['total']);
+    }
+
+    public function testAHiddenDirectoryNamedLikeVersionControlWithoutItsMarkerIsWalked(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'plugins/real/.git/shell.php', '<?php shell;');
+        $this->write($root, 'plugins/real/.hg/shell.php', '<?php shell;');
+
+        $result = (new FileIntegrityScanner(contentDir: static fn (): string => $root))->scan();
+
+        self::assertArrayHasKey('plugins/real/.git/shell.php', $result['files'], 'A directory is skipped only when it proves it is a checkout: naming a folder .git must not hide a payload.');
+        self::assertArrayHasKey('plugins/real/.hg/shell.php', $result['files']);
     }
 
     public function testAPosixAbsoluteContentDirectoryKeepsItsLeadingSlash(): void
