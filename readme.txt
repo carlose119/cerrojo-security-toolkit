@@ -72,7 +72,7 @@ A changed raw string is observed even when redaction or truncation makes the dis
 
 = Is the interface available in Spanish? =
 
-Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and WordPress loads it on a site set to that locale. On any other Spanish locale, a translation served by WordPress.org takes precedence when one exists, so the bundled catalogue is a fallback rather than an override. Every string the interface passes through the plugin text domain is translated; a string that states a limit states the same limit in Spanish. Changing a panel string requires regenerating the template with php tools/make-pot.php and recompiling the catalogue with msgfmt.
+Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and WordPress loads it on a site set to that locale. On any other Spanish locale, a translation served by WordPress.org takes precedence when one exists, so the bundled catalogue is a fallback rather than an override. Every string the interface and the alert emails pass through the plugin text domain is translated, while the values inside a message (a plugin name, a site address, a login) are site data and are reported as stored; a string that states a limit states the same limit in Spanish. Changing a panel string requires regenerating the template with php tools/make-pot.php and recompiling the catalogue with msgfmt.
 
 = Does uninstalling remove saved data? =
 

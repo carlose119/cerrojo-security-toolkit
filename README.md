@@ -313,7 +313,7 @@ msgfmt -o languages/cerrojo-security-toolkit-es_ES.mo languages/cerrojo-security
 
 A test enforces that the catalogue translates every string the extractor finds, that no entry is left fuzzy or empty, and that no translation drops or invents a placeholder. Translation is never a licence to soften a claim: a Spanish string that states a limit has to state the same limit.
 
-The file change tripwire's alert is part of that catalogue: its subject and body are translation strings, so an `es_ES` site receives the findings message in Spanish. The message bodies of the plugin-activity, administrator-account and URL-change alerts are still English source strings, so a Spanish site receives those three in English.
+Every alert body is part of that catalogue, including the file-integrity tripwire's: the subject and every label the body states are translation strings, so an `es_ES` site receives those messages in Spanish. Values inside a message — a plugin's name, a site's address, a user's login — are site data and are reported as the site stores them, never translated.
 
 ## Development
 

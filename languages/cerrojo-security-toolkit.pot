@@ -123,6 +123,18 @@ msgstr ""
 msgid "Administrator account alerts"
 msgstr ""
 
+#: src/Security/AdministratorAccountAlertPolicy.php:131
+msgid "Administrator account deleted"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:112
+msgid "Administrator role granted"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:117
+msgid "Administrator role removed"
+msgstr ""
+
 #: src/Admin/LoginProtectionAdmin.php:106
 msgid "Aggregate metrics"
 msgstr ""
@@ -145,6 +157,10 @@ msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:338
 msgid "Baseline captured on %s, holding %d watched path(s)."
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:208
+msgid "Basename: %s"
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:263
@@ -323,6 +339,14 @@ msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:247 src/Admin/SecurityHeadersAdmin.php:366
 msgid "Conservative baseline"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:189
+msgid "Contextual current user ID: %s"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:190
+msgid "Contextual current user login: %s"
 msgstr ""
 
 #: src/Admin/LoginProtectionAdmin.php:102
@@ -561,6 +585,10 @@ msgstr ""
 msgid "Enter up to 50 recipients as email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient."
 msgstr ""
 
+#: src/Security/AdministratorAccountAlertPolicy.php:182 src/Security/CriticalSettingsAlertPolicy.php:140 src/Security/PluginActivityAlertPolicy.php:205
+msgid "Event: %s"
+msgstr ""
+
 #: src/Admin/FileIntegrityAdmin.php:615
 msgid "Every listed finding from the last cycle that has a content hash was marked known; the corresponding alert stops until the acknowledgements are cleared. A listed finding without a content hash cannot be acknowledged, because there is no content hash to acknowledge."
 msgstr ""
@@ -647,6 +675,10 @@ msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:172
 msgid "High-impact policies can break embedding, browser features, resources, transport, or"
+msgstr ""
+
+#: src/Security/CriticalSettingsAlertPolicy.php:133
+msgid "Home URL changed"
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:230
@@ -761,12 +793,24 @@ msgstr ""
 msgid "Needs attention"
 msgstr ""
 
+#: src/Security/PluginActivityAlertPolicy.php:215
+msgid "Network-wide: %s"
+msgstr ""
+
 #: src/Admin/LoginProtectionAdmin.php:172
 msgid "Never"
 msgstr ""
 
 #: src/Admin/RestRouteControlsAdmin.php:185
 msgid "New selections can break administration, site features, and integrations for every identity. Keep an independent non-REST rollback path."
+msgstr ""
+
+#: src/Security/CriticalSettingsAlertPolicy.php:143
+msgid "New value: %s"
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:216
+msgid "No"
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:189
@@ -861,6 +905,10 @@ msgstr ""
 msgid "Permission-class-changed route keys"
 msgstr ""
 
+#: src/Security/PluginActivityAlertPolicy.php:203
+msgid "Plugin activated"
+msgstr ""
+
 #: src/Admin/PluginActivityAlertAdmin.php:101
 msgid "Plugin activity email alert settings"
 msgstr ""
@@ -879,6 +927,18 @@ msgstr ""
 
 #: src/Admin/PluginActivityAlertAdmin.php:140
 msgid "Plugin activity email alerts were enabled."
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:202
+msgid "Plugin installed"
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:206
+msgid "Plugin: %s"
+msgstr ""
+
+#: src/Security/CriticalSettingsAlertPolicy.php:142
+msgid "Previous value: %s"
 msgstr ""
 
 #: src/Admin/LoginProtectionAdmin.php:115
@@ -961,6 +1021,10 @@ msgstr ""
 msgid "Review the active REST route-template catalog and choose method-level blocks."
 msgstr ""
 
+#: src/Security/AdministratorAccountAlertPolicy.php:187
+msgid "Role: administrator"
+msgstr ""
+
 #: src/Admin/RestRouteControlsAdmin.php:199
 msgid "Route templates"
 msgstr ""
@@ -1029,6 +1093,10 @@ msgstr ""
 msgid "Selected (stale)"
 msgstr ""
 
+#: src/Security/CriticalSettingsAlertPolicy.php:141
+msgid "Setting: %s"
+msgstr ""
+
 #: src/Admin/RestExposurePanel.php:262
 msgid "Showing"
 msgstr ""
@@ -1039,6 +1107,18 @@ msgstr ""
 
 #: src/Admin/RestExposurePanel.php:229
 msgid "Since the baseline was captured, the registered route keys are unchanged."
+msgstr ""
+
+#: src/Security/CriticalSettingsAlertPolicy.php:134
+msgid "Site URL changed"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:192 src/Security/CriticalSettingsAlertPolicy.php:145 src/Security/PluginActivityAlertPolicy.php:210
+msgid "Site URL: %s"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:191 src/Security/CriticalSettingsAlertPolicy.php:144 src/Security/PluginActivityAlertPolicy.php:209
+msgid "Site: %s"
 msgstr ""
 
 #: src/Admin/RestRouteControlsAdmin.php:202
@@ -1067,6 +1147,14 @@ msgstr ""
 
 #: src/Admin/RestExposurePanel.php:206
 msgid "Surface delta since the baseline"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:184
+msgid "Target login: %s"
+msgstr ""
+
+#: src/Security/AdministratorAccountAlertPolicy.php:183
+msgid "Target user ID: %s"
 msgstr ""
 
 #: src/Admin/LoginProtectionAdmin.php:181
@@ -1309,6 +1397,10 @@ msgstr ""
 msgid "Throttled attempts"
 msgstr ""
 
+#: src/Security/AdministratorAccountAlertPolicy.php:193 src/Security/CriticalSettingsAlertPolicy.php:146 src/Security/PluginActivityAlertPolicy.php:211
+msgid "Timestamp: %s"
+msgstr ""
+
 #: src/Admin/SecurityDashboard.php:150
 msgid "Total diagnostics"
 msgstr ""
@@ -1333,8 +1425,24 @@ msgstr ""
 msgid "URL Change Alerts"
 msgstr ""
 
+#: src/Security/AdministratorAccountAlertPolicy.php:178 src/Security/AdministratorAccountAlertPolicy.php:179 src/Security/AdministratorAccountAlertPolicy.php:180 src/Security/CriticalSettingsAlertPolicy.php:135 src/Security/CriticalSettingsAlertPolicy.php:136 src/Security/CriticalSettingsAlertPolicy.php:137
+msgid "Unavailable"
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:196
+msgid "Unnamed plugin"
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:198
+msgid "Unnamed site"
+msgstr ""
+
 #: src/Admin/SecurityHeadersAdmin.php:176
 msgid "Use these controls when you want to change and verify one policy at a time."
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:207
+msgid "Version: %s"
 msgstr ""
 
 #: src/Admin/SecurityDashboard.php:104
@@ -1411,6 +1519,10 @@ msgstr ""
 
 #: src/Admin/XmlRpcPingbackAdmin.php:118
 msgid "XML-RPC Pingback Protection was updated."
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:216
+msgid "Yes"
 msgstr ""
 
 #: src/Admin/SecurityDashboard.php:68
@@ -1495,6 +1607,10 @@ msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:477
 msgid "the stored footprint guard bounded the capture, so some watched paths were not compared"
+msgstr ""
+
+#: src/Security/PluginActivityAlertPolicy.php:197 src/Security/PluginActivityAlertPolicy.php:199 src/Security/PluginActivityAlertPolicy.php:200
+msgid "unavailable"
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:189

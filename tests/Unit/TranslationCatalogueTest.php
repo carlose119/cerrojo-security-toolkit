@@ -67,6 +67,44 @@ final class TranslationCatalogueTest extends TestCase
     }
 
     /** @return array<string, array{msgid: string, msgstr: string, fuzzy: bool}> */
+    public function testEveryAlertBodyLabelStaysInsideTheTextDomain(): void
+    {
+        $template = $this->parse($this->potPath());
+
+        // These labels build the three alert emails. They are asserted here so a
+        // body that goes back to a literal string is caught before a Spanish site
+        // silently receives a mixed-language message.
+        $labels = [
+            'Plugin installed',
+            'Plugin activated',
+            'Event: %s',
+            'Plugin: %s',
+            'Version: %s',
+            'Basename: %s',
+            'Site: %s',
+            'Site URL: %s',
+            'Timestamp: %s',
+            'Network-wide: %s',
+            'Administrator role granted',
+            'Administrator role removed',
+            'Administrator account deleted',
+            'Target user ID: %s',
+            'Target login: %s',
+            'Role: administrator',
+            'Contextual current user ID: %s',
+            'Contextual current user login: %s',
+            'Home URL changed',
+            'Site URL changed',
+            'Setting: %s',
+            'Previous value: %s',
+            'New value: %s',
+        ];
+
+        foreach ($labels as $label) {
+            self::assertArrayHasKey($label, $template, 'An alert body label left the text domain: ' . $label);
+        }
+    }
+
     private function parse(string $path): array
     {
         self::assertFileExists($path);

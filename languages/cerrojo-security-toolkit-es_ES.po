@@ -1509,3 +1509,119 @@ msgstr "Cerrojo guarda una línea base firmada de los archivos de código vigila
 #: src/Security/FileIntegrityAlertPolicy.php:785
 msgid "Cerrojo: the stored file-integrity baseline predates signing"
 msgstr "Cerrojo: la línea base de integridad de archivos guardada es anterior a la firma"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:131
+msgid "Administrator account deleted"
+msgstr "Cuenta de administrador eliminada"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:112
+msgid "Administrator role granted"
+msgstr "Rol de administrador concedido"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:117
+msgid "Administrator role removed"
+msgstr "Rol de administrador retirado"
+
+#: src/Security/PluginActivityAlertPolicy.php:208
+msgid "Basename: %s"
+msgstr "Nombre base: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:189
+msgid "Contextual current user ID: %s"
+msgstr "ID del usuario actual (contexto): %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:190
+msgid "Contextual current user login: %s"
+msgstr "Login del usuario actual (contexto): %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:182 src/Security/CriticalSettingsAlertPolicy.php:140 src/Security/PluginActivityAlertPolicy.php:205
+msgid "Event: %s"
+msgstr "Evento: %s"
+
+#: src/Security/CriticalSettingsAlertPolicy.php:133
+msgid "Home URL changed"
+msgstr "URL de inicio cambiada"
+
+#: src/Security/PluginActivityAlertPolicy.php:215
+msgid "Network-wide: %s"
+msgstr "En toda la red: %s"
+
+#: src/Security/CriticalSettingsAlertPolicy.php:143
+msgid "New value: %s"
+msgstr "Valor nuevo: %s"
+
+#: src/Security/PluginActivityAlertPolicy.php:216
+msgid "No"
+msgstr "No"
+
+#: src/Security/PluginActivityAlertPolicy.php:203
+msgid "Plugin activated"
+msgstr "Plugin activado"
+
+#: src/Security/PluginActivityAlertPolicy.php:202
+msgid "Plugin installed"
+msgstr "Plugin instalado"
+
+#: src/Security/PluginActivityAlertPolicy.php:206
+msgid "Plugin: %s"
+msgstr "Plugin: %s"
+
+#: src/Security/CriticalSettingsAlertPolicy.php:142
+msgid "Previous value: %s"
+msgstr "Valor anterior: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:187
+msgid "Role: administrator"
+msgstr "Rol: administrador"
+
+#: src/Security/CriticalSettingsAlertPolicy.php:141
+msgid "Setting: %s"
+msgstr "Ajuste: %s"
+
+#: src/Security/CriticalSettingsAlertPolicy.php:134
+msgid "Site URL changed"
+msgstr "URL del sitio cambiada"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:192 src/Security/CriticalSettingsAlertPolicy.php:145 src/Security/PluginActivityAlertPolicy.php:210
+msgid "Site URL: %s"
+msgstr "URL del sitio: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:191 src/Security/CriticalSettingsAlertPolicy.php:144 src/Security/PluginActivityAlertPolicy.php:209
+msgid "Site: %s"
+msgstr "Sitio: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:184
+msgid "Target login: %s"
+msgstr "Login del usuario objetivo: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:183
+msgid "Target user ID: %s"
+msgstr "ID del usuario objetivo: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:193 src/Security/CriticalSettingsAlertPolicy.php:146 src/Security/PluginActivityAlertPolicy.php:211
+msgid "Timestamp: %s"
+msgstr "Fecha y hora: %s"
+
+#: src/Security/AdministratorAccountAlertPolicy.php:178 src/Security/AdministratorAccountAlertPolicy.php:179 src/Security/AdministratorAccountAlertPolicy.php:180 src/Security/CriticalSettingsAlertPolicy.php:135 src/Security/CriticalSettingsAlertPolicy.php:136 src/Security/CriticalSettingsAlertPolicy.php:137
+msgid "Unavailable"
+msgstr "No disponible"
+
+#: src/Security/PluginActivityAlertPolicy.php:196
+msgid "Unnamed plugin"
+msgstr "Plugin sin nombre"
+
+#: src/Security/PluginActivityAlertPolicy.php:198
+msgid "Unnamed site"
+msgstr "Sitio sin nombre"
+
+#: src/Security/PluginActivityAlertPolicy.php:207
+msgid "Version: %s"
+msgstr "Versión: %s"
+
+#: src/Security/PluginActivityAlertPolicy.php:216
+msgid "Yes"
+msgstr "Sí"
+
+#: src/Security/PluginActivityAlertPolicy.php:197 src/Security/PluginActivityAlertPolicy.php:199 src/Security/PluginActivityAlertPolicy.php:200
+msgid "unavailable"
+msgstr "no disponible"
