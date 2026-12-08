@@ -75,9 +75,10 @@ final class TranslationCatalogueTest extends TestCase
         // The template carries a derived version pin that no release step names
         // explicitly: make-pot writes it from the header, so a bump that forgets
         // to regenerate leaves the published package describing the last release.
-        self::assertStringContainsString(
-            'Project-Id-Version: Cerrojo Security Toolkit ' . $matches[1],
-            (string) file_get_contents($this->potPath()),
+        self::assertSame(1, preg_match('/^"Project-Id-Version: Cerrojo Security Toolkit (\d+\.\d+\.\d+)/m', (string) file_get_contents($this->potPath()), $pin), 'The template carries no version pin.');
+        self::assertSame(
+            $matches[1],
+            $pin[1] ?? null,
             'The translation template still names a version the plugin header does not.',
         );
     }

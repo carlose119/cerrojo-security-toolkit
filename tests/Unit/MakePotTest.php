@@ -110,6 +110,23 @@ PHP);
         self::assertSame(count($msgids), count(array_unique($msgids)), 'The template repeats a msgid.');
     }
 
+    public function testTheCommittedTemplateMatchesAFreshExtraction(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $fresh = \makePot(['source' => $root])['pot'];
+        $committed = (string) file_get_contents($root . '/languages/cerrojo-security-toolkit.pot');
+
+        // Compared by digest so a stale template reports one line instead of the
+        // whole 59 KB file twice. Byte stability itself is covered by
+        // testTheTemplateIsByteStableAcrossRuns; this pins the committed file to
+        // the tree, which is what a translator actually receives.
+        self::assertSame(
+            sha1($fresh),
+            sha1($committed),
+            'The committed template is stale: run php tools/make-pot.php.',
+        );
+    }
+
     private function write(string $relative, string $contents): void
     {
         $path = $this->root . '/' . $relative;
