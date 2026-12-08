@@ -43,7 +43,6 @@ final class FileIntegrityAlertPolicy
     public const MAX_KNOWN = 200;
     public const MAX_LISTED_FINDINGS = 50;
     public const MAX_PATH_BYTES = 400;
-    public const MAX_FUTURE_SECONDS = 86400;
 
     /**
      * The action a cycle fires so a site can deliver its findings through a

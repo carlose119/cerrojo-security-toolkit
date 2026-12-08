@@ -413,7 +413,7 @@ final class FileIntegrityAdmin
      * enumerated nothing — that the removals below report a wipe of the watched
      * set rather than a clean capture.
      *
-     * @param array{schema: int, captured_at: int, files: array<string, string>, total: int, truncated: bool}|null $snapshot
+     * @param array<string, mixed> $result
      */
     private function renderCoverage(array $result): void
     {
