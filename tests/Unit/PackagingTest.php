@@ -216,6 +216,19 @@ final class PackagingTest extends TestCase
         self::assertSame(['cerrojo-security-toolkit.zip'], array_values(array_diff(scandir($root . '/.build'), ['.', '..'])));
     }
 
+    public function testBuildRunsComposerWithoutAmbientComposerHome(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $command = self::environmentScrubPrefix(['COMPOSER_HOME', 'APPDATA'])
+            . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/build.php') . ' 2>&1';
+        exec($command, $output, $status);
+
+        self::assertSame(0, $status, implode(PHP_EOL, $output));
+        self::assertFileExists($root . '/.build/cerrojo-security-toolkit.zip');
+
+        self::runBuild($root);
+    }
+
     public function testBuildIsDeterministic(): void
     {
         $root = dirname(__DIR__, 2);
@@ -271,5 +284,21 @@ final class PackagingTest extends TestCase
         }
 
         return $name . '=' . escapeshellarg($value) . ' ';
+    }
+
+    /** @param list<string> $names */
+    private static function environmentScrubPrefix(array $names): string
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            return implode('', array_map(
+                static fn (string $name): string => 'set ' . $name . '=&& ',
+                $names,
+            ));
+        }
+
+        return 'env ' . implode('', array_map(
+            static fn (string $name): string => '-u ' . $name . ' ',
+            $names,
+        ));
     }
 }
