@@ -1,0 +1,50 @@
+# WordPress 7.2 compatibility — verified, declaration deferred
+
+WordPress 7.2 is public (wordpress.org offers it as the upgrade) and the plugin declares `Tested up to: 7.1.5`. The compatibility was verified against the real 7.2 release and it passes. The declaration does not move yet, because 7.2 ships as a two-part version and every declaration site pins three parts; the bump waits for 7.2.1, which keeps it mechanical.
+
+Risk: item 3 (a compatibility claim is a contract the WordPress.org directory and the site owner consume) and item 5 (the CI pin decides what a release is verified against).
+
+## Specs
+
+- S1 (verbatim, user): "verifica compatibilidad del plugin con el WordPress 7.2" — establish compatibility, not move the declaration.
+- S2 (decision, user): wait for 7.2.1 and bump mechanically, rather than relaxing the declaration guards now to accept `x.y`.
+- S3 (evidence, verifier): the verification ran the repository's own compatibility mechanism against the official archives; nothing in it was invented for this document.
+- S4 (scope): no change to the plugin's runtime code, no change to any declaration site, no release. This document records the verification and the decision.
+
+## Tasks
+
+- T1 — Verify 7.2 with the repository's mechanism: control on 7.1.5, then 7.2, then API drift. Route: independent verifier. Done.
+- T2 — Record the result and the decision here. Route: parent. Done.
+- T3 — When 7.2.1 ships: bump the six declaration sites together (below). Route: parent, unstarted.
+- T4 — Remove the verifier's scratch directory once the process holding it exits. Route: parent, pending.
+
+## Progress and evidence
+
+- T1, control on 7.1.5: the official archive passed the pinned `sha256`, `ArchiveValidator` reported `BASTION_ARCHIVE_OK` with no symlink entries, `InstallWordPress` reported `BASTION_WP_INSTALL_OK`, and `FixtureLifecycle verify`, `FixtureLifecycle activate`, `WordPressSmoke`, `WooCommerceRestInventory` and `UninstallSmoke` all exited 0. The environment was PHP 8.4.4, MariaDB 10.11.9, Windows.
+- T1, 7.2: `wp-includes/version.php:19` reads `$wp_version = '7.2'`, the booted site reports `get_bloginfo('version') = 7.2`, and `wp_db_version` moved from `61833` to `64486`. Archive authenticity was checked against the official `wordpress.org/wordpress-7.2.zip.sha1` (`9f3496c6e1d8f6a7d7fe14fffaf9d67af2cb8e17`), and the file is 44,133,768 bytes over 4,704 entries.
+- T1, 7.2 results: `ArchiveValidator` `BASTION_ARCHIVE_OK`, `InstallWordPress` `BASTION_WP_INSTALL_OK`, `FixtureLifecycle verify` exit 0, `FixtureLifecycle activate` exit 0 with the plugin active and no fatal, `WooCommerceRestInventory` `BASTION_WC_COMPAT_OK`, `UninstallSmoke` `BASTION_UNINSTALL_OK`. `WordPressSmoke.php` exits 255 at its pinned literal `'7.1.5'` (`Unexpected WordPress version.`) — the guard, not the plugin — and passes with the literal set to `7.2`.
+- T1, deprecations: the workflow's default settings hide them because `wp_debug_mode()` lowers `error_reporting`, so the whole sequence was re-run for both versions with `WP_DEBUG`, `WP_DEBUG_DISPLAY` and `WP_DEBUG_LOG` on and fresh databases. Both produced identical output shapes, containing only WooCommerce-environment noise (`wp_woocommerce_attribute_taxonomies` and `wp_wc_webhooks` missing, plus the `_load_textdomain_just_in_time` notice). No deprecation, warning or error came from Cerrojo on either version, and none at activation.
+- T1, API drift: of the 70 WordPress functions the plugin calls, all are defined in 7.2, none was removed, none changed signature, and none is marked `@deprecated`. All 18 hook names the plugin uses still fire there. Spot citations in the 7.2 tree: `wpdb::prepare` `wp-includes/class-wpdb.php:1485`, `wp_mail` `wp-includes/pluggable.php:195`, `wp_salt` `:2620`, `wp_schedule_event` `wp-includes/cron.php:257`, `get_transient` `wp-includes/option.php:1433`, `rest_get_server` `wp-includes/rest-api.php:647`, and the permission-callback dispatch at `wp-includes/rest-api/class-wp-rest-server.php:1459` that `RestExposureClassification` reasons about.
+- T1, what was not verified: the hosted CI never ran this; the run was local (PHP 8.4.4, MariaDB 10.11.9, Windows), so PHP 8.1-8.3, MariaDB 11.4.7, browser and proxy paths remain unexercised, and of the 13 registered Site Health diagnostics only registration was asserted.
+- T2: the decision is S2. The reason is mechanical, not a doubt about the result: `https://downloads.wordpress.org/release/wordpress-7.2.0.zip` returns 404 — only `wordpress-7.2.zip` exists — and the readme, the workflow and the smoke literal are pinned to `\d+\.\d+\.\d+`.
+- T4: the verifier's databases (`bastion_verif_715`, `bastion_verif_72`, `bastion_dbg_715`, `bastion_dbg_72`) were dropped and 0 remain. Its scratch directory under the system temp dir is still held by a process and is pending removal.
+
+## The bump when 7.2.1 ships
+
+Six sites move together; a partial move is what the declaration test exists to catch.
+
+1. `readme.txt` — `Tested up to: 7.2.1`
+2. `.github/workflows/ci.yml` — the download URL `wordpress-7.2.1.zip` and `WP_SHA256` derived from the published `wordpress.org/wordpress-7.2.1.zip.sha1`, the same way `odd/tasks/wordpress-7.1.2-compatibility.md` derived its own
+3. `tests/Integration/WordPressSmoke.php` — the literal `'7.2.1'`
+4. `tests/Unit/WordPressOrgMetadataTest.php` — the asserted `Tested up to` value
+5. `README.md` — both the compatibility sentence and the requirements list
+6. `openspec/config.yaml` — `wordpress_compatibility`
+
+If a release is cut at the same time, `Version`, `Stable tag`, the first changelog entry and `EXPECTED_VERSION` move with them, per S5 of `odd/tasks/release-0.6.1.md`.
+
+## Log
+
+- L1 (verbatim, user): "verifica compatibilidad del plugin con el WordPress 7.2".
+- L2 (verbatim, user, decision): the answer to the declaration question was to wait for 7.2.1 and bump mechanically.
+- L3 (evidence, verifier): the two harness-only deviations it had to make live in its scratch copy and are worth knowing for the next run: `WordPressSmoke.php` and `UninstallSmoke.php` compare `realpath()` output (`C:\...`) against an `RUNNER_TEMP` path built with forward slashes, so both abort with `Invalid isolated WordPress fixture root.` on Windows by construction. Normalising separators in the scratch copies let them run. This is a harness portability gap, not a plugin finding, and CI on Linux never sees it.
+- L4 (decision, parent): this record lives in the repository rather than in the session because the next person to ask "does it work on 7.2" needs the answer and the exact recipe, and because the decision not to declare is itself information.
