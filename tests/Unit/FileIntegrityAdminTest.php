@@ -391,6 +391,37 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('unknown for this cycle', $decoded);
         }
 
+        public function testThePanelStatesTheBaselineAgeEvenBeforeAnyCycleRan(): void
+        {
+            $harness = $this->admin(baselineFiles: ['plugins/a.php' => self::HASH_A]);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            // The capture date is not a property of the last cycle: a manifest
+            // deleted and re-seeded before any cycle ran leaves the fresh date as
+            // its only trace, so it is stated even with no stored result.
+            self::assertStringContainsString('No check cycle has run yet', $decoded);
+            self::assertStringContainsString('Baseline captured on', $decoded);
+        }
+
+        public function testThePanelStatesWhenTheStoredBaselineWasCaptured(): void
+        {
+            $harness = $this->admin(baselineFiles: ['plugins/a.php' => self::HASH_A], scanFiles: ['plugins/a.php' => self::HASH_A]);
+            $harness['policy']->check();
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            // The age of the baseline is the only visible consequence of a
+            // deleted manifest: nothing distinguishes a deletion from a first
+            // install, so the panel has to state when the baseline was captured.
+            self::assertStringContainsString('Baseline captured on', $decoded);
+            self::assertStringContainsString('holding 1 watched path', $decoded);
+        }
+
         public function testTheCycleThatStoresTheFirstBaselineDoesNotClaimAComparison(): void
         {
             $harness = $this->admin(scanFiles: ['plugins/a.php' => self::HASH_A]);
@@ -737,17 +768,6 @@ namespace BastionSecurityWP\Tests\Unit {
         ): array {
             $this->store = [];
 
-            if ($baselineFiles !== null) {
-                $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-                    'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-                    'captured_at' => 1_700_000_000,
-                    'files' => $baselineFiles,
-                    'total' => count($baselineFiles),
-                    'truncated' => false,
-                    'cursor' => null,
-                ];
-            }
-
             if ($enabled) {
                 $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
                     'schema' => 1,
@@ -782,7 +802,19 @@ namespace BastionSecurityWP\Tests\Unit {
 
                     return true;
                 },
+                salt: static fn (): string => 'test-signing-salt',
             );
+
+            // The stored manifest must be genuinely signed: a raw stored array
+            // now reads as legacy, and the policy refuses to compare against it.
+            if ($baselineFiles !== null) {
+                self::assertNotFalse($baseline->capture(
+                    $baselineFiles,
+                    array_keys($baselineFiles),
+                    null,
+                    1_700_000_000,
+                ));
+            }
 
             $scanExtraDefault = [
                 'files' => $scanFiles,

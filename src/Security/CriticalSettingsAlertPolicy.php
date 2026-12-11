@@ -113,8 +113,8 @@ final class CriticalSettingsAlertPolicy
             if (! is_string($oldValue) || ! is_string($newValue) || $oldValue === $newValue) {
                 return;
             }
-            $oldDisplay = $this->safeUrlDisplay($oldValue) ?? 'Unavailable';
-            $newDisplay = $this->safeUrlDisplay($newValue) ?? 'Unavailable';
+            $oldDisplay = $this->safeUrlDisplay($oldValue) ?? __('Unavailable', 'cerrojo-security-toolkit');
+            $newDisplay = $this->safeUrlDisplay($newValue) ?? __('Unavailable', 'cerrojo-security-toolkit');
 
             $configuration = $this->state();
             if (! $configuration['enabled'] || $configuration['recipients'] === []) {
@@ -129,19 +129,21 @@ final class CriticalSettingsAlertPolicy
     /** @param list<string> $recipients */
     private function send(array $recipients, string $option, string $oldValue, string $newValue): void
     {
-        $event = $option === 'home' ? 'Home URL changed' : 'Site URL changed';
-        $siteName = $this->safeField(($this->siteName)(), 'Unavailable');
-        $siteUrl = $this->safeUrlDisplay(($this->siteUrl)()) ?? 'Unavailable';
-        $timestamp = $this->safeField(($this->timestamp)(), 'Unavailable');
+        $event = $option === 'home'
+            ? __('Home URL changed', 'cerrojo-security-toolkit')
+            : __('Site URL changed', 'cerrojo-security-toolkit');
+        $siteName = $this->safeField(($this->siteName)(), __('Unavailable', 'cerrojo-security-toolkit'));
+        $siteUrl = $this->safeUrlDisplay(($this->siteUrl)()) ?? __('Unavailable', 'cerrojo-security-toolkit');
+        $timestamp = $this->safeField(($this->timestamp)(), __('Unavailable', 'cerrojo-security-toolkit'));
         $subject = '[' . $siteName . '] ' . $event;
         $message = implode("\n", [
-            'Event: ' . $event,
-            'Setting: ' . $option,
-            'Previous value: ' . $oldValue,
-            'New value: ' . $newValue,
-            'Site: ' . $siteName,
-            'Site URL: ' . $siteUrl,
-            'Timestamp: ' . $timestamp,
+            sprintf(__('Event: %s', 'cerrojo-security-toolkit'), $event),
+            sprintf(__('Setting: %s', 'cerrojo-security-toolkit'), $option),
+            sprintf(__('Previous value: %s', 'cerrojo-security-toolkit'), $oldValue),
+            sprintf(__('New value: %s', 'cerrojo-security-toolkit'), $newValue),
+            sprintf(__('Site: %s', 'cerrojo-security-toolkit'), $siteName),
+            sprintf(__('Site URL: %s', 'cerrojo-security-toolkit'), $siteUrl),
+            sprintf(__('Timestamp: %s', 'cerrojo-security-toolkit'), $timestamp),
         ]) . "\n";
 
         $accepted = 0;

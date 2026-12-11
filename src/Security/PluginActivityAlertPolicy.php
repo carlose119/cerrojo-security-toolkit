@@ -193,23 +193,28 @@ final class PluginActivityAlertPolicy
             return;
         }
 
-        $name = $this->boundedMetadata($metadata['Name'] ?? null, 'Unnamed plugin');
-        $version = $this->boundedMetadata($metadata['Version'] ?? null, 'unavailable');
-        $siteName = $this->boundedMetadata(($this->siteName)(), 'Unnamed site');
-        $siteUrl = $this->boundedMetadata(($this->siteUrl)(), 'unavailable');
-        $timestamp = $this->boundedMetadata(($this->timestamp)(), 'unavailable');
-        $eventLabel = $event === 'installed' ? 'Plugin installed' : 'Plugin activated';
+        $name = $this->boundedMetadata($metadata['Name'] ?? null, __('Unnamed plugin', 'cerrojo-security-toolkit'));
+        $version = $this->boundedMetadata($metadata['Version'] ?? null, __('unavailable', 'cerrojo-security-toolkit'));
+        $siteName = $this->boundedMetadata(($this->siteName)(), __('Unnamed site', 'cerrojo-security-toolkit'));
+        $siteUrl = $this->boundedMetadata(($this->siteUrl)(), __('unavailable', 'cerrojo-security-toolkit'));
+        $timestamp = $this->boundedMetadata(($this->timestamp)(), __('unavailable', 'cerrojo-security-toolkit'));
+        $eventLabel = $event === 'installed'
+            ? __('Plugin installed', 'cerrojo-security-toolkit')
+            : __('Plugin activated', 'cerrojo-security-toolkit');
         $lines = [
-            'Event: ' . $eventLabel,
-            'Plugin: ' . $name,
-            'Version: ' . $version,
-            'Basename: ' . $basename,
-            'Site: ' . $siteName,
-            'Site URL: ' . $siteUrl,
-            'Timestamp: ' . $timestamp,
+            sprintf(__('Event: %s', 'cerrojo-security-toolkit'), $eventLabel),
+            sprintf(__('Plugin: %s', 'cerrojo-security-toolkit'), $name),
+            sprintf(__('Version: %s', 'cerrojo-security-toolkit'), $version),
+            sprintf(__('Basename: %s', 'cerrojo-security-toolkit'), $basename),
+            sprintf(__('Site: %s', 'cerrojo-security-toolkit'), $siteName),
+            sprintf(__('Site URL: %s', 'cerrojo-security-toolkit'), $siteUrl),
+            sprintf(__('Timestamp: %s', 'cerrojo-security-toolkit'), $timestamp),
         ];
         if ($networkWide !== null) {
-            $lines[] = 'Network-wide: ' . ($networkWide ? 'Yes' : 'No');
+            $lines[] = sprintf(
+                __('Network-wide: %s', 'cerrojo-security-toolkit'),
+                $networkWide ? __('Yes', 'cerrojo-security-toolkit') : __('No', 'cerrojo-security-toolkit'),
+            );
         }
 
         $subject = '[' . $siteName . '] ' . $eventLabel . ': ' . $name;

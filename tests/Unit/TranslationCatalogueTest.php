@@ -67,6 +67,60 @@ final class TranslationCatalogueTest extends TestCase
     }
 
     /** @return array<string, array{msgid: string, msgstr: string, fuzzy: bool}> */
+    public function testTheTemplateNamesTheCurrentVersion(): void
+    {
+        $header = (string) file_get_contents(dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php');
+        self::assertSame(1, preg_match('/^\s*\*\s*Version:\s*(\S+)/m', $header, $matches), 'The plugin header carries no Version line.');
+
+        // The template carries a derived version pin that no release step names
+        // explicitly: make-pot writes it from the header, so a bump that forgets
+        // to regenerate leaves the published package describing the last release.
+        self::assertSame(1, preg_match('/^"Project-Id-Version: Cerrojo Security Toolkit (\d+\.\d+\.\d+)/m', (string) file_get_contents($this->potPath()), $pin), 'The template carries no version pin.');
+        self::assertSame(
+            $matches[1],
+            $pin[1] ?? null,
+            'The translation template still names a version the plugin header does not.',
+        );
+    }
+
+    public function testEveryAlertBodyLabelStaysInsideTheTextDomain(): void
+    {
+        $template = $this->parse($this->potPath());
+
+        // These labels build the three alert emails. They are asserted here so a
+        // body that goes back to a literal string is caught before a Spanish site
+        // silently receives a mixed-language message.
+        $labels = [
+            'Plugin installed',
+            'Plugin activated',
+            'Event: %s',
+            'Plugin: %s',
+            'Version: %s',
+            'Basename: %s',
+            'Site: %s',
+            'Site URL: %s',
+            'Timestamp: %s',
+            'Network-wide: %s',
+            'Administrator role granted',
+            'Administrator role removed',
+            'Administrator account deleted',
+            'Target user ID: %s',
+            'Target login: %s',
+            'Role: administrator',
+            'Contextual current user ID: %s',
+            'Contextual current user login: %s',
+            'Home URL changed',
+            'Site URL changed',
+            'Setting: %s',
+            'Previous value: %s',
+            'New value: %s',
+        ];
+
+        foreach ($labels as $label) {
+            self::assertArrayHasKey($label, $template, 'An alert body label left the text domain: ' . $label);
+        }
+    }
+
     private function parse(string $path): array
     {
         self::assertFileExists($path);

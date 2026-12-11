@@ -109,12 +109,12 @@ final class AdministratorAccountAlertPolicy
 
     public function handleAddUserRole(mixed $userId, mixed $role): void
     {
-        $this->handleRoleChange($userId, $role, 'Administrator role granted');
+        $this->handleRoleChange($userId, $role, __('Administrator role granted', 'cerrojo-security-toolkit'));
     }
 
     public function handleRemoveUserRole(mixed $userId, mixed $role): void
     {
-        $this->handleRoleChange($userId, $role, 'Administrator role removed');
+        $this->handleRoleChange($userId, $role, __('Administrator role removed', 'cerrojo-security-toolkit'));
     }
 
     public function handleDeletedUser(mixed $userId, mixed $reassign, mixed $user): void
@@ -128,7 +128,7 @@ final class AdministratorAccountAlertPolicy
                 return;
             }
 
-            $this->send('Administrator account deleted', $userId, $this->userLogin($user), false);
+            $this->send(__('Administrator account deleted', 'cerrojo-security-toolkit'), $userId, $this->userLogin($user), false);
         } catch (Throwable) {
             return;
         }
@@ -141,7 +141,7 @@ final class AdministratorAccountAlertPolicy
                 return;
             }
 
-            $login = 'Unavailable';
+            $login = __('Unavailable', 'cerrojo-security-toolkit');
             try {
                 $login = $this->userLogin(($this->getUser)($userId));
             } catch (Throwable) {
@@ -160,8 +160,8 @@ final class AdministratorAccountAlertPolicy
             return;
         }
 
-        $actorId = 'Unavailable';
-        $actorLogin = 'Unavailable';
+        $actorId = __('Unavailable', 'cerrojo-security-toolkit');
+        $actorLogin = __('Unavailable', 'cerrojo-security-toolkit');
         try {
             $actor = ($this->getCurrentUser)();
             if (is_object($actor)) {
@@ -175,22 +175,22 @@ final class AdministratorAccountAlertPolicy
             // Actor context is optional and is never treated as forensic attribution.
         }
 
-        $siteName = $this->safeField(($this->siteName)(), 'Unavailable');
-        $siteUrl = $this->safeField(($this->siteUrl)(), 'Unavailable');
-        $localTimestamp = $this->safeField(($this->timestamp)(), 'Unavailable');
+        $siteName = $this->safeField(($this->siteName)(), __('Unavailable', 'cerrojo-security-toolkit'));
+        $siteUrl = $this->safeField(($this->siteUrl)(), __('Unavailable', 'cerrojo-security-toolkit'));
+        $localTimestamp = $this->safeField(($this->timestamp)(), __('Unavailable', 'cerrojo-security-toolkit'));
         $lines = [
-            'Event: ' . $event,
-            'Target user ID: ' . $targetUserId,
-            'Target login: ' . $targetLogin,
+            sprintf(__('Event: %s', 'cerrojo-security-toolkit'), $event),
+            sprintf(__('Target user ID: %s', 'cerrojo-security-toolkit'), $targetUserId),
+            sprintf(__('Target login: %s', 'cerrojo-security-toolkit'), $targetLogin),
         ];
         if ($includeRole) {
-            $lines[] = 'Role: administrator';
+            $lines[] = __('Role: administrator', 'cerrojo-security-toolkit');
         }
-        $lines[] = 'Contextual current user ID: ' . $actorId;
-        $lines[] = 'Contextual current user login: ' . $actorLogin;
-        $lines[] = 'Site: ' . $siteName;
-        $lines[] = 'Site URL: ' . $siteUrl;
-        $lines[] = 'Timestamp: ' . $localTimestamp;
+        $lines[] = sprintf(__('Contextual current user ID: %s', 'cerrojo-security-toolkit'), $actorId);
+        $lines[] = sprintf(__('Contextual current user login: %s', 'cerrojo-security-toolkit'), $actorLogin);
+        $lines[] = sprintf(__('Site: %s', 'cerrojo-security-toolkit'), $siteName);
+        $lines[] = sprintf(__('Site URL: %s', 'cerrojo-security-toolkit'), $siteUrl);
+        $lines[] = sprintf(__('Timestamp: %s', 'cerrojo-security-toolkit'), $localTimestamp);
 
         $subject = '[' . $siteName . '] ' . $event;
         $message = implode("\n", $lines) . "\n";
@@ -308,7 +308,7 @@ final class AdministratorAccountAlertPolicy
 
     private function userLogin(mixed $user): string
     {
-        return is_object($user) ? $this->safeField($user->user_login ?? null, 'Unavailable') : 'Unavailable';
+        return is_object($user) ? $this->safeField($user->user_login ?? null, __('Unavailable', 'cerrojo-security-toolkit')) : __('Unavailable', 'cerrojo-security-toolkit');
     }
 
     private function safeField(mixed $value, string $fallback): string

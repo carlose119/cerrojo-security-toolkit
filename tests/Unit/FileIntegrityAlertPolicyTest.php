@@ -2,8 +2,19 @@
 
 declare(strict_types=1);
 
-namespace BastionSecurityWP\Tests\Unit;
+namespace {
+    // The policy renders its alert body through the plugin text domain. These
+    // stubs return the English source, so an assertion here reads the string the
+    // translator's catalogue keys on, not a translated one.
+    if (! function_exists('__')) {
+        function __(string $text, string $domain = 'default'): string { return $text; }
+    }
+    if (! function_exists('_n')) {
+        function _n(string $single, string $plural, int $number, string $domain = 'default'): string { return $number === 1 ? $single : $plural; }
+    }
+}
 
+namespace BastionSecurityWP\Tests\Unit {
 use BastionSecurityWP\FileIntegrityBaseline;
 use BastionSecurityWP\FileIntegrityScanner;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
@@ -49,14 +60,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
     public function testCheckReadsTheBaselineAndPassesItsStoredCursorIntoTheScanSeam(): void
     {
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/kept.php' => self::HASH_A, 'plugins/watching.php' => null],
-            'total' => 2,
-            'truncated' => false,
-            'cursor' => 'plugins/kept.php',
-        ];
+        $this->seedManifest(['plugins/kept.php' => self::HASH_A, 'plugins/watching.php' => null], 'plugins/kept.php');
         $store = &$this->store;
 
         $receivedCursors = [];
@@ -94,6 +98,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
         $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
             'schema' => 1,
@@ -358,19 +363,16 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         // site, so the stored `truncated` flag is a valid shape, and the panel
         // reports bounded coverage instead of a clean result.
         $keys = array_map(static fn (int $index): string => sprintf('plugins/r-%05d.php', $index), range(1, 10001));
-        $previousFiles = [];
-        foreach (array_slice($keys, 0, 10000) as $key) {
-            $previousFiles[$key] = self::HASH_A;
+        // One signed capture of the complete 10001-path site: the footprint
+        // guard cuts the written manifest to its first 10000 sorted paths and
+        // leaves `truncated => true, total => 10001`, the exact shape the
+        // former raw seed described.
+        $allFiles = [];
+        foreach ($keys as $key) {
+            $allFiles[$key] = self::HASH_A;
         }
 
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => $previousFiles,
-            'total' => 10001,
-            'truncated' => true,
-            'cursor' => $keys[4999],
-        ];
+        $this->seedManifest($allFiles, $keys[4999]);
         $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
             'schema' => 1,
             'enabled' => true,
@@ -393,6 +395,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
+            salt: self::signingSalt(),
         );
         $scan = [
             'files' => ['plugins/r-05000.php' => self::HASH_B],
@@ -545,14 +548,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     public function testAnUndeliveredFindingIsKeptPendingRetriedOnRecoveryAndClearedOnDelivery(): void
     {
         $store = &$this->store;
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/a.php' => self::HASH_A],
-            'total' => 1,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
         $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
             'schema' => 1,
             'enabled' => true,
@@ -575,6 +571,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
 
         $scan = [
@@ -689,14 +686,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     public function testAPendingFindingStopsRetryingOnceAcknowledged(): void
     {
         $store = &$this->store;
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/a.php' => self::HASH_A],
-            'total' => 1,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
         $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
             'schema' => 1,
             'enabled' => true,
@@ -719,6 +709,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
 
         $scan = [
@@ -913,6 +904,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             },
             deleteOption: static fn (): bool => true,
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
         $policy = new FileIntegrityAlertPolicy(
             $baseline,
@@ -1196,6 +1188,318 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertStringContainsString('plugins/pa000.php', $mails[0]['message'], 'A stored addition is never silently absorbed.');
     }
 
+    public function testTheCycleHandsItsFindingsToIntegratorsEvenWhenTheMailTransportFails(): void
+    {
+        $mails = [];
+        $dispatched = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            mailResult: false,
+            dispatched: $dispatched,
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('mail_failed', $result['status'], 'The mail transport still failed.');
+        self::assertCount(1, $dispatched, 'A failed send is exactly when another transport is worth having.');
+        self::assertSame(FileIntegrityAlertPolicy::FINDINGS_HOOK, $dispatched[0]['hook']);
+        self::assertFalse($dispatched[0]['payload']['delivered'], 'The payload states the mail did not deliver.');
+        self::assertSame('plugins/a.php', $dispatched[0]['payload']['findings'][0]['path']);
+        self::assertSame('changed', $dispatched[0]['payload']['findings'][0]['change']);
+        self::assertSame(['admin@example.test'], $dispatched[0]['payload']['recipients']);
+    }
+
+    public function testACycleWithNoFindingsDispatchesNothing(): void
+    {
+        $mails = [];
+        $dispatched = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            dispatched: $dispatched,
+        );
+
+        $policy->check();
+
+        self::assertSame([], $mails);
+        self::assertSame([], $dispatched, 'An unchanged cycle has nothing to hand to a subscriber.');
+    }
+
+    public function testAThrowingSubscriberDoesNotBreakTheCycle(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            dispatch: static function (string $hook, array $payload): void {
+                throw new \RuntimeException('subscriber blew up');
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'A subscriber failure is not the tripwire failing.');
+        self::assertSame(1, $result['notified']);
+        self::assertSame($result, $this->storedResult());
+    }
+
+    public function testTheSubjectStatesTheNumberOfFilesInTheSingularAndThePlural(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+        );
+        $policy->check();
+
+        $twoMails = [];
+        $two = $this->policy(
+            ['plugins/a.php' => self::HASH_B, 'plugins/b.php' => self::HASH_B],
+            enabled: true,
+            mails: $twoMails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A, 'plugins/b.php' => self::HASH_A],
+        );
+        $two->check();
+
+        self::assertSame('Cerrojo: 1 watched code file changed', $mails[0]['subject']);
+        self::assertSame('Cerrojo: 2 watched code files changed', $twoMails[0]['subject']);
+    }
+
+    public function testAPreSignatureManifestIsRefusedInsteadOfCompared(): void
+    {
+        // A pre-signing (schema-3) manifest: signed keys it does not carry, in
+        // the exact order the earlier writer produced and read() treats as
+        // legacy. The cycle must refuse to compare against it, and must say so by
+        // mail: silence here would make a schema downgrade the cheapest way to
+        // stop the tripwire.
+        $mails = [];
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
+            'schema' => 3,
+            'captured_at' => 1_700_000_000,
+            'files' => ['plugins/a.php' => self::HASH_A],
+            'total' => 1,
+            'truncated' => false,
+            'cursor' => null,
+        ];
+        $seed = $this->store[FileIntegrityBaseline::OPTION_NAME];
+
+        $policy = $this->policy(['plugins/a.php' => self::HASH_B], enabled: true, mails: $mails);
+
+        $result = $policy->check();
+
+        self::assertSame('baseline_unsigned', $result['status']);
+        self::assertCount(1, $mails, 'One mail per untrusted state, including the pre-signing one.');
+        self::assertStringContainsString('predates signing', $mails[0]['subject']);
+        self::assertSame(0, $result['notified']);
+        self::assertSame($seed, $this->store[FileIntegrityBaseline::OPTION_NAME], 'The refused cycle overwrote nothing: the stored bytes stay byte-identical.');
+    }
+
+    public function testAManifestWhoseSignatureDoesNotVerifyIsRefusedAndAlerted(): void
+    {
+        $mails = [];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+        // This rewrite is exactly tampering: the stored hash changes under a
+        // signature that covers it, so no hash in the manifest is evidence.
+        $this->store[FileIntegrityBaseline::OPTION_NAME]['files']['plugins/a.php'] = str_repeat('d', 64);
+        $corrupted = $this->store[FileIntegrityBaseline::OPTION_NAME];
+
+        $policy = $this->policy(['plugins/a.php' => self::HASH_B], enabled: true, mails: $mails);
+
+        $result = $policy->check();
+
+        self::assertSame('baseline_tampered', $result['status']);
+        self::assertCount(1, $mails, 'A tampered baseline pages the administrator once, outside the change counts.');
+        self::assertStringContainsString('baseline', $mails[0]['subject']);
+        self::assertSame($corrupted, $this->store[FileIntegrityBaseline::OPTION_NAME], 'Nothing was overwritten or repaired in place: a new capture must be deliberate.');
+    }
+
+    public function testTheTamperAlertIsNotRepeatedOnTheNextCycle(): void
+    {
+        $mails = [];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+        $this->store[FileIntegrityBaseline::OPTION_NAME]['files']['plugins/a.php'] = str_repeat('d', 64);
+
+        $policy = $this->policy(['plugins/a.php' => self::HASH_B], enabled: true, mails: $mails);
+
+        $first = $policy->check();
+        $second = $policy->check();
+
+        self::assertSame('baseline_tampered', $first['status']);
+        self::assertSame('baseline_tampered', $second['status'], 'The refusal stands on every cycle while the manifest stays tampered.');
+        self::assertCount(1, $mails, 'The refusal repeats on the next cycle, but the alert does not: an unattended tamper must not mail every day.');
+    }
+
+    /**
+     * The signing seam every baseline in this suite shares, so a captured
+     * manifest still verifies on whatever baseline constructed it: the tests
+     * seal and read through one known salt instead of wp_salt('auth'), which
+     * does not exist in the test harness.
+     */
+    private static function signingSalt(): \Closure
+    {
+        return static fn (): string => 'test-signing-salt';
+    }
+
+    /**
+     * Store a signed manifest through a real capture with exactly the shape
+     * the former raw seed described: the same files, cursor and captured_at,
+     * sealed by the schema-4 signing seam instead of written as an unsigned
+     * 6-key shape that now reads as `legacy`.
+     *
+     * @param array<string, string|null> $files
+     */
+    private function seedManifest(array $files, ?string $cursor = null, int $capturedAt = 1_700_000_000): void
+    {
+        $store = &$this->store;
+        $baseline = new FileIntegrityBaseline(
+            readOption: static function () use (&$store): mixed {
+                return $store[FileIntegrityBaseline::OPTION_NAME] ?? null;
+            },
+            writeOption: static function (array $value) use (&$store): bool {
+                $store[FileIntegrityBaseline::OPTION_NAME] = $value;
+
+                return true;
+            },
+            deleteOption: static function () use (&$store): bool {
+                unset($store[FileIntegrityBaseline::OPTION_NAME]);
+
+                return true;
+            },
+            clock: static fn (): int => max($capturedAt, 1),
+            salt: self::signingSalt(),
+        );
+        self::assertTrue(
+            $baseline->capture($files, array_keys($files), $cursor, $capturedAt),
+            'The seed must be a genuinely signed capture, not a loose array.',
+        );
+    }
+
+    public function testAManifestThatCannotBeReadIsRefusedInsteadOfReseeded(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+        );
+
+        // An option that holds something the manifest schema cannot validate. It
+        // is present, so it is not a first install: re-seeding over it would hide
+        // whatever the rewrite was hiding.
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = ['nonsense' => true];
+        $unreadable = $this->store[FileIntegrityBaseline::OPTION_NAME];
+
+        $result = $policy->check();
+
+        self::assertSame('baseline_tampered', $result['status']);
+        self::assertSame(0, $result['added'] + $result['removed'] + $result['changed'], 'Nothing was compared.');
+        self::assertSame($unreadable, $this->store[FileIntegrityBaseline::OPTION_NAME], 'An unreadable manifest is never replaced by a fresh capture.');
+        self::assertCount(1, $mails);
+    }
+
+    public function testEveryPresentButUnreadableShapeIsRefusedInsteadOfReseeded(): void
+    {
+        $variants = [
+            'a scalar' => static fn (mixed $m): mixed => 'not a manifest',
+            'an empty array' => static fn (mixed $m): mixed => [],
+            'reordered keys' => static function (array $m): array {
+                $signature = $m['signature'];
+                unset($m['signature']);
+
+                return ['signature' => $signature] + $m;
+            },
+            'a missing signature' => static function (array $m): array {
+                unset($m['signature']);
+
+                return $m;
+            },
+            'an extra key' => static function (array $m): array {
+                $m['extra'] = true;
+
+                return $m;
+            },
+            'a non-string signature' => static function (array $m): array {
+                $m['signature'] = 42;
+
+                return $m;
+            },
+            'a non-boolean truncated flag' => static function (array $m): array {
+                $m['truncated'] = 'no';
+
+                return $m;
+            },
+            'a total that does not match' => static function (array $m): array {
+                $m['total'] = 7;
+
+                return $m;
+            },
+            'an unsafe cursor' => static function (array $m): array {
+                $m['cursor'] = '../etc/passwd';
+
+                return $m;
+            },
+        ];
+
+        foreach ($variants as $name => $variant) {
+            $this->store = [];
+            $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+            $signed = $this->store[FileIntegrityBaseline::OPTION_NAME];
+            self::assertIsArray($signed, $name);
+
+            $this->store[FileIntegrityBaseline::OPTION_NAME] = $variant($signed);
+            $unreadable = $this->store[FileIntegrityBaseline::OPTION_NAME];
+
+            $mails = [];
+            $policy = $this->policy(['plugins/a.php' => self::HASH_B], enabled: true, mails: $mails);
+            $result = $policy->check();
+
+            self::assertSame('baseline_tampered', $result['status'], $name . ': a present manifest that cannot be read is not a first install.');
+            self::assertSame(0, $result['added'] + $result['removed'] + $result['changed'], $name . ': nothing was compared.');
+            self::assertSame($unreadable, $this->store[FileIntegrityBaseline::OPTION_NAME], $name . ': the refused cycle overwrote nothing.');
+            self::assertCount(1, $mails, $name . ': the refusal is stated once.');
+        }
+    }
+
+    public function testTheUntrustedAlertFiresOnEachTransitionBetweenStates(): void
+    {
+        $this->store = [];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+        $signed = $this->store[FileIntegrityBaseline::OPTION_NAME];
+        self::assertIsArray($signed);
+
+        $legacy = $signed;
+        unset($legacy['signature']);
+        $legacy['schema'] = 3;
+        $tampered = $signed;
+        $tampered['files'] = ['plugins/a.php' => self::HASH_B];
+
+        $mails = [];
+        $policy = $this->policy(['plugins/a.php' => self::HASH_B], enabled: true, mails: $mails);
+
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = $tampered;
+        self::assertSame('baseline_tampered', $policy->check()['status']);
+        self::assertSame('baseline_tampered', $policy->check()['status']);
+        self::assertCount(1, $mails, 'An unchanged untrusted state does not mail twice.');
+
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = $legacy;
+        self::assertSame('baseline_unsigned', $policy->check()['status']);
+        self::assertCount(2, $mails, 'A different untrusted state alerts again.');
+
+        $this->store[FileIntegrityBaseline::OPTION_NAME] = $tampered;
+        self::assertSame('baseline_tampered', $policy->check()['status']);
+        self::assertCount(3, $mails, 'Returning to a state alerts again: the dedupe is per state, not per mail body.');
+    }
+
     private function policy(
         array $scanFiles,
         bool $enabled,
@@ -1204,16 +1508,11 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         array $scanExtra = [],
         bool $writeConfig = true,
         bool $mailResult = true,
+        array &$dispatched = [],
+        ?callable $dispatch = null,
     ): FileIntegrityAlertPolicy {
         if ($baselineFiles !== null) {
-            $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-                'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-                'captured_at' => 1_700_000_000,
-                'files' => $baselineFiles,
-                'total' => count($baselineFiles),
-                'truncated' => false,
-                'cursor' => null,
-            ];
+            $this->seedManifest($baselineFiles);
         }
 
         if ($enabled) {
@@ -1242,6 +1541,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
 
         $scan = array_merge(
@@ -1292,19 +1592,15 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return $mailResult;
             },
             clock: static fn (): int => 1_700_000_200,
+            dispatch: $dispatch ?? static function (string $hook, array $payload) use (&$dispatched): void {
+                $dispatched[] = ['hook' => $hook, 'payload' => $payload];
+            },
         );
     }
 
     public function testTheCyclePassesTheStoredSelectionIntoTheScanSeamAndScopesTheComparison(): void
     {
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/stale.php' => self::HASH_A, 'themes/kept.php' => self::HASH_A],
-            'total' => 2,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/stale.php' => self::HASH_A, 'themes/kept.php' => self::HASH_A]);
         $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['themes'];
 
         $store = &$this->store;
@@ -1343,6 +1639,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 return true;
             },
             clock: static fn (): int => 1_700_000_100,
+            salt: self::signingSalt(),
         );
         $this->store[FileIntegrityAlertPolicy::OPTION_NAME] = [
             'schema' => 1,
@@ -1384,14 +1681,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     public function testADeselectedSurfaceReportsNoMovementsAndKeepsItsManifestEntries(): void
     {
         $mails = [];
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/stale.php' => self::HASH_A, 'themes/kept.php' => self::HASH_A],
-            'total' => 2,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/stale.php' => self::HASH_A, 'themes/kept.php' => self::HASH_A]);
         $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['themes'];
         $policy = $this->policy(
             ['themes/kept.php' => self::HASH_A],
@@ -1417,14 +1707,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     public function testReselectingASurfaceReportsAChangeMadeWhileItWasDeselectedWithoutPhantomAdditions(): void
     {
         $mails = [];
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/a.php' => self::HASH_A, 'themes/t.php' => self::HASH_A],
-            'total' => 2,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A, 'themes/t.php' => self::HASH_A]);
         $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'themes'];
         $policy = $this->policy(
             ['themes/t.php' => self::HASH_B],
@@ -1448,14 +1731,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
     public function testReselectingASurfaceReportsADeletionMadeWhileItWasDeselectedAsRemoved(): void
     {
         $mails = [];
-        $this->store[FileIntegrityBaseline::OPTION_NAME] = [
-            'schema' => FileIntegrityBaseline::SCHEMA_VERSION,
-            'captured_at' => 1_700_000_000,
-            'files' => ['plugins/a.php' => self::HASH_A, 'themes/gone.php' => self::HASH_B],
-            'total' => 2,
-            'truncated' => false,
-            'cursor' => null,
-        ];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A, 'themes/gone.php' => self::HASH_B]);
         // No stored selection: the default of all three surfaces applies.
         $policy = $this->policy(
             ['plugins/a.php' => self::HASH_A],
@@ -1518,4 +1794,5 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         return $value;
     }
+}
 }

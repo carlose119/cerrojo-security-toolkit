@@ -11,6 +11,11 @@ use Throwable;
  * Persisted baseline manifest of watched code files: which relative paths
  * exist under the watched surfaces and what sha256 each one has, so far.
  *
+ * The stored manifest is signed with an HMAC keyed by the site's `auth` salt,
+ * which lives outside the database, so `read()` reports a manifest rewritten
+ * outside this class as `tampered` and a pre-signature manifest as `legacy`
+ * instead of trusting either as the stored baseline.
+ *
  * The manifest is a rolling record: `files` maps a watched path to its
  * sha256, or to null when the path is watched but has not been hashed in a
  * rotation cycle yet. It transforms only the enumeration and hash map it is
@@ -21,7 +26,14 @@ use Throwable;
 final class FileIntegrityBaseline
 {
     public const OPTION_NAME = 'bastion_security_wp_file_integrity_baseline';
-    public const SCHEMA_VERSION = 3;
+    public const SCHEMA_VERSION = 4;
+
+    /** The stored key order of a signed manifest; any other order is not this schema. */
+    private const SIGNED_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'];
+    /** The schema-3 key order: a rotation cursor, no signature. */
+    private const CURSOR_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor'];
+    /** The schema-1 key order: no cursor, no signature. */
+    private const UNSIGNED_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated'];
     /**
      * Footprint guard on the stored option, not a coverage bound: every watched
      * path is kept — with its hash when known, with null until its hashing
@@ -40,17 +52,21 @@ final class FileIntegrityBaseline
     private Closure $writeOption;
     private Closure $deleteOption;
     private Closure $clock;
+    /** @var Closure(): string */
+    private Closure $salt;
 
     public function __construct(
         ?callable $readOption = null,
         ?callable $writeOption = null,
         ?callable $deleteOption = null,
         ?callable $clock = null,
+        ?callable $salt = null,
     ) {
         $this->readOption = Closure::fromCallable($readOption ?? static fn (): mixed => \get_option(self::OPTION_NAME, null));
         $this->writeOption = Closure::fromCallable($writeOption ?? static fn (array $value): bool => \update_option(self::OPTION_NAME, $value));
         $this->deleteOption = Closure::fromCallable($deleteOption ?? static fn (): bool => \delete_option(self::OPTION_NAME));
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => time());
+        $this->salt = Closure::fromCallable($salt ?? static fn (): string => \function_exists('wp_salt') ? (string) \wp_salt('auth') : '');
     }
 
     /**
@@ -68,8 +84,8 @@ final class FileIntegrityBaseline
      * added. They are frozen, though: they are not compared and not refreshed
      * until the surface is selected again.
      * Returns false (writing nothing) when the clock or the capture timestamp
-     * is unusable, when any entry is malformed, or when the option write
-     * fails.
+     * is unusable, when any entry is malformed, when the site's signing key is
+     * unusable, or when the option write fails.
      *
      * The stored `truncated` flag describes the footprint guard only. The
      * rotation progress of the cycle (`cursor`, `total`) is honest: the cursor
@@ -117,7 +133,11 @@ final class FileIntegrityBaseline
                 }
             }
 
-            $previousFiles = $this->read()['files'] ?? [];
+            $previous = $this->read();
+            // Hashes are carried forward only from a manifest whose signature
+            // verifies. Carrying them from an untrusted one would launder a
+            // forged hash into the freshly signed manifest.
+            $previousFiles = is_array($previous) && $previous['trust'] === 'signed' ? $previous['files'] : [];
             $merged = [];
             foreach ($paths as $path) {
                 if (array_key_exists($path, $hashes)) {
@@ -156,26 +176,38 @@ final class FileIntegrityBaseline
                 'cursor' => $cursor,
             ];
 
+            $signature = self::sign($payload, ($this->salt)());
+            if ($signature === null) {
+                // Writing an unsigned manifest here would trade the tamper
+                // evidence for a manifest that always reads as legacy.
+                return false;
+            }
+
+            $payload['signature'] = $signature;
+
             if ((bool) ($this->writeOption)($payload)) {
                 return true;
             }
 
             // update_option() answers false when the stored value is already
             // identical, which is exactly the baseline this capture asked for.
-            return $this->read() === $payload;
+            return self::sameManifest($this->read(), $payload);
         } catch (Throwable) {
             return false;
         }
     }
 
     /**
-     * Return the stored manifest only when it validates completely; every
-     * malformed, tampered, or footprint-bounded shape yields null. A schema-1
-     * or schema-2 manifest is upgraded to the current schema instead of being
-     * discarded, so an upgrade keeps the rolling state. A read never writes:
-     * no option value is updated or deleted by this method.
+     * Return the stored manifest only when its shape validates completely, with
+     * the trust of its signature reported alongside it. Every malformed or
+     * footprint-bounded shape yields null; a manifest that validates but whose
+     * signature does not is returned with `trust => tampered`, and a manifest
+     * written before signing existed is returned with `trust => legacy`, so a
+     * caller can refuse to compare instead of mistaking a rewritten or
+     * pre-upgrade manifest for an absent one. A read never writes: no option
+     * value is updated or deleted by this method.
      *
-     * @return array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string}|null
+     * @return array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string, trust: 'signed'|'tampered'|'legacy'}|null
      */
     public function read(): ?array
     {
@@ -185,20 +217,24 @@ final class FileIntegrityBaseline
                 return null;
             }
 
+            $keys = array_keys($stored);
+            $signed = $keys === self::SIGNED_KEYS;
+            $cursorShape = $keys === self::CURSOR_KEYS;
+            $unsigned = $keys === self::UNSIGNED_KEYS;
+
+            if (! $signed && ! $cursorShape && ! $unsigned) {
+                return null;
+            }
+
             // A schema-1 manifest predates rotation: no cursor, so the next pass
             // simply starts from the beginning instead of being discarded.
-            $legacy = array_keys($stored) === ['schema', 'captured_at', 'files', 'total', 'truncated'];
-            $current = array_keys($stored) === ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor'];
+            $allowedSchema = $signed ? [self::SCHEMA_VERSION] : ($unsigned ? [1] : [2, 3]);
 
-            if (! $legacy && ! $current) {
+            if (! in_array($stored['schema'], $allowedSchema, true)) {
                 return null;
             }
 
-            if (! in_array($stored['schema'], $legacy ? [1] : [2, 3], true)) {
-                return null;
-            }
-
-            if ($current && $stored['cursor'] !== null && ! self::isSafePath($stored['cursor'])) {
+            if (($cursorShape || $signed) && $stored['cursor'] !== null && ! self::isSafePath($stored['cursor'])) {
                 return null;
             }
 
@@ -218,14 +254,15 @@ final class FileIntegrityBaseline
                 return null;
             }
 
-            // Only schema 3 records watched-but-not-yet-hashed paths; in any
-            // earlier schema a null or malformed hash is tampering.
+            // Only the signed and schema-3 manifests record watched-but-not-yet-
+            // hashed paths; in any earlier schema a null or malformed hash is
+            // tampering.
             foreach ($files as $path => $hash) {
                 if (! self::isSafePath($path)) {
                     return null;
                 }
 
-                if ($stored['schema'] === 3) {
+                if (in_array($stored['schema'], [3, self::SCHEMA_VERSION], true)) {
                     if ($hash !== null && ! self::isSha256($hash)) {
                         return null;
                     }
@@ -254,7 +291,21 @@ final class FileIntegrityBaseline
             }
 
             $stored['schema'] = self::SCHEMA_VERSION;
-            $stored['cursor'] = $current ? $stored['cursor'] : null;
+            $stored['cursor'] = $cursorShape || $signed ? $stored['cursor'] : null;
+
+            if (! $signed) {
+                $stored['trust'] = 'legacy';
+
+                return $stored;
+            }
+
+            $signature = $stored['signature'];
+            unset($stored['signature']);
+
+            $expected = self::sign($stored, ($this->salt)());
+            $stored['trust'] = is_string($signature) && $expected !== null && hash_equals($expected, $signature)
+                ? 'signed'
+                : 'tampered';
 
             return $stored;
         } catch (Throwable) {
@@ -266,6 +317,24 @@ final class FileIntegrityBaseline
     {
         try {
             return (bool) ($this->deleteOption)();
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether the option holds anything at all, valid or not.
+     *
+     * `read()` answers null both for an absent manifest and for one whose shape
+     * cannot be validated. Those are not the same event: an absent manifest is a
+     * first install, while a present one that cannot be read is a manifest that
+     * was rewritten or corrupted, and a caller that treats the second as the
+     * first silently re-seeds over the evidence.
+     */
+    public function exists(): bool
+    {
+        try {
+            return ($this->readOption)() !== null;
         } catch (Throwable) {
             return false;
         }
@@ -307,6 +376,70 @@ final class FileIntegrityBaseline
             'total' => $total,
             'truncated' => $truncated,
         ];
+    }
+
+    /**
+     * The exact bytes a signature covers: length-prefixed paths, so no path can
+     * be crafted to collide with another field's boundary, and no JSON encoder
+     * that would reject a non-UTF-8 filename.
+     *
+     * @param array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string} $payload
+     */
+    private static function message(array $payload): string
+    {
+        $parts = [
+            'schema:' . $payload['schema'],
+            'captured_at:' . $payload['captured_at'],
+            'total:' . $payload['total'],
+            'truncated:' . ($payload['truncated'] ? '1' : '0'),
+            'cursor:' . ($payload['cursor'] === null ? '-' : strlen($payload['cursor']) . ':' . $payload['cursor']),
+        ];
+
+        foreach ($payload['files'] as $path => $hash) {
+            $parts[] = strlen($path) . ':' . $path . '=' . ($hash ?? '-');
+        }
+
+        return implode("\n", $parts);
+    }
+
+    /**
+     * The manifest's HMAC, or null when the site's signing key is unusable.
+     *
+     * The key is the site's `auth` salt, which lives in wp-config.php and not in
+     * the database, so a manifest cannot be re-signed by someone who can only
+     * write options. On a site whose wp-config.php defines no salts WordPress
+     * generates that value and stores it in the database, and the signature then
+     * only guards against a rewrite by someone who cannot read the database.
+     *
+     * @param array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string} $payload
+     */
+    private static function sign(array $payload, string $salt): ?string
+    {
+        if ($salt === '') {
+            return null;
+        }
+
+        return hash_hmac('sha256', self::message($payload), $salt);
+    }
+
+    /**
+     * Whether the manifest read back is the one this capture wrote. This replaces
+     * a plain array comparison, because read() reports trust and never re-exposes
+     * the signature.
+     *
+     * @param array<string, mixed>|null $stored
+     * @param array<string, mixed> $payload
+     */
+    private static function sameManifest(?array $stored, array $payload): bool
+    {
+        return $stored !== null
+            && $stored['trust'] === 'signed'
+            && $stored['schema'] === $payload['schema']
+            && $stored['captured_at'] === $payload['captured_at']
+            && $stored['files'] === $payload['files']
+            && $stored['total'] === $payload['total']
+            && $stored['truncated'] === $payload['truncated']
+            && $stored['cursor'] === $payload['cursor'];
     }
 
     /**
