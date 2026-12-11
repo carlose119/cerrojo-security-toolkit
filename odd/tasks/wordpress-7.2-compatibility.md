@@ -28,8 +28,8 @@ Risk: item 3 (a compatibility claim is a contract the WordPress.org directory an
 - T1, 7.2 results: `ArchiveValidator` `BASTION_ARCHIVE_OK`, `InstallWordPress` `BASTION_WP_INSTALL_OK`, `FixtureLifecycle verify` exit 0, `FixtureLifecycle activate` exit 0 with the plugin active and no fatal, `WooCommerceRestInventory` `BASTION_WC_COMPAT_OK`, `UninstallSmoke` `BASTION_UNINSTALL_OK`. `WordPressSmoke.php` exits 255 at its pinned literal `'7.1.5'` (`Unexpected WordPress version.`) — the guard, not the plugin — and passes with the literal set to `7.2`.
 - T1, deprecations: the workflow's default settings hide them because `wp_debug_mode()` lowers `error_reporting`, so the whole sequence was re-run for both versions with `WP_DEBUG`, `WP_DEBUG_DISPLAY` and `WP_DEBUG_LOG` on and fresh databases. Both produced identical output shapes, containing only WooCommerce-environment noise (`wp_woocommerce_attribute_taxonomies` and `wp_wc_webhooks` missing, plus the `_load_textdomain_just_in_time` notice). No deprecation, warning or error came from Cerrojo on either version, and none at activation.
 - T1, API drift: of the 70 WordPress functions the plugin calls, all are defined in 7.2, none was removed, none changed signature, and none is marked `@deprecated`. All 18 hook names the plugin uses still fire there. Spot citations in the 7.2 tree: `wpdb::prepare` `wp-includes/class-wpdb.php:1485`, `wp_mail` `wp-includes/pluggable.php:195`, `wp_salt` `:2620`, `wp_schedule_event` `wp-includes/cron.php:257`, `get_transient` `wp-includes/option.php:1433`, `rest_get_server` `wp-includes/rest-api.php:647`, and the permission-callback dispatch at `wp-includes/rest-api/class-wp-rest-server.php:1459` that `RestExposureClassification` reasons about.
-- T1, what was not verified: the hosted CI never ran this; the run was local (PHP 8.4.4, MariaDB 10.11.9, Windows), so PHP 8.1-8.3, MariaDB 11.4.7, browser and proxy paths remain unexercised, and of the 13 registered Site Health diagnostics only registration was asserted.
-- T2: the decision is S2. The reason is mechanical, not a doubt about the result: `https://downloads.wordpress.org/release/wordpress-7.2.0.zip` returns 404 — only `wordpress-7.2.zip` exists — and the readme, the workflow and the smoke literal are pinned to `\d+\.\d+\.\d+`.
+- T1, hosted run: hosted CI run `48704893814` on `56cbcf8` concluded success on `test (8.1)`-`(8.4)` and `woocommerce-compatibility`. The integration job installed WordPress 7.2 from the checksum-verified pinned archive, activated the plugin and passed the smoke asserting `7.2` on PHP 8.4 with MariaDB 11.4.7 and WooCommerce 11.0.1; the `test (8.1)`-`(8.3)` jobs run only the unit suite and did not exercise the install. Still unexercised: browser and proxy paths, and of the 13 registered Site Health diagnostics only registration was asserted. The local run was PHP 8.4.4, MariaDB 10.11.9, Windows.
+- T2: the decision was S2 (wait for 7.2.1 and bump mechanically), and it was superseded before any bump by S5: 7.2 was declared immediately, with the declaration patterns relaxed to accept a two-part version so the patch-less release could be pinned (T3). The reason S2 existed stays true and is why the relaxation was needed: `https://downloads.wordpress.org/release/wordpress-7.2.0.zip` returns 404 — only `wordpress-7.2.zip` exists.
 - T4: the verifier's databases (`bastion_verif_715`, `bastion_verif_72`, `bastion_dbg_715`, `bastion_dbg_72`) were dropped and 0 remain. Its scratch directory under the system temp dir is still held by a process and is pending removal.
 
 ## The bump when 7.2.1 ships
@@ -40,8 +40,15 @@ Six sites move together; a partial move is what the declaration test exists to c
 2. `.github/workflows/ci.yml` — the download URL `wordpress-7.2.1.zip` and `WP_SHA256` derived from the published `wordpress.org/wordpress-7.2.1.zip.sha1`, the same way `odd/tasks/wordpress-7.1.2-compatibility.md` derived its own
 3. `tests/Integration/WordPressSmoke.php` — the literal `'7.2.1'`
 4. `tests/Unit/WordPressOrgMetadataTest.php` — the asserted `Tested up to` value
-5. `README.md` — both the compatibility sentence and the requirements list
+5. `README.md` — the requirements list, the compatibility sentence, and the Development sentences that carry the tuple (the hosted-job sentence and the evidence sentence)
 6. `openspec/config.yaml` — `wordpress_compatibility`
+
+Sites that also carry a 7.2 literal but do not move with this bump:
+
+- The workflow's exact grep of the smoke success marker in `.github/workflows/ci.yml`. It grepped `BASTION_WP_714_SMOKE_OK`, a 7.1.x-era name, until the marker was renamed to `BASTION_WP_SMOKE_OK`; a success marker must not encode a version (S4), so the name needs no edit on a bump and the version the smoke asserts moves only with item 3.
+- The 0.6.1 changelog bullet in `readme.txt`, which is a historical record, not a declaration.
+- The runtime compatibility bound in `src/SiteHealthDiagnostics.php` and its assertion in `tests/Unit/SiteHealthDiagnosticsTest.php`: runtime behavior tied to the compatibility target, which moves only if the runtime target itself changes, not with a 7.2.x patch bump.
+- The example literals in `tests/Unit/CompatibilityDeclarationTest.php`, which are pattern fixtures, not declarations.
 
 If a release is cut at the same time, `Version`, `Stable tag`, the first changelog entry and `EXPECTED_VERSION` move with them, per S5 of `odd/tasks/release-0.6.1.md`.
 

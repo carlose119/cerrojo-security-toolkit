@@ -163,7 +163,7 @@ jobs:
           php tests/Integration/FixtureLifecycle.php activate "$fixture/site/wordpress"
           smoke_result="$(php tests/Integration/WordPressSmoke.php "$fixture/site/wordpress")"
           printf '%s\n' "$smoke_result"
-          grep -Fxq 'BASTION_WP_714_SMOKE_OK: activation, dashboard and representative controls passed' <<< "$smoke_result"
+          grep -Fxq 'BASTION_WP_SMOKE_OK: activation, dashboard and representative controls passed' <<< "$smoke_result"
           result="$(php tests/Integration/WooCommerceRestInventory.php "$fixture/site/wordpress")"
           printf '%s\n' "$result"
           grep -Fxq 'BASTION_WC_COMPAT_OK: inventory assertions passed' <<< "$result"

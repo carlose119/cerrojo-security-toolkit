@@ -324,7 +324,7 @@ composer install
 composer check
 ```
 
-CI runs the same validation, full PHPUnit suite, dependency audit, and PHP syntax checks on Ubuntu with PHP 8.1, 8.2, 8.3, and 8.4. A separate hosted job installs WordPress, verifies its schema, activates both plugins, and runs the non-interference assertions on PHP 8.4, WordPress 7.2, WooCommerce 11.0.1, and MariaDB 11.4.7. The evidence behind the compatibility target above is a local verification on PHP 8.4.4 with MariaDB 10.11.9, where WordPress 7.2 was installed, the plugin activated and the integration scripts passed; PHP 8.1 through 8.3 and the hosted database version were not exercised for it. This is evidence for that exact tuple, not a general WooCommerce compatibility claim.
+CI runs the same validation, full PHPUnit suite, dependency audit, and PHP syntax checks on Ubuntu with PHP 8.1, 8.2, 8.3, and 8.4. A separate hosted job installs WordPress, verifies its schema, activates both plugins, and runs the non-interference assertions on PHP 8.4, WordPress 7.2, WooCommerce 11.0.1, and MariaDB 11.4.7. The evidence behind the compatibility target above is a local verification on PHP 8.4.4 with MariaDB 10.11.9, where WordPress 7.2 was installed, the plugin activated and the integration scripts passed; the hosted job above has since passed that same install on PHP 8.4, WordPress 7.2, WooCommerce 11.0.1, and MariaDB 11.4.7. The PHP 8.1 through 8.3 jobs run only the unit suite and did not exercise the install. This is evidence for those exact tuples, not a general WooCommerce compatibility claim.
 
 ## Build
 

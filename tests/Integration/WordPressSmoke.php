@@ -90,4 +90,4 @@ try {
     $priorPingback === null ? delete_option($pingbackOption) : update_option($pingbackOption, $priorPingback);
 }
 
-fwrite(STDOUT, "BASTION_WP_714_SMOKE_OK: activation, dashboard and representative controls passed\n");
+fwrite(STDOUT, "BASTION_WP_SMOKE_OK: activation, dashboard and representative controls passed\n");
