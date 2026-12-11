@@ -63,7 +63,7 @@ function copyTree(string $source, string $target, string $root): void
         $relative = substr($item->getPathname(), strlen($source) + 1);
         $destination = $target . '/' . $relative;
         $path = sourcePath($item->getPathname(), $root, $source);
-        $item->isDir() ? mkdir($destination, 0777, true) : copy($path, $destination);
+        $item->isDir() ? mkdir($destination, 0755, true) : copy($path, $destination);
     }
 }
 
@@ -112,7 +112,7 @@ try {
     }
 
     removeTree($build);
-    mkdir($stage, 0777, true);
+    mkdir($stage, 0755, true);
     $zipTimestamp = mktime(0, 0, 0, 1, 1, 1981);
 
     foreach (['cerrojo-security-toolkit.php', 'readme.txt', 'uninstall.php', 'LICENSE', 'composer.json', 'composer.lock'] as $file) {
@@ -141,7 +141,7 @@ try {
         $composerCommand = escapeshellarg($composer ?: 'composer');
     }
 
-    mkdir($composerHome, 0777, true);
+    mkdir($composerHome, 0755, true);
     putenv('COMPOSER_HOME=' . $composerHome);
 
     $command = $composerCommand . ' install --no-dev --classmap-authoritative --no-interaction --no-progress --no-scripts'
