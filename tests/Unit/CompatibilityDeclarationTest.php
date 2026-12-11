@@ -19,15 +19,15 @@ final class CompatibilityDeclarationTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $readme = (string) file_get_contents($root . '/readme.txt');
-        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+\.\d+)\r?$/m', $readme, $readmeMatch), 'readme.txt must declare a patch version.');
+        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+(?:\.\d+)?)\r?$/m', $readme, $readmeMatch), 'readme.txt must declare a version with at least a major and a minor part.');
         $declared = $readmeMatch[1];
 
         $workflow = (string) file_get_contents($root . '/.github/workflows/ci.yml');
-        self::assertSame(1, preg_match('~downloads\.wordpress\.org/release/wordpress-(\d+\.\d+\.\d+)\.zip~', $workflow, $fixtureMatch), 'ci.yml must pin a WordPress release archive.');
+        self::assertSame(1, preg_match('~downloads\.wordpress\.org/release/wordpress-(\d+\.\d+(?:\.\d+)?)\.zip~', $workflow, $fixtureMatch), 'ci.yml must pin a WordPress release archive.');
         self::assertSame($declared, $fixtureMatch[1], 'The pinned fixture must be the version readme.txt declares.');
 
         $smoke = (string) file_get_contents($root . '/tests/Integration/WordPressSmoke.php');
-        self::assertSame(1, preg_match("/get_bloginfo\\('version'\\) === '(\\d+\\.\\d+\\.\\d+)'/", $smoke, $smokeMatch), 'WordPressSmoke.php must assert an exact version.');
+        self::assertSame(1, preg_match("/get_bloginfo\\('version'\\) === '(\\d+\\.\\d+(?:\\.\\d+)?)'/", $smoke, $smokeMatch), 'WordPressSmoke.php must assert an exact version.');
         self::assertSame($declared, $smokeMatch[1], 'The smoke assertion must be the version readme.txt declares.');
 
         self::assertMatchesRegularExpression('/^\s+WP_SHA256: [0-9a-f]{64}\r?$/m', $workflow, 'ci.yml must pin a full WP_SHA256.');
@@ -37,7 +37,7 @@ final class CompatibilityDeclarationTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         $readme = (string) file_get_contents($root . '/readme.txt');
-        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+\.\d+)\r?$/m', $readme, $readmeMatch));
+        self::assertSame(1, preg_match('/^Tested up to: (\d+\.\d+(?:\.\d+)?)\r?$/m', $readme, $readmeMatch));
         $declared = $readmeMatch[1];
 
         $documentation = (string) file_get_contents($root . '/README.md');
@@ -46,5 +46,25 @@ final class CompatibilityDeclarationTest extends TestCase
 
         $config = (string) file_get_contents($root . '/openspec/config.yaml');
         self::assertStringContainsString('wordpress_compatibility: "6.8 through ' . $declared . '"', $config, 'openspec/config.yaml must match readme.txt.');
+    }
+
+    /**
+     * The declaration pattern accepts two-part versions, so WordPress releases
+     * without a patch component can be declared. This guards the relaxation in
+     * the direction that matters: a value that is not a version still fails.
+     */
+    public function testDeclarationPatternRejectsValuesThatAreNotVersions(): void
+    {
+        $pattern = '/^Tested up to: (\d+\.\d+(?:\.\d+)?)\r?$/m';
+
+        $rejected = ['Tested up to: 7', 'Tested up to: 7.2-beta', 'Tested up to: 7.', 'Tested up to: x.y.z'];
+        foreach ($rejected as $declaration) {
+            self::assertSame(0, preg_match($pattern, $declaration), sprintf('The pattern must reject %s.', var_export($declaration, true)));
+        }
+
+        $accepted = ['Tested up to: 7.2', 'Tested up to: 7.2.1'];
+        foreach ($accepted as $declaration) {
+            self::assertSame(1, preg_match($pattern, $declaration), sprintf('The pattern must accept %s.', var_export($declaration, true)));
+        }
     }
 }

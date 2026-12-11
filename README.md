@@ -294,7 +294,7 @@ Cerrojo includes no public mutation endpoint, user-authored regex/wildcard/names
 
 ## Compatibility target
 
-- WordPress 6.8 through 7.1.5
+- WordPress 6.8 through 7.2
 - PHP 8.1 through 8.4 where those WordPress versions and upstream dependencies support it
 
 Compatibility is a validation target, not a claim that unsupported upstream combinations are safe.
@@ -324,7 +324,7 @@ composer install
 composer check
 ```
 
-CI runs the same validation, full PHPUnit suite, dependency audit, and PHP syntax checks on Ubuntu with PHP 8.1, 8.2, 8.3, and 8.4. A separate hosted job installs WordPress, verifies its schema, activates both plugins, and has passed the non-interference assertions for PHP 8.4, WordPress 7.1.5, WooCommerce 11.0.1, and MariaDB 11.4.7. This is evidence for that exact tuple, not a general WooCommerce compatibility claim.
+CI runs the same validation, full PHPUnit suite, dependency audit, and PHP syntax checks on Ubuntu with PHP 8.1, 8.2, 8.3, and 8.4. A separate hosted job installs WordPress, verifies its schema, activates both plugins, and runs the non-interference assertions on PHP 8.4, WordPress 7.2, WooCommerce 11.0.1, and MariaDB 11.4.7. The evidence behind the compatibility target above is a local verification on PHP 8.4.4 with MariaDB 10.11.9, where WordPress 7.2 was installed, the plugin activated and the integration scripts passed; PHP 8.1 through 8.3 and the hosted database version were not exercised for it. This is evidence for that exact tuple, not a general WooCommerce compatibility claim.
 
 ## Build
 
