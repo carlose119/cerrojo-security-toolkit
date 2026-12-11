@@ -7,6 +7,7 @@ const PLUGIN_DIRECTORY = 'cerrojo-security-toolkit';
 $root = realpath(dirname(__DIR__)) ?: throw new RuntimeException('Could not resolve repository root.');
 $build = $root . '/.build';
 $stage = $build . '/stage/' . PLUGIN_DIRECTORY;
+$composerHome = $build . '/composer-home';
 $archive = $build . '/' . PLUGIN_DIRECTORY . '.zip';
 $exitCode = 0;
 
@@ -140,6 +141,9 @@ try {
         $composerCommand = escapeshellarg($composer ?: 'composer');
     }
 
+    mkdir($composerHome, 0777, true);
+    putenv('COMPOSER_HOME=' . $composerHome);
+
     $command = $composerCommand . ' install --no-dev --classmap-authoritative --no-interaction --no-progress --no-scripts'
         . ' --working-dir=' . escapeshellarg($stage);
     passthru($command, $status);
@@ -222,6 +226,7 @@ try {
     fwrite(STDERR, $error->getMessage() . PHP_EOL);
     $exitCode = 1;
 } finally {
+    removeTree($composerHome);
     removeTree(dirname($stage));
 }
 

@@ -50,7 +50,6 @@ final class FileIntegrityBaseline
 
     private Closure $readOption;
     private Closure $writeOption;
-    private Closure $deleteOption;
     private Closure $clock;
     /** @var Closure(): string */
     private Closure $salt;
@@ -58,13 +57,11 @@ final class FileIntegrityBaseline
     public function __construct(
         ?callable $readOption = null,
         ?callable $writeOption = null,
-        ?callable $deleteOption = null,
         ?callable $clock = null,
         ?callable $salt = null,
     ) {
         $this->readOption = Closure::fromCallable($readOption ?? static fn (): mixed => \get_option(self::OPTION_NAME, null));
         $this->writeOption = Closure::fromCallable($writeOption ?? static fn (array $value): bool => \update_option(self::OPTION_NAME, $value));
-        $this->deleteOption = Closure::fromCallable($deleteOption ?? static fn (): bool => \delete_option(self::OPTION_NAME));
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => time());
         $this->salt = Closure::fromCallable($salt ?? static fn (): string => \function_exists('wp_salt') ? (string) \wp_salt('auth') : '');
     }
@@ -310,15 +307,6 @@ final class FileIntegrityBaseline
             return $stored;
         } catch (Throwable) {
             return null;
-        }
-    }
-
-    public function clear(): bool
-    {
-        try {
-            return (bool) ($this->deleteOption)();
-        } catch (Throwable) {
-            return false;
         }
     }
 

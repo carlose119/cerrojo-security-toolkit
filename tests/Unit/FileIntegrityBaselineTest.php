@@ -13,7 +13,6 @@ final class FileIntegrityBaselineOptionStore
     public int $writes = 0;
     public int $deletes = 0;
     public bool $writeSucceeds = true;
-    public bool $deleteSucceeds = true;
 }
 
 final class FileIntegrityBaselineTest extends TestCase
@@ -35,14 +34,6 @@ final class FileIntegrityBaselineTest extends TestCase
                 }
 
                 return $store->writeSucceeds;
-            },
-            deleteOption: static function () use ($store): bool {
-                ++$store->deletes;
-                if ($store->deleteSucceeds) {
-                    $store->value = null;
-                }
-
-                return $store->deleteSucceeds;
             },
             clock: static fn (): int => $clock,
             salt: static fn (): string => $salt,
@@ -188,7 +179,6 @@ final class FileIntegrityBaselineTest extends TestCase
 
                 return true;
             },
-            deleteOption: static fn (): bool => true,
             clock: static fn (): int => self::CLOCK,
             salt: static fn (): string => 'test-signing-salt',
         );
@@ -259,11 +249,6 @@ final class FileIntegrityBaselineTest extends TestCase
 
                 return false;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             clock: static fn (): int => 1_700_000_000,
             salt: static fn (): string => 'test-signing-salt',
         );
@@ -331,7 +316,6 @@ final class FileIntegrityBaselineTest extends TestCase
 
                     return true;
                 },
-                deleteOption: static fn (): bool => true,
                 clock: static fn (): mixed => $brokenClock,
             );
 
@@ -464,7 +448,6 @@ final class FileIntegrityBaselineTest extends TestCase
 
                 return $store->writeSucceeds;
             },
-            deleteOption: static fn (): bool => true,
             clock: static fn (): int => self::CLOCK,
             salt: static fn (): string => 'test-signing-salt',
         );
@@ -795,35 +778,6 @@ final class FileIntegrityBaselineTest extends TestCase
             self::assertSame(0, $store->writes);
             self::assertSame(0, $store->deletes);
         }
-    }
-
-    public function testClearDeletesTheOptionAndReportsTheUnderlyingResult(): void
-    {
-        [$baseline, $store] = $this->baseline();
-        $store->value = ['stale' => true];
-
-        self::assertTrue($baseline->clear());
-        self::assertSame(1, $store->deletes);
-        self::assertNull($store->value);
-        self::assertSame(0, $store->writes);
-
-        $store = new FileIntegrityBaselineOptionStore();
-        $store->deleteSucceeds = false;
-        $store->value = ['stale' => true];
-        $baseline = new FileIntegrityBaseline(
-            readOption: static fn (): mixed => $store->value,
-            writeOption: static fn (array $value): bool => true,
-            deleteOption: static function () use ($store): bool {
-                ++$store->deletes;
-
-                return $store->deleteSucceeds;
-            },
-            clock: static fn (): int => self::CLOCK,
-        );
-
-        self::assertFalse($baseline->clear());
-        self::assertSame(1, $store->deletes);
-        self::assertSame(['stale' => true], $store->value, 'A failed clear must leave the stored value untouched.');
     }
 
     public function testCaptureKeepsAnUnselectedSurfacesEntriesByteIdenticalAndMergesTheSelectedOnes(): void

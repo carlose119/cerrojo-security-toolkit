@@ -244,7 +244,6 @@ namespace BastionSecurityWP\Tests\Unit {
                 new FileIntegrityBaseline(
                     readOption: static fn (): mixed => $store[FileIntegrityBaseline::OPTION_NAME] ?? null,
                     writeOption: static function (array $value) use (&$store): bool { $store[FileIntegrityBaseline::OPTION_NAME] = $value; return true; },
-                    deleteOption: static function () use (&$store): bool { unset($store[FileIntegrityBaseline::OPTION_NAME]); return true; },
                 ),
                 static function () use (&$store): array { $store['scans'] = ($store['scans'] ?? 0) + 1; return []; },
                 readOption: static fn (string $name): mixed => $store[$name] ?? null,

@@ -92,11 +92,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             clock: static fn (): int => 1_700_000_100,
             salt: self::signingSalt(),
         );
@@ -390,11 +385,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             salt: self::signingSalt(),
         );
         $scan = [
@@ -565,11 +555,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             clock: static fn (): int => 1_700_000_100,
             salt: self::signingSalt(),
         );
@@ -700,11 +685,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             },
             writeOption: static function (array $value) use (&$store): bool {
                 $store[FileIntegrityBaseline::OPTION_NAME] = $value;
-
-                return true;
-            },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
 
                 return true;
             },
@@ -902,7 +882,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 $store[FileIntegrityBaseline::OPTION_NAME] = $value;
                 return true;
             },
-            deleteOption: static fn (): bool => true,
             clock: static fn (): int => 1_700_000_100,
             salt: self::signingSalt(),
         );
@@ -1369,11 +1348,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             clock: static fn (): int => max($capturedAt, 1),
             salt: self::signingSalt(),
         );
@@ -1535,11 +1509,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                return true;
-            },
             clock: static fn (): int => 1_700_000_100,
             salt: self::signingSalt(),
         );
@@ -1630,11 +1599,6 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             },
             writeOption: static function (array $value) use (&$store): bool {
                 $store[FileIntegrityBaseline::OPTION_NAME] = $value;
-
-                return true;
-            },
-            deleteOption: static function () use (&$store): bool {
-                unset($store[FileIntegrityBaseline::OPTION_NAME]);
 
                 return true;
             },
