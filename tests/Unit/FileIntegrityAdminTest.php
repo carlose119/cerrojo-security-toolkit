@@ -797,11 +797,6 @@ namespace BastionSecurityWP\Tests\Unit {
 
                     return true;
                 },
-                deleteOption: static function () use (&$store): bool {
-                    unset($store[FileIntegrityBaseline::OPTION_NAME]);
-
-                    return true;
-                },
                 salt: static fn (): string => 'test-signing-salt',
             );
 
