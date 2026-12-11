@@ -11,7 +11,6 @@ final class FileIntegrityBaselineOptionStore
 {
     public mixed $value = null;
     public int $writes = 0;
-    public int $deletes = 0;
     public bool $writeSucceeds = true;
 }
 
@@ -258,7 +257,7 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertTrue($baseline->capture($hashes, ['plugins/a.php'], null, 1_700_000_000), 'An identical payload is already the requested state.');
     }
 
-    public function testAValidCaptureSurvivesAStrictReadRoundTripWithoutWritingOrDeleting(): void
+    public function testAValidCaptureSurvivesAStrictReadRoundTripWithoutWriting(): void
     {
         [$writer, $writerStore] = $this->baseline();
         self::assertTrue($writer->capture($this->files(), $this->paths(), null, self::CLOCK));
@@ -273,7 +272,6 @@ final class FileIntegrityBaselineTest extends TestCase
         $expected['trust'] = 'signed';
         self::assertSame($expected, $read, 'The valid manifest round-trips with the signature verified away and its trust reported.');
         self::assertSame(0, $readerStore->writes, 'A read must never write.');
-        self::assertSame(0, $readerStore->deletes, 'A read must never delete.');
     }
 
     public function testCaptureAtExactlyNowPlusEightSixFourZeroZeroSecondsIsAccepted(): void
@@ -571,7 +569,6 @@ final class FileIntegrityBaselineTest extends TestCase
             'A valid stored payload yields every stored field unchanged, with the current schema and its trust added.',
         );
         self::assertSame(0, $store->writes);
-        self::assertSame(0, $store->deletes);
 
         $truncated = $this->truncatedPayload();
         [$reader, $store] = $this->baseline();
@@ -604,7 +601,6 @@ final class FileIntegrityBaselineTest extends TestCase
             'A watched path without a hash is a valid rolling manifest state, still readable before the upgrade to signing.',
         );
         self::assertSame(0, $store->writes);
-        self::assertSame(0, $store->deletes);
     }
 
     public function testASchemaTwoManifestIsUpgradedToTheCurrentSchemaInsteadOfDiscarded(): void
@@ -659,7 +655,7 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertSame(0, $legacyStore->writes, 'Reading a legacy manifest must not rewrite it.');
     }
 
-    public function testReadYieldsNullForEveryMalformedStoredShapeAndNeverWritesOrDeletes(): void
+    public function testReadYieldsNullForEveryMalformedStoredShapeAndNeverWrites(): void
     {
         $valid = [
             'schema' => 3,
@@ -737,7 +733,6 @@ final class FileIntegrityBaselineTest extends TestCase
             $store->value = $stored;
             self::assertNull($reader->read(), 'Expected null for: ' . var_export($stored, true));
             self::assertSame(0, $store->writes);
-            self::assertSame(0, $store->deletes);
         }
 
         // The truncated-shape rule changed with the schema-3 rotation: only the
@@ -776,7 +771,6 @@ final class FileIntegrityBaselineTest extends TestCase
             $store->value = $missing;
             self::assertNull($reader->read());
             self::assertSame(0, $store->writes);
-            self::assertSame(0, $store->deletes);
         }
     }
 

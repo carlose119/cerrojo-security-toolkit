@@ -219,7 +219,7 @@ final class PackagingTest extends TestCase
     public function testBuildRunsComposerWithoutAmbientComposerHome(): void
     {
         $root = dirname(__DIR__, 2);
-        $command = self::environmentScrubPrefix(['COMPOSER_HOME', 'APPDATA'])
+        $command = self::environmentScrubPrefix(['COMPOSER_HOME', 'APPDATA', 'HOME', 'USERPROFILE', 'XDG_CONFIG_HOME'])
             . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($root . '/tools/build.php') . ' 2>&1';
         exec($command, $output, $status);
 
@@ -286,7 +286,15 @@ final class PackagingTest extends TestCase
         return $name . '=' . escapeshellarg($value) . ' ';
     }
 
-    /** @param list<string> $names */
+    /**
+     * The names the caller passes must cover every variable Composer consults
+     * when it decides its home: COMPOSER_HOME first, then APPDATA on Windows
+     * and $HOME (with its USERPROFILE fallback) or XDG_CONFIG_HOME on POSIX.
+     * Scrubbing only the Windows pair lets the POSIX fallback of `$HOME` hide a
+     * build that stopped exporting its own home.
+     *
+     * @param list<string> $names
+     */
     private static function environmentScrubPrefix(array $names): string
     {
         if (PHP_OS_FAMILY === 'Windows') {

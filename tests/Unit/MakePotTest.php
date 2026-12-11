@@ -117,12 +117,16 @@ PHP);
         $committed = (string) file_get_contents($root . '/languages/cerrojo-security-toolkit.pot');
 
         // Compared by digest so a stale template reports one line instead of the
-        // whole 59 KB file twice. Byte stability itself is covered by
+        // whole 59 KB file twice. Line endings are normalised first: with
+        // core.autocrlf a git checkout materialises CRLF in the committed file
+        // while the extractor always emits LF, and that convention difference
+        // must not read as a stale template. Byte stability itself is covered by
         // testTheTemplateIsByteStableAcrossRuns; this pins the committed file to
-        // the tree, which is what a translator actually receives.
+        // the tree modulo line-ending convention, which is what a translator
+        // actually receives.
         self::assertSame(
-            sha1($fresh),
-            sha1($committed),
+            sha1(strtr($fresh, ["\r\n" => "\n", "\r" => "\n"])),
+            sha1(strtr($committed, ["\r\n" => "\n", "\r" => "\n"])),
             'The committed template is stale: run php tools/make-pot.php.',
         );
     }
