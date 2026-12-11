@@ -1,13 +1,16 @@
-# WordPress 7.2 compatibility — verified, declaration deferred
+# WordPress 7.2 compatibility — verified locally, declared
 
-WordPress 7.2 is public (wordpress.org offers it as the upgrade) and the plugin declares `Tested up to: 7.1.5`. The compatibility was verified against the real 7.2 release and it passes. The declaration does not move yet, because 7.2 ships as a two-part version and every declaration site pins three parts; the bump waits for 7.2.1, which keeps it mechanical.
+WordPress 7.2 is public (wordpress.org offers it as the upgrade) and the plugin now declares it. The compatibility was verified against the real 7.2 release on a local install and it passes; the hosted job runs the same assertions on every push, and at the time this record was written it had not yet run for 7.2. The section below states what that means and what is left unexercised.
 
 Risk: item 3 (a compatibility claim is a contract the WordPress.org directory and the site owner consume) and item 5 (the CI pin decides what a release is verified against).
 
 ## Specs
 
 - S1 (verbatim, user): "verifica compatibilidad del plugin con el WordPress 7.2" — establish compatibility, not move the declaration.
-- S2 (decision, user): wait for 7.2.1 and bump mechanically, rather than relaxing the declaration guards now to accept `x.y`.
+- S2 (decision, user, **superseded**): wait for 7.2.1 and bump mechanically. Superseded by S5.
+- S5 (decision, user, supersedes S2): declare 7.2 now, accepting the guardrail change that costs, rather than waiting for a patch release.
+- S6 (constraint): the declaration is a contract three places carry together — the readme header, the release archive the CI integration job installs, and the literal the smoke run asserts — and `CompatibilityDeclarationTest` fails if any one of them drifts from the header, so all of them move in one unit.
+- S7 (constraint): relaxing the pattern to accept a two-part version must not make the guard accept nonsense. The pattern still requires at least `x.y`, and a value that is not a version must still fail.
 - S3 (evidence, verifier): the verification ran the repository's own compatibility mechanism against the official archives; nothing in it was invented for this document.
 - S4 (scope): no change to the plugin's runtime code, no change to any declaration site, no release. This document records the verification and the decision.
 
@@ -15,8 +18,8 @@ Risk: item 3 (a compatibility claim is a contract the WordPress.org directory an
 
 - T1 — Verify 7.2 with the repository's mechanism: control on 7.1.5, then 7.2, then API drift. Route: independent verifier. Done.
 - T2 — Record the result and the decision here. Route: parent. Done.
-- T3 — When 7.2.1 ships: bump the six declaration sites together (below). Route: parent, unstarted.
-- T4 — Remove the verifier's scratch directory once the process holding it exits. Route: parent, pending.
+- T3 — Declare `Tested up to: 7.2` across the six sites and relax the three declaration patterns to accept a two-part version, with the download pinned to `wordpress-7.2.zip` and its sha256. Route: worker. Done under S5.
+- T4 — Remove the verifier's scratch directory once the process holding it exits. Route: parent, done for the subtree the verifier created.
 
 ## Progress and evidence
 
@@ -48,3 +51,5 @@ If a release is cut at the same time, `Version`, `Stable tag`, the first changel
 - L2 (verbatim, user, decision): the answer to the declaration question was to wait for 7.2.1 and bump mechanically.
 - L3 (evidence, verifier): the two harness-only deviations it had to make live in its scratch copy and are worth knowing for the next run: `WordPressSmoke.php` and `UninstallSmoke.php` compare `realpath()` output (`C:\...`) against an `RUNNER_TEMP` path built with forward slashes, so both abort with `Invalid isolated WordPress fixture root.` on Windows by construction. Normalising separators in the scratch copies let them run. This is a harness portability gap, not a plugin finding, and CI on Linux never sees it.
 - L4 (decision, parent): this record lives in the repository rather than in the session because the next person to ask "does it work on 7.2" needs the answer and the exact recipe, and because the decision not to declare is itself information.
+- L5 (verbatim, user): "Coloca el Tested up to 7.2" — the opposite of L2, and taken as the later decision. S2 is superseded rather than deleted, so the record shows the reversal and its cause: the compatibility was proven, and the only reason to wait was mechanical convenience, which the user chose to spend instead.
+- L6 (decision, parent): the version does not move with the declaration. `Version`, `Stable tag` and `EXPECTED_VERSION` stay at 0.6.1 because 0.6.1 is prepared and unpublished, so it can ship declaring 7.2; the changelog entry gains one bullet recording the verification instead of a new release entry.

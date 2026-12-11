@@ -2,7 +2,7 @@
 Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
-Tested up to: 7.1.5
+Tested up to: 7.2
 Stable tag: 0.6.1
 Requires PHP: 8.1
 License: GPLv2 or later
@@ -89,6 +89,7 @@ Yes. Deleting the plugin runs a cleanup routine that removes the eighteen option
 * Added the `cerrojo_security_toolkit_file_integrity_findings` action, which fires on every cycle that produced findings, with the cycle result, even when the email could not be sent. A subscriber that throws does not break the cycle or suppress the email.
 * The plugin activity, administrator account and URL change alert emails are translated: their subjects and body labels now follow the site locale, so a site running the bundled Spanish catalogue receives them in Spanish. Values inside a message, such as a plugin name or a site address, are reported as the site stores them.
 * Fixed the tripwire baseline's age, which the panel rendered as a date that was never stored, and an unreadable baseline, which was treated as absent and therefore re-captured without a word.
+* Declared and verified compatibility with WordPress 7.2: the compatibility target and the hosted integration fixture now declare and install WordPress 7.2, and a real 7.2 install was exercised through plugin activation, the full integration script set, and a deprecation-aware check that surfaced none from this plugin.
 
 = 0.6.0 =
 
