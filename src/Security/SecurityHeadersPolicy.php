@@ -83,10 +83,40 @@ final class SecurityHeadersPolicy
         return self::GROUPS;
     }
 
+    /**
+     * Headers this policy state would add to a response that carries none of them.
+     *
+     * The state is passed explicitly so the server snippet exporter and the
+     * response verifier resolve the same header set apply() would emit for that
+     * state instead of keeping a second copy of the rules.
+     *
+     * @param mixed $enabledGroupIds stored or collected group ids; corrupt input normalizes to none
+     * @return array<string, string>
+     */
+    public static function resolveHeaders(bool $baselineEnabled, mixed $enabledGroupIds, bool $httpsReady): array
+    {
+        $headers = $baselineEnabled ? self::PRESET : [];
+        $enabled = array_fill_keys(self::normalizeGroups($enabledGroupIds), true);
+
+        foreach (self::GROUPS as $group => $definition) {
+            if (! isset($enabled[$group])) {
+                continue;
+            }
+
+            if ($group === 'hsts_trial' && ! $httpsReady) {
+                continue;
+            }
+
+            $headers[$definition['header']] = $definition['value'];
+        }
+
+        return $headers;
+    }
+
     /** @return list<string> */
     public function enabledGroupIds(): array
     {
-        return $this->normalizeGroups(($this->readGroupsOption)());
+        return self::normalizeGroups(($this->readGroupsOption)());
     }
 
     /** @return array<string, bool> */
@@ -122,26 +152,17 @@ final class SecurityHeadersPolicy
             }
         }
 
-        if ($this->isEnabled()) {
-            $this->appendMissing($headers, $existingNames, self::PRESET);
-        }
+        $toAdd = self::resolveHeaders($this->isEnabled(), $this->enabledGroupIds(), (bool) ($this->isHttps)());
 
-        $enabled = array_fill_keys($this->enabledGroupIds(), true);
+        foreach ($toAdd as $name => $value) {
+            $normalizedName = strtolower($name);
 
-        foreach (self::GROUPS as $group => $definition) {
-            if (! isset($enabled[$group])) {
+            if (isset($existingNames[$normalizedName])) {
                 continue;
             }
 
-            if ($group === 'hsts_trial' && ! ($this->isHttps)()) {
-                continue;
-            }
-
-            $this->appendMissing(
-                $headers,
-                $existingNames,
-                [$definition['header'] => $definition['value']],
-            );
+            $headers[$name] = $value;
+            $existingNames[$normalizedName] = true;
         }
 
         return $headers;
@@ -210,26 +231,8 @@ final class SecurityHeadersPolicy
         return ($this->writeGroupsOption)([]) ? 'updated' : 'write_failed';
     }
 
-    /** @param array<string, string> $headers
-     *  @param array<string, true> $existingNames
-     *  @param array<string, string> $toAdd
-     */
-    private function appendMissing(array &$headers, array &$existingNames, array $toAdd): void
-    {
-        foreach ($toAdd as $name => $value) {
-            $normalizedName = strtolower($name);
-
-            if (isset($existingNames[$normalizedName])) {
-                continue;
-            }
-
-            $headers[$name] = $value;
-            $existingNames[$normalizedName] = true;
-        }
-    }
-
     /** @return list<string> */
-    private function normalizeGroups(mixed $stored): array
+    private static function normalizeGroups(mixed $stored): array
     {
         if (! is_array($stored) || ! array_is_list($stored)) {
             return [];
