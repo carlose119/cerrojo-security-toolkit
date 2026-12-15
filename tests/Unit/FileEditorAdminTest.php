@@ -6,6 +6,24 @@ namespace {
     if (! function_exists('__')) {
         function __(string $text, string $domain = 'default'): string { return $text; }
     }
+    if (! function_exists('esc_html')) {
+        function esc_html(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('esc_html__')) {
+        function esc_html__(string $value, string $domain): string { return esc_html($value); }
+    }
+    if (! function_exists('esc_attr')) {
+        function esc_attr(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('esc_url')) {
+        function esc_url(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('wp_nonce_field')) {
+        function wp_nonce_field(string $action): void { echo '<input type="hidden" name="_wpnonce" value="nonce-for-' . esc_attr($action) . '">'; }
+    }
+    if (! function_exists('submit_button')) {
+        function submit_button(string $label, string $type = 'primary'): void { echo '<button type="submit" class="button button-' . esc_attr($type) . '">' . esc_html($label) . '</button>'; }
+    }
     if (! function_exists('wp_unslash')) {
         function wp_unslash(string $value): string { return stripslashes($value); }
     }
@@ -47,7 +65,7 @@ final class FileEditorAdminTest extends TestCase
         ]);
 
         self::assertSame(
-            'https://example.test/wp-admin/tools.php?page=bastion-security-wp&tab=hardening&bastion_notice=updated#bastion-file-editor',
+            'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=hardening&bastion_notice=updated#bastion-file-editor',
             $redirects[0],
         );
     }
@@ -119,6 +137,31 @@ final class FileEditorAdminTest extends TestCase
         }
     }
 
+    public function testPanelRendersAsOneCardWithIconChipStatusPillAndFormCard(): void
+    {
+        $stored = false;
+        $redirects = [];
+        $html = $this->render($this->admin($stored, false, true, true, $redirects));
+
+        self::assertStringContainsString('<section id="bastion-file-editor" class="bastion-tools">', $html);
+        self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $html);
+        self::assertStringContainsString('<div class="bastion-card-header">', $html);
+        self::assertStringContainsString('<span class="bastion-icon-chip"', $html);
+        self::assertStringContainsString('<h2>WordPress file editor lock</h2>', $html);
+        self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $html);
+        self::assertStringNotContainsString('Status:', $html, 'The lock state is stated once, in the header pill.');
+        self::assertStringContainsString('<p class="bastion-card-subtitle">', $html);
+        self::assertStringContainsString('class="bastion-card bastion-form-card"', $html);
+        self::assertStringContainsString('class="bastion-form-row"', $html);
+        self::assertStringContainsString('name="command" value="enable"', $html);
+        self::assertStringContainsString('>Enable Cerrojo lock</button>', $html);
+
+        $multisite = $this->render($this->admin($stored, true, true, true, $redirects));
+        self::assertStringContainsString('<div class="bastion-card-header">', $multisite);
+        self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $multisite);
+        self::assertStringContainsString('This tool is unavailable on multisite. Cerrojo does not change the network file-editor policy.', $multisite);
+    }
+
     public function testMultisiteRequestPerformsNoMutation(): void
     {
         $stored = false;
@@ -141,6 +184,14 @@ final class FileEditorAdminTest extends TestCase
 
         self::assertFalse($stored);
         self::assertStringContainsString('bastion_notice=external_conflict', $redirects[0]);
+    }
+
+    private function render(FileEditorAdmin $admin): string
+    {
+        ob_start();
+        $admin->renderToolSection();
+
+        return (string) ob_get_clean();
     }
 
     /** @param list<string> $redirects */

@@ -28,7 +28,7 @@ define('WP_ADMIN', true);
 define('WP_USE_THEMES', false);
 $_SERVER['HTTP_HOST'] = 'bastion.test';
 $_SERVER['REQUEST_METHOD'] = 'GET';
-$_SERVER['REQUEST_URI'] = '/wp-admin/tools.php?page=bastion-security-wp';
+$_SERVER['REQUEST_URI'] = '/wp-admin/admin.php?page=bastion-security-wp';
 require $root . '/wp-load.php';
 
 require_once ABSPATH . 'wp-admin/includes/admin.php';
@@ -45,7 +45,7 @@ smokeCheck($admin instanceof WP_User, 'Fixture administrator missing.');
 wp_set_current_user($admin->ID);
 smokeCheck(current_user_can('manage_options'), 'Fixture administrator lacks dashboard capability.');
 do_action('admin_menu');
-$hook = get_plugin_page_hookname(FileEditorAdmin::PAGE_SLUG, 'tools.php');
+$hook = get_plugin_page_hookname(FileEditorAdmin::PAGE_SLUG, '');
 smokeCheck(has_action($hook) !== false, 'Cerrojo management page was not registered.');
 
 $tests = apply_filters('site_status_tests', []);

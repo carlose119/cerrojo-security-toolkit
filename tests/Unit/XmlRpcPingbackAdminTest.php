@@ -85,7 +85,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertTrue($harness['enabled']);
             self::assertSame(['bastion_security_wp_xmlrpc_pingback_protection_enable'], $harness['nonceActions']);
             self::assertSame(
-                'https://example.test/wp-admin/tools.php?page=bastion-security-wp&tab=hardening&bastion_xmlrpc_pingback_notice=updated#bastion-xmlrpc-pingback-protection',
+                'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=hardening&bastion_xmlrpc_pingback_notice=updated#bastion-xmlrpc-pingback-protection',
                 $harness['redirects'][0],
             );
             self::assertSame(1, $harness['terminations']);
@@ -137,6 +137,15 @@ namespace BastionSecurityWP\Tests\Unit {
             }
             self::assertStringNotContainsString('name="acknowledge"', $html);
             self::assertStringNotContainsString('<script', $html);
+            self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $html);
+            self::assertStringContainsString('<div class="bastion-card-header">', $html);
+            self::assertStringContainsString('<span class="bastion-icon-chip"', $html);
+            self::assertStringContainsString('<h2>XML-RPC Pingback Protection</h2>', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $html);
+            self::assertStringNotContainsString('Status:', $html, 'The status sentence is collapsed into the header pill.');
+            self::assertStringContainsString('bastion-callout bastion-callout--warn', $html);
+            self::assertStringContainsString('class="bastion-card bastion-form-card"', $html);
+            self::assertStringContainsString('class="bastion-form-row"', $html);
         }
 
         public function testEnabledAndUnassessedStatesRenderTruthfullyWithAllowlistedNotices(): void
@@ -146,6 +155,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $enabled['admin']->renderToolSection('updated');
             $enabledHtml = (string) ob_get_clean();
             self::assertStringContainsString('Enabled', $enabledHtml);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--good">Enabled</span>', $enabledHtml);
             self::assertStringContainsString('name="command" value="disable"', $enabledHtml);
             self::assertStringContainsString('notice notice-success', $enabledHtml);
 
@@ -154,6 +164,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $unassessed['admin']->renderToolSection('private-message');
             $unassessedHtml = (string) ob_get_clean();
             self::assertStringContainsString('Not assessed', $unassessedHtml);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Not assessed</span>', $unassessedHtml);
             self::assertStringNotContainsString('private-reader-detail', $unassessedHtml);
             self::assertStringNotContainsString('private-message', $unassessedHtml);
         }

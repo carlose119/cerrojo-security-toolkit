@@ -80,50 +80,61 @@ final class FileEditorAdmin
     public function renderToolSection(string $notice = ''): void
     {
         $state = $this->policy->state();
+        $locked = (bool) $state['plugin_managed'];
 
-        echo '<section id="bastion-file-editor" class="bastion-tools"><h2>' . \esc_html__('WordPress file editor lock', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-file-editor" class="bastion-tools">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-editor-code"></span></span><h2>' . \esc_html__('WordPress file editor lock', 'cerrojo-security-toolkit') . '</h2><span class="bastion-pill bastion-pill--' . ($locked ? 'good' : 'neutral') . '">' . ($locked ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></div>';
         $this->renderNotice($notice);
 
         if (! $state['available']) {
-            echo '<p>' . \esc_html__('This tool is unavailable on multisite. Cerrojo does not change the network file-editor policy.', 'cerrojo-security-toolkit') . '</p></section>';
+            echo '<p class="bastion-card-subtitle">' . \esc_html__('This tool is unavailable on multisite. Cerrojo does not change the network file-editor policy.', 'cerrojo-security-toolkit') . '</p>';
+            echo '</div></section>';
 
             return;
         }
 
         if ($state['external_defined']) {
             $effective = $state['external_value'] ? 'disabled' : 'available';
-            echo '<p>' . sprintf(
+            echo '<p class="bastion-card-subtitle">' . sprintf(
                 /* translators: %s: effective WordPress file editor state. */
                 \esc_html__('The file editor is currently %s because DISALLOW_FILE_EDIT is defined outside Cerrojo. Cerrojo will not override or remove that value.', 'cerrojo-security-toolkit'),
                 \esc_html($effective),
             ) . '</p>';
 
             if ($state['option_enabled']) {
-                echo '<p>' . \esc_html__('A stale Cerrojo preference is enabled, but it does not own the effective constant. You may clear only that preference.', 'cerrojo-security-toolkit') . '</p>';
+                echo '<p class="bastion-card-subtitle">' . \esc_html__('A stale Cerrojo preference is enabled, but it does not own the effective constant. You may clear only that preference.', 'cerrojo-security-toolkit') . '</p>';
+                echo '</div>';
                 $this->renderForm('disable', 'Clear Cerrojo preference');
+                echo '</section>';
+
+                return;
             }
 
-            echo '</section>';
+            echo '</div></section>';
 
             return;
         }
 
-        echo '<p>' . ($state['plugin_managed']
+        echo '<p class="bastion-card-subtitle">' . ($state['plugin_managed']
             ? \esc_html__('The file editor is disabled by Cerrojo for this request.', 'cerrojo-security-toolkit')
             : \esc_html__('The file editor is available. Cerrojo does not currently manage the lock.', 'cerrojo-security-toolkit')) . '</p>';
-        echo '<p>' . \esc_html__('Cerrojo stores one WordPress option. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo stores one WordPress option. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
         $this->renderForm($state['option_enabled'] ? 'disable' : 'enable', $state['option_enabled'] ? 'Disable Cerrojo lock' : 'Enable Cerrojo lock');
         echo '</section>';
     }
 
     private function renderForm(string $command, string $label): void
     {
-        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<div class="bastion-card bastion-form-card">';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
         echo '<input type="hidden" name="command" value="' . \esc_attr($command) . '">';
         \wp_nonce_field(self::NONCE_ACTION);
+        echo '<div class="bastion-form-actions">';
         \submit_button($label);
-        echo '</form>';
+        echo '</div></form></div>';
     }
 
     private function renderNotice(string $notice): void
@@ -151,12 +162,12 @@ final class FileEditorAdmin
             default => 'error',
         };
 
-        echo '<div class="notice notice-' . \esc_attr($severity) . '"><p>' . \esc_html($message) . '</p></div>';
+        echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';
     }
 
     private function redirect(string $notice): void
     {
-        $url = ($this->adminUrl)('tools.php?page=' . self::PAGE_SLUG . '&tab=hardening&bastion_notice=' . rawurlencode($notice) . '#bastion-file-editor');
+        $url = ($this->adminUrl)('admin.php?page=' . self::PAGE_SLUG . '&tab=hardening&bastion_notice=' . rawurlencode($notice) . '#bastion-file-editor');
         ($this->safeRedirect)($url);
         ($this->terminate)();
     }

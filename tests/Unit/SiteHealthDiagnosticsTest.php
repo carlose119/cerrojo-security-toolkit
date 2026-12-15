@@ -400,7 +400,7 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertStringContainsString('enabled with 2 configured recipients', $result['description']);
         self::assertStringContainsString('attempt sends', $result['description']);
         self::assertStringContainsString('does not prove delivery', $result['description']);
-        self::assertStringContainsString('Tools > Cerrojo Security Toolkit > Hardening', $result['actions']);
+        self::assertStringContainsString('Cerrojo Security Toolkit > Hardening', $result['actions']);
     }
 
     public function testAdministratorAccountAlertDiagnosticRequiresReadableEnabledConfigurationWithRecipients(): void

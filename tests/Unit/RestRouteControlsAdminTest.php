@@ -31,7 +31,7 @@ namespace BastionSecurityWP\Tests\Unit {
         {
             $readme = (string) file_get_contents(dirname(__DIR__, 2) . '/README.md');
 
-            self::assertStringContainsString('**Tools > Cerrojo Security Toolkit > REST API**', $readme);
+            self::assertStringContainsString('**Cerrojo Security Toolkit > REST API**', $readme);
             self::assertStringContainsString('**Clear all REST Route Controls**', $readme);
             self::assertStringContainsString('non-REST admin-post', $readme);
             self::assertStringContainsString('does not load the catalog', $readme);
@@ -151,6 +151,19 @@ namespace BastionSecurityWP\Tests\Unit {
             }
             self::assertStringNotContainsString('<textarea', $html);
             self::assertStringContainsString('(?P&lt;id&gt;[\\d]+)', $html);
+            self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $html);
+            self::assertStringContainsString('<div class="bastion-card-header">', $html);
+            self::assertStringContainsString('<span class="bastion-icon-chip"', $html);
+            self::assertStringContainsString('class="bastion-stats"', $html);
+            self::assertStringContainsString('class="bastion-stat bastion-stat--warn"', $html, 'Stale rules are counted in a warning stat tile.');
+            self::assertStringContainsString('class="bastion-rest-namespace bastion-details"', $html);
+            self::assertStringContainsString('bastion-callout bastion-callout--warn', $html);
+            self::assertStringContainsString('class="bastion-checkbox"', $html);
+            self::assertStringContainsString('class="bastion-card bastion-form-card"', $html);
+            self::assertStringContainsString('class="bastion-form-row"', $html);
+            self::assertStringContainsString('class="bastion-form-actions"', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--info">Selected</span>', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--warn">Selected (stale)</span>', $html);
         }
 
         /** @return array<string, mixed> */
