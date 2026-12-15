@@ -107,6 +107,36 @@ final class AdministratorAccountAlertPolicy
         }
     }
 
+    /**
+     * Send one test message per configured recipient through the tool's own
+     * mail seam without touching the stored alert attempt record.
+     *
+     * @return string accepted|not_accepted|error|no_recipients
+     */
+    public function sendTestEmail(): string
+    {
+        $recipients = $this->state()['recipients'];
+        if ($recipients === []) {
+            return 'no_recipients';
+        }
+
+        $sender = new AlertTestMailSender(mail: $this->mail, clock: $this->clock, siteName: $this->siteName);
+        $tool = __('Administrator account alerts', 'cerrojo-security-toolkit');
+        $outcomes = [];
+        foreach ($recipients as $recipient) {
+            $outcomes[] = $sender->send($recipient, $tool);
+        }
+
+        if (in_array(AlertTestMailSender::ERROR, $outcomes, true)) {
+            return AlertTestMailSender::ERROR;
+        }
+        if (in_array(AlertTestMailSender::NOT_ACCEPTED, $outcomes, true)) {
+            return AlertTestMailSender::NOT_ACCEPTED;
+        }
+
+        return AlertTestMailSender::ACCEPTED;
+    }
+
     public function handleAddUserRole(mixed $userId, mixed $role): void
     {
         $this->handleRoleChange($userId, $role, __('Administrator role granted', 'cerrojo-security-toolkit'));
