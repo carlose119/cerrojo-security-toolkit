@@ -1484,6 +1484,8 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         bool $mailResult = true,
         array &$dispatched = [],
         ?callable $dispatch = null,
+        bool $mailThrows = false,
+        ?callable $siteName = null,
     ): FileIntegrityAlertPolicy {
         if ($baselineFiles !== null) {
             $this->seedManifest($baselineFiles);
@@ -1555,8 +1557,11 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
                 return true;
             },
-            mail: static function (array $to, string $subject, string $message) use (&$mails, $mailResult): bool {
+            mail: static function (array $to, string $subject, string $message) use (&$mails, $mailResult, $mailThrows): bool {
                 $mails[] = ['to' => $to, 'subject' => $subject, 'message' => $message];
+                if ($mailThrows) {
+                    throw new \RuntimeException('transport details');
+                }
 
                 return $mailResult;
             },
@@ -1564,6 +1569,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             dispatch: $dispatch ?? static function (string $hook, array $payload) use (&$dispatched): void {
                 $dispatched[] = ['hook' => $hook, 'payload' => $payload];
             },
+            siteName: $siteName ?? static fn (): string => 'Example Site',
         );
     }
 
@@ -1716,15 +1722,86 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         );
     }
 
-    public function testAnAbsentOrInvalidStoredSelectionReadsAsAllThreeSurfaces(): void
+    public function testAnAbsentOrInvalidStoredSelectionReadsAsEverySurface(): void
     {
         $mails = [];
         $policy = $this->policy(['plugins/a.php' => self::HASH_A], false, $mails);
 
-        self::assertSame(FileIntegrityScanner::SURFACES, $policy->surfaces(), 'An absent selection watches all three surfaces.');
+        self::assertSame(FileIntegrityScanner::SURFACES, $policy->surfaces(), 'An absent selection watches every surface.');
+        self::assertContains('uploads', $policy->surfaces(), 'The default over the four surfaces includes uploads: an install with no stored selection keeps watching every surface.');
 
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['bogus'];
+        self::assertSame(FileIntegrityScanner::SURFACES, $policy->surfaces(), 'Anything that yields no valid surface reads as the default of every surface.');
+    }
+
+    public function testAStoredSelectionWithoutUploadsKeepsWatchingExactlyItsStoredSurfaces(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'themes'];
+        $policy = $this->policy(['plugins/a.php' => self::HASH_A], false, $mails);
+
+        self::assertSame(['plugins', 'themes'], $policy->surfaces(), 'A stored selection that predates uploads keeps watching exactly its stored surfaces.');
+        self::assertSame(['plugins', 'themes'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME], 'Reading the selection never rewrites the stored value.');
+
+        $result = $policy->check();
+
+        self::assertSame('baseline_created', $result['status'], 'The cycle runs over the stored selection without refusing it.');
+        self::assertSame(['plugins', 'themes'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME], 'A cycle never migrates the stored selection to include uploads.');
+        self::assertSame(['plugins/a.php' => self::HASH_A], $this->storedBaseline()['files'], 'Only the stored surfaces are enumerated into the manifest.');
+    }
+
+    public function testTheDefaultSelectionWatchesUploadsSoAnExecutableAddedThereIsReported(): void
+    {
+        $mails = [];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A, 'uploads/shell.php' => self::HASH_B],
+            true,
+            $mails,
+            null,
+            ['paths' => ['plugins/a.php', 'uploads/shell.php'], 'total' => 2, 'hashed' => 2, 'pass_complete' => true],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status']);
+        self::assertSame(1, $result['added'], 'An executable upload is a watched path under the default selection.');
+        self::assertSame(0, $result['removed']);
+        self::assertSame(0, $result['changed']);
+        self::assertSame(
+            ['path' => 'uploads/shell.php', 'change' => 'added', 'hash' => self::HASH_B],
+            $result['findings'][0],
+        );
+        self::assertStringContainsString('uploads/shell.php', $mails[0]['message']);
+    }
+
+    public function testAnAbsentSelectedUploadsSurfaceIsNeverReadAsAWipe(): void
+    {
+        $mails = [];
         $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['uploads'];
-        self::assertSame(FileIntegrityScanner::SURFACES, $policy->surfaces(), 'Anything that yields no valid surface reads as the default of all three.');
+        $policy = $this->policy(
+            [],
+            true,
+            $mails,
+            ['uploads/shell.php' => self::HASH_A],
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'next_cursor' => null,
+                'surfaces' => ['uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false]],
+            ],
+        );
+
+        $before = $this->storedBaseline();
+        $result = $policy->check();
+
+        self::assertSame('scan_unavailable', $result['status'], 'An absent uploads directory cannot prove its entries are gone: it follows the same refusal rule as an absent themes or plugins directory.');
+        self::assertSame(0, $result['removed'], 'An absent uploads surface is not a wipe.');
+        self::assertSame($before, $this->storedBaseline(), 'A refused cycle leaves the manifest byte-identical.');
+        self::assertSame([], $mails, 'A refused cycle never alerts.');
     }
 
     public function testSetSurfacesStoresAValidSelectionAndRefusesAnEmptyOne(): void
@@ -1732,13 +1809,93 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         $mails = [];
         $policy = $this->policy(['plugins/a.php' => self::HASH_A], false, $mails);
 
-        self::assertSame('surfaces_required', $policy->setSurfaces(['uploads']));
+        self::assertSame('surfaces_required', $policy->setSurfaces(['bogus']));
+        self::assertSame('surfaces_required', $policy->setSurfaces([]));
         self::assertArrayNotHasKey(FileIntegrityScanner::SURFACES_OPTION_NAME, $this->store, 'A refused empty selection writes nothing.');
+
+        self::assertSame('surfaces_saved', $policy->setSurfaces(['uploads']));
+        self::assertSame(['uploads'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME], 'uploads is a valid selectable surface and is stored as the canonical subset.');
 
         self::assertSame('surfaces_saved', $policy->setSurfaces(['themes', 'plugins']));
         self::assertSame(['plugins', 'themes'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME], 'The stored selection is the canonical ordered subset.');
 
         self::assertSame('unchanged', $policy->setSurfaces(['plugins', 'themes']));
+    }
+
+    public function testSendTestEmailRefusesWithoutRecipientsWithoutCallingMail(): void
+    {
+        $mails = [];
+        $policy = $this->policy(['plugins/a.php' => self::HASH_A], false, $mails);
+
+        self::assertSame('no_recipients', $policy->sendTestEmail());
+        self::assertSame([], $mails);
+    }
+
+    public function testSendTestEmailReturnsTheTransportOutcomeAndLeavesStoredStateByteIdentical(): void
+    {
+        foreach ([
+            [true, false, 'accepted'],
+            [false, false, 'not_accepted'],
+            [true, true, 'error'],
+        ] as [$mailResult, $mailThrows, $expected]) {
+            $this->store = [];
+            $mails = [];
+            $policy = $this->policy(
+                ['plugins/a.php' => self::HASH_A],
+                true,
+                $mails,
+                mailResult: $mailResult,
+                mailThrows: $mailThrows,
+            );
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResultFixture();
+            $storeBefore = $this->store;
+
+            self::assertSame($expected, $policy->sendTestEmail());
+            self::assertCount(1, $mails);
+            self::assertSame(['admin@example.test'], $mails[0]['to']);
+            self::assertStringContainsString('Test email', $mails[0]['subject']);
+            self::assertStringContainsString('File change tripwire', $mails[0]['subject']);
+            self::assertStringContainsString('Acceptance by the mail transport does not prove delivery', $mails[0]['message']);
+            self::assertSame($storeBefore, $this->store, 'The test email never writes the stored result or configuration.');
+        }
+    }
+
+    public function testSendTestEmailKeepsTheArrayRecipientSenderShape(): void
+    {
+        $mails = [];
+        $policy = $this->policy(['plugins/a.php' => self::HASH_A], true, $mails);
+        $this->store[FileIntegrityAlertPolicy::OPTION_NAME]['recipients'] = ['one@example.test', 'two@example.test'];
+
+        self::assertSame('accepted', $policy->sendTestEmail());
+        self::assertCount(1, $mails);
+        self::assertSame(['one@example.test', 'two@example.test'], $mails[0]['to']);
+    }
+
+    /** @return array<string, mixed> */
+    private function storedResultFixture(): array
+    {
+        return [
+            'schema' => FileIntegrityAlertPolicy::RESULT_SCHEMA_VERSION,
+            'status' => 'checked',
+            'checked_at' => 1_700_000_000,
+            'baseline_files' => 1,
+            'added' => 0,
+            'removed' => 0,
+            'changed' => 0,
+            'notified' => 0,
+            'suppressed' => 0,
+            'hashed' => 1,
+            'remaining' => 0,
+            'pass_complete' => true,
+            'truncated' => false,
+            'unreadable' => 0,
+            'skipped' => 0,
+            'findings' => [],
+            'findings_total' => 0,
+            'pending' => [],
+            'untracked' => 0,
+            'enumerated' => 1,
+        ];
     }
 
     /** @return array<string, mixed> */

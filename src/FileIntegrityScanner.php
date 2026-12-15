@@ -12,14 +12,19 @@ use Throwable;
 
 /**
  * Read-only, bounded enumeration and hashing of the executable code surfaces
- * (`plugins`, `mu-plugins`, `themes` under the resolved content directory).
+ * (`plugins`, `mu-plugins`, `themes` and `uploads` under the resolved content
+ * directory).
  *
  * This scanner is a tripwire input, not an integrity guarantee: it never
- * writes, moves, deletes, or repairs any file, never reads outside the three
- * surfaces (in particular never `uploads/`), and never calls a WordPress or
- * PHP global outside an injected default seam. A file whose hash cannot be
- * read is reported as unverifiable, never as unchanged; the byte budget bounds
- * each cycle (`bytes`, `hashed`, `remaining`, `pass_complete`).
+ * writes, moves, deletes, or repairs any file, never reads outside the four
+ * surfaces, and never calls a WordPress or PHP global outside an injected
+ * default seam. The `uploads` surface is filtered by the same
+ * executable-extension list as the code surfaces, so uploaded images,
+ * documents and archives are never candidates, never probed for size and
+ * never hashed, while a classic shell dropped in `uploads/` is. A file whose
+ * hash cannot be read is reported as unverifiable, never as unchanged; the
+ * byte budget bounds each cycle (`bytes`, `hashed`, `remaining`,
+ * `pass_complete`).
  *
  * Each call is independent: no locks, no resumable state, no cross-request
  * ownership. Rotation is driven by the caller: every call enumerates the
@@ -34,8 +39,8 @@ final class FileIntegrityScanner
     /** Hashing is skipped for any candidate reported larger than this, so one outsized file cannot dominate a cycle. */
     public const MAX_FILE_BYTES = 8388608;
     /** @var list<string> */
-    public const SURFACES = ['plugins', 'mu-plugins', 'themes'];
-    /** The stored watched-surface selection: a subset of SURFACES; absent or unusable reads as all three. */
+    public const SURFACES = ['plugins', 'mu-plugins', 'themes', 'uploads'];
+    /** The stored watched-surface selection: a subset of SURFACES; absent or unusable reads as every surface. */
     public const SURFACES_OPTION_NAME = 'bastion_security_wp_file_integrity_surfaces';
     /**
      * File extensions that can decide what the server executes in a directory.
@@ -45,7 +50,9 @@ final class FileIntegrityScanner
      * decide whether a file runs at all (an `auto_prepend_file` backdoor needs
      * no `.php` of its own). A script or asset the server serves as data — `js`,
      * `css`, `svg` — is deliberately outside this list: watching them would spend
-     * the byte budget on files that change with every plugin update.
+     * the byte budget on files that change with every plugin update. The same
+     * list applies to `uploads`, so an uploaded `.jpg`, `.png`, `.txt` or `.zip`
+     * is never a candidate while an uploaded `.php` or `.htaccess` is.
      *
      * @var list<string>
      */
@@ -87,7 +94,7 @@ final class FileIntegrityScanner
     }
 
     /**
-     * One bounded, independent rotation cycle over the three executable surfaces.
+     * One bounded, independent rotation cycle over the four surfaces.
      * The complete candidate set is enumerated first (that walk needs no
      * hashing), then content hashing rotates: it starts at the first key after
      * `$cursor` — the path the previous cycle hashed last, as stored in the
@@ -232,8 +239,9 @@ final class FileIntegrityScanner
      * Every candidate path under the selected surfaces, without hashing any of
      * them. The walk is cheap, so a cycle can always know the complete set of
      * watched paths and report additions and removals immediately, whatever
-     * slice of the contents it happens to hash this time. With no selection the
-     * three surfaces are walked, exactly as every earlier caller saw.
+     * slice of the contents it happens to hash this time. With no selection
+     * every surface is walked, exactly as every caller without a stored
+     * selection saw.
      *
      * @param list<string>|null $surfaces the watched-surface selection; null keeps every surface
      * @return array{paths: array<string, string>, total: int, surfaces: array<string, array{total: int, exists: bool}>, failed_surfaces: list<string>}|null
@@ -278,7 +286,7 @@ final class FileIntegrityScanner
                         continue;
                     }
 
-                    if (! in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::EXTENSIONS, true)) {
+                    if (! self::hasWatchedExtension($path)) {
                         continue;
                     }
 
@@ -324,7 +332,7 @@ final class FileIntegrityScanner
      * SURFACES it names: unknown or non-string names are dropped, duplicates
      * collapse. It returns null when no valid surface remains, and the caller
      * decides what null means: a stored option that yields null reads as the
-     * default of all three surfaces, while a save that yields null is refused,
+     * default of every surface, while a save that yields null is refused,
      * because a selection must keep at least one surface.
      *
      * @return list<string>|null
@@ -347,6 +355,17 @@ final class FileIntegrityScanner
         }
 
         return array_values(array_filter(self::SURFACES, static fn (string $surface): bool => isset($selected[$surface])));
+    }
+
+    /**
+     * Whether a path carries one of the extensions that can decide what the
+     * server executes in its directory. This is the one extension filter: the
+     * default walker applies it while enumerating and enumerate() applies it
+     * again to every walked path, whatever walker produced it.
+     */
+    private static function hasWatchedExtension(string $path): bool
+    {
+        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::EXTENSIONS, true);
     }
 
     /**
@@ -381,9 +400,17 @@ final class FileIntegrityScanner
     }
 
     /**
-     * Recursive default walker: leaf regular-file paths under `$directory`,
-     * sorted, so the enumeration is deterministic regardless of the order the
-     * filesystem reports. A missing directory yields an empty list.
+     * Recursive default walker: leaf regular-file paths under `$directory`
+     * filtered to the watched executable extensions, sorted, so the enumeration
+     * is deterministic regardless of the order the filesystem reports. A missing
+     * directory yields an empty list.
+     *
+     * The extension filter runs inside the recursion filter, on regular files,
+     * so an `uploads` tree of images, documents and archives is never
+     * materialized as a candidate list: those files never reach enumeration,
+     * never cost a size probe and never cost a hash. Directories are still
+     * traversed whatever their name, and enumerate() keeps its own extension
+     * check as the authoritative one for any injected walker.
      *
      * A version-control checkout is never entered, and only a checkout is
      * skipped: the directory has to carry the marker file its tool writes at the
@@ -396,9 +423,9 @@ final class FileIntegrityScanner
      * nothing executable is lost by skipping it.
      *
      * Every other hidden directory is walked, because it is still an installed
-     * path: a payload dropped in `plugins/acme/.cache/shell.php` is code the
-     * site can serve, and skipping it by name alone was a silent blind spot.
-     * The remaining limit is stated: a directory that both carries the marker and
+     * path: a payload dropped in `uploads/.cache/shell.php` is code the site can
+     * serve, and skipping it by name alone was a silent blind spot. The
+     * remaining limit is stated: a directory that both carries the marker and
      * holds a payload is not enumerated.
      *
      * @return list<string>
@@ -413,7 +440,9 @@ final class FileIntegrityScanner
         $iterator = new RecursiveIteratorIterator(
             new \RecursiveCallbackFilterIterator(
                 new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
-                static fn (\SplFileInfo $item): bool => ! $item->isDir() || ! self::isVersionControlCheckout($item->getPathname(), $item->getFilename()),
+                static fn (\SplFileInfo $item): bool => $item->isDir()
+                    ? ! self::isVersionControlCheckout($item->getPathname(), $item->getFilename())
+                    : self::hasWatchedExtension($item->getFilename()),
             ),
         );
         foreach ($iterator as $item) {

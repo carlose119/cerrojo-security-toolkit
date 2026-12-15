@@ -94,6 +94,9 @@ final class FileIntegrityAlertPolicy
     /** @var Closure(): int */
     private Closure $clock;
 
+    /** @var Closure(): string */
+    private Closure $siteName;
+
     /**
      * @param callable(?string $cursor = null, ?array $surfaces = null): array<string, mixed> $scan one rotation cycle of the scanner; the cursor is the baseline's stored rotation position and the surfaces are the stored watched-surface selection
      */
@@ -105,6 +108,7 @@ final class FileIntegrityAlertPolicy
         ?callable $mail = null,
         ?callable $clock = null,
         ?callable $dispatch = null,
+        ?callable $siteName = null,
     ) {
         $this->scan = Closure::fromCallable($scan ?? static fn (?string $cursor = null): array => []);
         $this->readOption = Closure::fromCallable($readOption ?? static fn (string $name): mixed => \get_option($name, null));
@@ -114,6 +118,7 @@ final class FileIntegrityAlertPolicy
         $this->dispatch = Closure::fromCallable($dispatch ?? static function (string $hook, array $payload): void {
             \do_action($hook, $payload);
         });
+        $this->siteName = Closure::fromCallable($siteName ?? static fn (): string => (string) \wp_specialchars_decode((string) \get_bloginfo('name'), ENT_QUOTES));
     }
 
     /**
@@ -141,9 +146,10 @@ final class FileIntegrityAlertPolicy
     /**
      * The watched-surface selection this policy compares: a subset of
      * FileIntegrityScanner::SURFACES in canonical order. A stored option that is
-     * absent, unreadable, or keeps no valid surface reads as the default of all
-     * three surfaces, so an unusable value can never silently shrink the watched
-     * set.
+     * absent, unreadable, or keeps no valid surface reads as the default of
+     * every surface, so an unusable value can never silently shrink the watched
+     * set. A stored selection that predates the `uploads` surface stays exactly
+     * as stored: it keeps watching its own surfaces and is never migrated.
      *
      * @return list<string>
      */
@@ -232,6 +238,24 @@ final class FileIntegrityAlertPolicy
         ];
 
         return $this->writeConfiguration($next) ? ($enabled ? 'enabled' : 'disabled') : 'write_failed';
+    }
+
+    /**
+     * Send one test message to the configured recipients through the tool's own
+     * mail seam without touching the stored cycle result, baseline or config.
+     *
+     * @return string accepted|not_accepted|error|no_recipients
+     */
+    public function sendTestEmail(): string
+    {
+        $recipients = $this->state()['recipients'];
+        if ($recipients === []) {
+            return 'no_recipients';
+        }
+
+        $sender = new AlertTestMailSender(mail: $this->mail, clock: $this->clock, siteName: $this->siteName);
+
+        return $sender->send($recipients, __('File change tripwire', 'cerrojo-security-toolkit'));
     }
 
     /**
@@ -785,14 +809,14 @@ final class FileIntegrityAlertPolicy
             $message = implode("\n", [
                 __('Cerrojo keeps a signed baseline of the watched code files. The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it.', 'cerrojo-security-toolkit'),
                 '',
-                __('Capture a new baseline from Tools > Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file.', 'cerrojo-security-toolkit'),
+                __('Capture a new baseline from Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file.', 'cerrojo-security-toolkit'),
             ]);
         } else {
             $subject = __('Cerrojo: the stored file-integrity baseline did not verify', 'cerrojo-security-toolkit');
             $message = implode("\n", [
                 __('Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it.', 'cerrojo-security-toolkit'),
                 '',
-                __('This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Tools > Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison.', 'cerrojo-security-toolkit'),
+                __('This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison.', 'cerrojo-security-toolkit'),
             ]);
         }
 
