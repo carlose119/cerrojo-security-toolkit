@@ -401,10 +401,27 @@ final class FileIntegrityAlertPolicy
             return $this->record($refused);
         }
 
+        // A selected surface the scan explicitly reports absent cannot prove
+        // that its previously watched entries are gone: their absence from this
+        // enumeration is unverifiable, not a removal, so a cycle holding such
+        // entries refuses instead of comparing. An absent surface with no
+        // stored entries proves nothing either way and the remaining surfaces
+        // still compare, so a site without an uploads directory keeps its
+        // tripwire working.
+        $presence = is_array($scan['surfaces'] ?? null) ? $scan['surfaces'] : [];
+        $absentSurfaces = [];
+        foreach ($surfaces as $surface) {
+            $state = is_array($presence[$surface] ?? null) ? $presence[$surface] : null;
+            if ($state !== null && ($state['exists'] ?? null) === false) {
+                $absentSurfaces[$surface] = true;
+            }
+        }
+
         // The comparison only sees the previous entries of the selected surfaces;
         // entries of deselected surfaces are frozen in the manifest and are never
         // reported removed while their surface is not watched.
         $previousFiles = [];
+        $absentEntries = false;
 
         // The storable set is judged on every path this cycle's manifest state
         // involves: the enumeration, the previous entries of the selected
@@ -430,6 +447,12 @@ final class FileIntegrityAlertPolicy
 
                 $surface = FileIntegrityBaseline::surfaceOf($path);
                 if ($surface !== null && in_array($surface, $surfaces, true)) {
+                    if (isset($absentSurfaces[$surface])) {
+                        $absentEntries = true;
+
+                        continue;
+                    }
+
                     $previousFiles[$path] = $hash;
                     continue;
                 }
@@ -438,6 +461,14 @@ final class FileIntegrityAlertPolicy
                 // guard, and it is never reported as removed while unwatched.
                 $writeSet[$path] = true;
             }
+        }
+
+        if ($absentEntries) {
+            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
+            $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
+            $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
+
+            return $this->record($refused);
         }
 
         ksort($writeSet, SORT_STRING);

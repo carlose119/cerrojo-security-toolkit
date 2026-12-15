@@ -1898,6 +1898,72 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         ];
     }
 
+    public function testAnAbsentSelectedSurfaceWithStoredEntriesRefusesInsteadOfReportingRemovals(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'uploads'];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'uploads/shell.php' => self::HASH_B],
+            ['surfaces' => [
+                'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            ]],
+        );
+
+        $before = $this->storedBaseline();
+        $result = $policy->check();
+
+        self::assertSame('scan_unavailable', $result['status'], 'An absent surface cannot prove its stored entries are gone.');
+        self::assertSame(0, $result['removed'], 'Entries of an absent selected surface are unverifiable, never a removal.');
+        self::assertSame($before, $this->storedBaseline(), 'A refused cycle leaves the manifest byte-identical.');
+        self::assertSame([], $mails, 'A refused cycle never alerts.');
+    }
+
+    public function testAnAbsentSelectedSurfaceWithoutStoredEntriesStillComparesTheOtherSurfaces(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'uploads'];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            ['surfaces' => [
+                'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            ]],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'An absent surface with no stored entries does not block the comparison.');
+        self::assertSame(1, $result['changed'], 'The other selected surface is still compared.');
+    }
+
+    public function testARemovalOnAnExistingSurfaceIsStillReportedWhileAnotherSurfaceIsAbsentAndEmpty(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'uploads'];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'plugins/gone.php' => self::HASH_B],
+            ['surfaces' => [
+                'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            ]],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'The refusal is scoped to the entries of the absent surface.');
+        self::assertSame(1, $result['removed'], 'A removal under a present surface is still reported.');
+    }
+
     /** @return array<string, mixed> */
     private function storedBaseline(): array
     {
