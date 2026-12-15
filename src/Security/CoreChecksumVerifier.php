@@ -1,0 +1,586 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BastionSecurityWP\Security;
+
+use Closure;
+use Throwable;
+
+/**
+ * Stateless WordPress core checksum verification against the official
+ * WordPress.org checksum manifest for the exact core version and locale.
+ *
+ * One run is one bounded slice: it starts at the stored index cursor, visits
+ * at most 150 manifest entries and hashes at most 8 MiB, and stops at the
+ * slice boundary so the next run continues exactly where this one stopped.
+ * The only stored state is the pass cursor and its accumulated findings, one
+ * option validated fail-closed on every read; a malformed stored value reads
+ * as absent.
+ *
+ * This is a comparison, not a guarantee and not a repair: it never writes,
+ * moves, deletes, quarantines or restores a core file, and it never caches the
+ * manifest. A file that is missing, unreadable (md5 or size probe fails) or
+ * above the per-file bound is reported as what it is and is never treated as a
+ * match. Only files listed in the manifest are compared: a file the manifest
+ * does not name is never reported, and a matching manifest file is not proof
+ * that the site is clean.
+ *
+ * The manifest itself is fetched on every run and validated fail-closed: an
+ * unreachable endpoint or a non-200 status is `manifest_unavailable`, and a
+ * body that is not a JSON object with a non-empty checksum map of safe relative
+ * paths mapped to lowercase md5 hashes is `manifest_invalid`. Neither status
+ * compares a single local file, and both keep the stored cursor and the
+ * accumulated findings of the pass untouched.
+ */
+final class CoreChecksumVerifier
+{
+    /** The one stored option: the pass cursor plus the findings accumulated in this pass. */
+    public const STATE_OPTION_NAME = 'bastion_security_wp_core_integrity_state';
+    public const SCHEMA_VERSION = 1;
+    public const MANIFEST_ENDPOINT = 'https://api.wordpress.org/core/checksums/1.0/';
+    /** A run visits at most this many manifest entries; the remainder waits for the next run. */
+    public const MAX_FILES_PER_RUN = 150;
+    /** A run hashes at most this many bytes; the entry that would overflow it stays unvisited. */
+    public const MAX_BYTES_PER_RUN = 8388608;
+    /** A file larger than this is skipped as unverifiable, never compared. */
+    public const MAX_FILE_BYTES = 8388608;
+    /** Each stored list is bounded; the category total keeps the real count. */
+    public const MAX_LIST_ENTRIES = 50;
+
+    public const STATUS_CHECKED = 'checked';
+    public const STATUS_MANIFEST_UNAVAILABLE = 'manifest_unavailable';
+    public const STATUS_MANIFEST_INVALID = 'manifest_invalid';
+
+    /** The stored key order of the state; any other shape is not this schema. */
+    private const STATE_KEYS = [
+        'schema',
+        'core_version',
+        'locale',
+        'cursor',
+        'total',
+        'hashed_this_run',
+        'pass_complete',
+        'changed',
+        'missing',
+        'unreadable',
+        'skipped',
+        'last_run_at',
+        'status',
+    ];
+    private const RECORD_KEYS = ['total', 'items'];
+    private const CHANGED_ITEM_KEYS = ['path', 'expected', 'actual'];
+    private const STATUSES = [self::STATUS_CHECKED, self::STATUS_MANIFEST_UNAVAILABLE, self::STATUS_MANIFEST_INVALID];
+    private const HTTP_TIMEOUT = 15;
+    private const USER_AGENT_NAME = 'Cerrojo Security Toolkit';
+
+    private Closure $http;
+    private Closure $version;
+    private Closure $locale;
+    private Closure $root;
+    private Closure $exists;
+    private Closure $sizeOf;
+    private Closure $md5;
+    private Closure $clock;
+    private Closure $readOption;
+    private Closure $writeOption;
+    private Closure $pluginVersion;
+
+    public function __construct(
+        ?callable $http = null,
+        ?callable $version = null,
+        ?callable $locale = null,
+        ?callable $root = null,
+        ?callable $exists = null,
+        ?callable $sizeOf = null,
+        ?callable $md5 = null,
+        ?callable $clock = null,
+        ?callable $readOption = null,
+        ?callable $writeOption = null,
+        ?callable $pluginVersion = null,
+    ) {
+        $this->http = Closure::fromCallable($http ?? static fn (string $url, array $args): mixed => \function_exists('wp_remote_get') ? \wp_remote_get($url, $args) : null);
+        $this->version = Closure::fromCallable($version ?? static fn (): string => \function_exists('get_bloginfo') ? (string) \get_bloginfo('version') : '');
+        $this->locale = Closure::fromCallable($locale ?? static fn (): string => \function_exists('get_locale') ? (string) \get_locale() : '');
+        $this->root = Closure::fromCallable($root ?? static fn (): string => \defined('ABSPATH') ? (string) \constant('ABSPATH') : '');
+        $this->exists = Closure::fromCallable($exists ?? static fn (string $path): bool => \file_exists($path));
+        $this->sizeOf = Closure::fromCallable($sizeOf ?? static fn (string $path): int|false => \filesize($path));
+        $this->md5 = Closure::fromCallable($md5 ?? static fn (string $path): string|false => \md5_file($path));
+        $this->clock = Closure::fromCallable($clock ?? static fn (): int => \time());
+        $this->readOption = Closure::fromCallable($readOption ?? static fn (): mixed => \get_option(self::STATE_OPTION_NAME, null));
+        $this->writeOption = Closure::fromCallable($writeOption ?? static fn (array $value): bool => \update_option(self::STATE_OPTION_NAME, $value));
+        $this->pluginVersion = Closure::fromCallable($pluginVersion ?? static function (): string {
+            if (! \function_exists('get_file_data')) {
+                return '';
+            }
+
+            $data = \get_file_data(\dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php', ['Version' => 'Version']);
+
+            return is_array($data) && is_string($data['Version'] ?? null) ? $data['Version'] : '';
+        });
+    }
+
+    /**
+     * The stored state when its shape validates completely, or null when it is
+     * absent or malformed. A read never writes and never throws: a malformed or
+     * unusable stored value reads as absent (fail closed), so the next run
+     * starts a fresh pass instead of trusting a half-written record.
+     *
+     * @return array{schema: int, core_version: string, locale: string, cursor: int, total: int, hashed_this_run: int, pass_complete: bool, changed: array{total: int, items: list<array{path: string, expected: string, actual: string}>}, missing: array{total: int, items: list<string>}, unreadable: array{total: int, items: list<string>}, skipped: array{total: int, items: list<string>}, last_run_at: int, status: string}|null
+     */
+    public function read(): ?array
+    {
+        try {
+            return self::validate(($this->readOption)());
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * One bounded verification run over the official manifest.
+     *
+     * The run fetches the manifest every time (nothing is cached), then visits
+     * the sorted manifest entries from the stored cursor index: at most
+     * MAX_FILES_PER_RUN entries and at most MAX_BYTES_PER_RUN hashed bytes,
+     * stopping before the entry that would overflow the byte budget so that
+     * entry is the next run's first one. Every visited entry is classified
+     * exactly once: missing, skipped (above MAX_FILE_BYTES), unreadable (the
+     * size or md5 probe failed) or hashed (matched when the md5 equals the
+     * manifest's, changed with both hashes when it differs).
+     *
+     * Findings accumulate within a pass; the pass completes when the cursor
+     * reaches the end of the manifest, and the following run starts a new pass
+     * that clears them. A run whose core version or locale differs from the
+     * stored one restarts the pass, and so does a manifest whose entry count
+     * differs from the stored pass, because the stored index no longer names
+     * the same entry.
+     *
+     * A manifest failure (unreachable, non-200, or invalid shape), or a core
+     * root that cannot be resolved, keeps the stored cursor and accumulated
+     * findings untouched and records only the failure status and the run
+     * timestamp; nothing is compared and no local file is probed.
+     *
+     * @return array{schema: int, core_version: string, locale: string, cursor: int, total: int, hashed_this_run: int, pass_complete: bool, changed: array{total: int, items: list<array{path: string, expected: string, actual: string}>}, missing: array{total: int, items: list<string>}, unreadable: array{total: int, items: list<string>}, skipped: array{total: int, items: list<string>}, last_run_at: int, status: string}
+     */
+    public function run(): array
+    {
+        $now = 1;
+        try {
+            $clock = (int) ($this->clock)();
+            if ($clock >= 1) {
+                $now = $clock;
+            }
+        } catch (Throwable) {
+            $now = 1;
+        }
+
+        $previous = $this->read();
+
+        $version = '';
+        $locale = '';
+        $root = '';
+        try {
+            $version = (string) ($this->version)();
+            $locale = (string) ($this->locale)();
+            $root = rtrim((string) ($this->root)(), "/\\");
+        } catch (Throwable) {
+            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+        }
+
+        if ($version === '' || $locale === '' || $root === '') {
+            // Without the exact core version, the locale, and the core root no
+            // manifest comparison can be performed; reporting every file as
+            // missing would be a false report, so the run fails closed.
+            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+        }
+
+        $manifest = $this->fetchManifest($version, $locale);
+        if ($manifest['status'] !== null) {
+            return $this->persist($this->fail($previous, $version, $locale, $now, $manifest['status']));
+        }
+
+        $checksums = $manifest['checksums'];
+        $paths = array_keys($checksums);
+        $total = count($paths);
+
+        $restart = $previous === null
+            || $previous['core_version'] !== $version
+            || $previous['locale'] !== $locale
+            || $previous['total'] !== $total
+            || $previous['pass_complete'];
+
+        $cursor = $restart ? 0 : $previous['cursor'];
+        $records = $restart ? self::emptyRecords() : [
+            'changed' => $previous['changed'],
+            'missing' => $previous['missing'],
+            'unreadable' => $previous['unreadable'],
+            'skipped' => $previous['skipped'],
+        ];
+
+        $hashedThisRun = 0;
+        $bytes = 0;
+        $visited = 0;
+
+        while ($cursor < $total && $visited < self::MAX_FILES_PER_RUN) {
+            $relative = (string) $paths[$cursor];
+            $expected = $checksums[$relative];
+            $absolute = $root . '/' . $relative;
+
+            try {
+                if (! (bool) ($this->exists)($absolute)) {
+                    self::append($records['missing'], $relative);
+                } else {
+                    $size = ($this->sizeOf)($absolute);
+                    if (! is_int($size) || $size < 0) {
+                        self::append($records['unreadable'], $relative);
+                    } elseif ($size > self::MAX_FILE_BYTES) {
+                        self::append($records['skipped'], $relative);
+                    } elseif ($bytes + $size > self::MAX_BYTES_PER_RUN) {
+                        // The byte budget is exhausted. The entry stays
+                        // unvisited so the next run resumes exactly at it.
+                        break;
+                    } else {
+                        $actual = ($this->md5)($absolute);
+                        if (! self::isMd5($actual)) {
+                            self::append($records['unreadable'], $relative);
+                        } else {
+                            $bytes += $size;
+                            ++$hashedThisRun;
+                            if ($actual !== $expected) {
+                                self::appendChanged($records['changed'], $relative, $expected, $actual);
+                            }
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                self::append($records['unreadable'], $relative);
+            }
+
+            ++$visited;
+            ++$cursor;
+        }
+
+        return $this->persist([
+            'schema' => self::SCHEMA_VERSION,
+            'core_version' => $version,
+            'locale' => $locale,
+            'cursor' => $cursor,
+            'total' => $total,
+            'hashed_this_run' => $hashedThisRun,
+            'pass_complete' => $cursor >= $total,
+            'changed' => $records['changed'],
+            'missing' => $records['missing'],
+            'unreadable' => $records['unreadable'],
+            'skipped' => $records['skipped'],
+            'last_run_at' => $now,
+            'status' => self::STATUS_CHECKED,
+        ]);
+    }
+
+    /**
+     * Fetch and validate the manifest for the exact version and locale.
+     *
+     * A transport failure (the seam throws, returns anything but a response
+     * array, or the HTTP status is not 200) is `manifest_unavailable`; a
+     * reachable 200 whose body is not a JSON object carrying a non-empty
+     * checksum map of safe relative paths and lowercase md5 hashes is
+     * `manifest_invalid`. Both refuse the manifest wholesale: one malformed
+     * entry rejects the response instead of being silently dropped, because a
+     * partially trusted manifest would report a file as unverifiable when it
+     * was simply not compared.
+     *
+     * @return array{status: ?string, checksums: array<string, string>}
+     */
+    private function fetchManifest(string $version, string $locale): array
+    {
+        $pluginVersion = '';
+        try {
+            $pluginVersion = (string) ($this->pluginVersion)();
+        } catch (Throwable) {
+            $pluginVersion = '';
+        }
+
+        $userAgent = self::USER_AGENT_NAME . ($pluginVersion === '' ? '' : '/' . $pluginVersion);
+        $url = self::MANIFEST_ENDPOINT . '?version=' . rawurlencode($version) . '&locale=' . rawurlencode($locale);
+
+        try {
+            $response = ($this->http)($url, [
+                'timeout' => self::HTTP_TIMEOUT,
+                'sslverify' => true,
+                'user-agent' => $userAgent,
+            ]);
+        } catch (Throwable) {
+            return ['status' => self::STATUS_MANIFEST_UNAVAILABLE, 'checksums' => []];
+        }
+
+        if (! is_array($response)) {
+            return ['status' => self::STATUS_MANIFEST_UNAVAILABLE, 'checksums' => []];
+        }
+
+        $code = $response['response']['code'] ?? null;
+        if ($code !== 200) {
+            return ['status' => self::STATUS_MANIFEST_UNAVAILABLE, 'checksums' => []];
+        }
+
+        $body = $response['body'] ?? null;
+        if (! is_string($body)) {
+            return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
+        }
+
+        $decoded = json_decode($body, true);
+        if (! is_array($decoded) || $decoded === [] || array_is_list($decoded)) {
+            return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
+        }
+
+        $checksums = $decoded['checksums'] ?? null;
+        if (! is_array($checksums) || $checksums === []) {
+            return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
+        }
+
+        $valid = [];
+        foreach ($checksums as $path => $hash) {
+            if (! self::isSafePath($path) || ! self::isMd5($hash)) {
+                return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
+            }
+
+            $valid[(string) $path] = $hash;
+        }
+
+        ksort($valid, SORT_STRING);
+
+        return ['status' => null, 'checksums' => $valid];
+    }
+
+    /**
+     * The state of a run that could not compare anything: the stored cursor
+     * and accumulated findings of the pass are kept exactly as they were, and
+     * only the status and the run timestamp change. Without a stored state, a
+     * fresh fail-closed record is written so the panel can report the failure.
+     *
+     * @param array<string, mixed>|null $previous
+     * @return array<string, mixed>
+     */
+    private function fail(?array $previous, string $version, string $locale, int $now, string $status): array
+    {
+        if ($previous !== null) {
+            $state = $previous;
+            $state['status'] = $status;
+            $state['last_run_at'] = $now;
+            $state['hashed_this_run'] = 0;
+
+            return $state;
+        }
+
+        return [
+            'schema' => self::SCHEMA_VERSION,
+            'core_version' => $version === '' ? 'unknown' : $version,
+            'locale' => $locale === '' ? 'unknown' : $locale,
+            'cursor' => 0,
+            'total' => 0,
+            'hashed_this_run' => 0,
+            'pass_complete' => false,
+            'changed' => ['total' => 0, 'items' => []],
+            'missing' => ['total' => 0, 'items' => []],
+            'unreadable' => ['total' => 0, 'items' => []],
+            'skipped' => ['total' => 0, 'items' => []],
+            'last_run_at' => $now,
+            'status' => $status,
+        ];
+    }
+
+    /**
+     * Write the state through the option seam and return it. A failing write
+     * does not turn the run's own outcome into a different one; the panel
+     * renders whatever the store actually holds.
+     *
+     * @param array<string, mixed> $state
+     * @return array<string, mixed>
+     */
+    private function persist(array $state): array
+    {
+        try {
+            ($this->writeOption)($state);
+        } catch (Throwable) {
+            // The run still reports what it observed; nothing is claimed stored.
+        }
+
+        return $state;
+    }
+
+    /** @return array<string, array{total: int, items: list<mixed>}> */
+    private static function emptyRecords(): array
+    {
+        return [
+            'changed' => ['total' => 0, 'items' => []],
+            'missing' => ['total' => 0, 'items' => []],
+            'unreadable' => ['total' => 0, 'items' => []],
+            'skipped' => ['total' => 0, 'items' => []],
+        ];
+    }
+
+    /**
+     * Count one finding and keep its path while the list is below the bound.
+     * The total always counts every finding, so a bounded list and its total
+     * can never disagree.
+     *
+     * @param array{total: int, items: list<string>} $record
+     */
+    private static function append(array &$record, string $value): void
+    {
+        ++$record['total'];
+        if (count($record['items']) < self::MAX_LIST_ENTRIES) {
+            $record['items'][] = $value;
+        }
+    }
+
+    /** @param array{total: int, items: list<array{path: string, expected: string, actual: string}>} $record */
+    private static function appendChanged(array &$record, string $path, string $expected, string $actual): void
+    {
+        ++$record['total'];
+        if (count($record['items']) < self::MAX_LIST_ENTRIES) {
+            $record['items'][] = ['path' => $path, 'expected' => $expected, 'actual' => $actual];
+        }
+    }
+
+    /**
+     * Validate a stored value into the documented state shape, or null when
+     * any field is missing, extra, or out of bounds.
+     *
+     * @return array{schema: int, core_version: string, locale: string, cursor: int, total: int, hashed_this_run: int, pass_complete: bool, changed: array{total: int, items: list<array{path: string, expected: string, actual: string}>}, missing: array{total: int, items: list<string>}, unreadable: array{total: int, items: list<string>}, skipped: array{total: int, items: list<string>}, last_run_at: int, status: string}|null
+     */
+    private static function validate(mixed $stored): ?array
+    {
+        if (! is_array($stored) || array_keys($stored) !== self::STATE_KEYS) {
+            return null;
+        }
+
+        if ($stored['schema'] !== self::SCHEMA_VERSION) {
+            return null;
+        }
+
+        $coreVersion = $stored['core_version'];
+        $locale = $stored['locale'];
+        if (! is_string($coreVersion) || $coreVersion === '' || ! is_string($locale) || $locale === '') {
+            return null;
+        }
+
+        $cursor = $stored['cursor'];
+        $total = $stored['total'];
+        $hashed = $stored['hashed_this_run'];
+        $complete = $stored['pass_complete'];
+        $lastRunAt = $stored['last_run_at'];
+        $status = $stored['status'];
+
+        if (! is_int($cursor) || $cursor < 0 || ! is_int($total) || $total < 0 || $cursor > $total) {
+            return null;
+        }
+
+        if (! is_int($hashed) || $hashed < 0 || ! is_bool($complete)) {
+            return null;
+        }
+
+        // A complete pass has visited every manifest entry, so its cursor is at
+        // the end; an incomplete pass may sit anywhere before it.
+        if ($complete && $cursor !== $total) {
+            return null;
+        }
+
+        if (! is_int($lastRunAt) || $lastRunAt < 1) {
+            return null;
+        }
+
+        if (! is_string($status) || ! in_array($status, self::STATUSES, true)) {
+            return null;
+        }
+
+        $records = [];
+        foreach (['changed', 'missing', 'unreadable', 'skipped'] as $name) {
+            $record = $stored[$name];
+            if (! is_array($record) || array_keys($record) !== self::RECORD_KEYS) {
+                return null;
+            }
+
+            $recordTotal = $record['total'];
+            $items = $record['items'];
+            if (! is_int($recordTotal) || $recordTotal < 0) {
+                return null;
+            }
+
+            if (! is_array($items) || ! array_is_list($items)) {
+                return null;
+            }
+
+            if (count($items) > self::MAX_LIST_ENTRIES || count($items) > $recordTotal) {
+                return null;
+            }
+
+            if ($name === 'changed') {
+                foreach ($items as $item) {
+                    if (! is_array($item) || array_keys($item) !== self::CHANGED_ITEM_KEYS) {
+                        return null;
+                    }
+
+                    if (! self::isSafePath($item['path']) || ! self::isMd5($item['expected']) || ! self::isMd5($item['actual'])) {
+                        return null;
+                    }
+                }
+            } else {
+                foreach ($items as $item) {
+                    if (! self::isSafePath($item)) {
+                        return null;
+                    }
+                }
+            }
+
+            $records[$name] = ['total' => $recordTotal, 'items' => $items];
+        }
+
+        return [
+            'schema' => self::SCHEMA_VERSION,
+            'core_version' => $coreVersion,
+            'locale' => $locale,
+            'cursor' => $cursor,
+            'total' => $total,
+            'hashed_this_run' => $hashed,
+            'pass_complete' => $complete,
+            'changed' => $records['changed'],
+            'missing' => $records['missing'],
+            'unreadable' => $records['unreadable'],
+            'skipped' => $records['skipped'],
+            'last_run_at' => $lastRunAt,
+            'status' => $status,
+        ];
+    }
+
+    /**
+     * A manifest path is a relative path traversable by `/` only: non-empty,
+     * no leading separator, no backslash, no drive letter and no `..` segment.
+     * Anything else could name a file outside the core root, so it refuses the
+     * whole manifest.
+     */
+    private static function isSafePath(mixed $path): bool
+    {
+        if (! is_string($path) || $path === '' || str_starts_with($path, '/') || str_contains($path, '\\')) {
+            return false;
+        }
+
+        if (preg_match('/^[A-Za-z]:/', $path) === 1) {
+            return false;
+        }
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '..') {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** A manifest hash or a computed md5 is exactly 32 lowercase hexadecimal characters. */
+    private static function isMd5(mixed $hash): bool
+    {
+        return is_string($hash) && preg_match('/^[0-9a-f]{32}$/D', $hash) === 1;
+    }
+}
