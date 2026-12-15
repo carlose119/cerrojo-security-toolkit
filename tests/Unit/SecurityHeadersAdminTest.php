@@ -61,6 +61,8 @@ namespace {
 
 namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\SecurityHeadersAdmin;
+    use BastionSecurityWP\Security\HeaderResponseVerifier;
+    use BastionSecurityWP\Security\HeaderSnippetExporter;
     use BastionSecurityWP\Security\SecurityHeadersPolicy;
     use PHPUnit\Framework\TestCase;
 
@@ -92,7 +94,7 @@ namespace BastionSecurityWP\Tests\Unit {
             ]);
 
             self::assertSame(
-                'https://example.test/wp-admin/tools.php?page=bastion-security-wp&tab=headers&bastion_notice=updated#bastion-header-actions',
+                'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=headers&bastion_notice=updated#bastion-header-actions',
                 $redirects[0],
             );
         }
@@ -479,6 +481,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $html = (string) ob_get_clean();
 
             self::assertStringContainsString('<fieldset', $html);
+            self::assertStringContainsString('class="bastion-policy-grid"', $html, 'The batch policy groups are laid out in the policy grid.');
+            self::assertSame(substr_count($html, '<div'), substr_count($html, '</div>'), 'The card wrappers are balanced.');
             foreach ([
                 'Conservative baseline',
                 'Compatibility restrictions',
@@ -571,6 +575,388 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('<style>', $source);
         }
 
+        public function testLastVerificationOptionConstantNamesTheStoredResultOption(): void
+        {
+            self::assertSame(
+                'bastion_security_wp_security_headers_last_verification',
+                SecurityHeadersAdmin::LAST_VERIFICATION_OPTION,
+            );
+        }
+
+        public function testVerifyRequiresCapabilityAndOperationNonceWithoutRequestOrWrite(): void
+        {
+            $baseline = true;
+            $groups = ['framing'];
+            $redirects = [];
+            $requests = [];
+            $stored = null;
+            $verifiedActions = [];
+
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                authorized: false,
+                verifiedActions: $verifiedActions,
+                lastVerification: $stored,
+                verifyRequests: $requests,
+            )->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                nonceValid: false,
+                verifiedActions: $verifiedActions,
+                lastVerification: $stored,
+                verifyRequests: $requests,
+            )->handle(['command' => 'verify', '_wpnonce' => 'invalid']);
+
+            self::assertStringContainsString('forbidden', $redirects[0]);
+            self::assertStringContainsString('invalid_nonce', $redirects[1]);
+            self::assertSame([SecurityHeadersAdmin::VERIFY_NONCE_ACTION], $verifiedActions);
+            self::assertSame([], $requests);
+            self::assertNull($stored);
+        }
+
+        public function testVerifyRefusesWithZeroRequestsAndNoWriteWhenNoHeaderIsEmitted(): void
+        {
+            $baseline = false;
+            $groups = [];
+            $redirects = [];
+            $requests = [];
+            $stored = null;
+
+            $this->admin($baseline, $groups, $redirects, lastVerification: $stored, verifyRequests: $requests)
+                ->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            self::assertStringContainsString('nothing_to_verify', $redirects[0]);
+            self::assertSame([], $requests);
+            self::assertNull($stored);
+
+            $groups = ['hsts_trial'];
+            $redirects = [];
+            $stored = null;
+
+            $this->admin($baseline, $groups, $redirects, hstsReady: false, lastVerification: $stored, verifyRequests: $requests)
+                ->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            self::assertStringContainsString('nothing_to_verify', $redirects[0]);
+            self::assertSame([], $requests);
+            self::assertNull($stored);
+        }
+
+        public function testVerifyMakesOneRequestStoresTheBoundedResultAndRedirectsReached(): void
+        {
+            $baseline = true;
+            $groups = ['framing'];
+            $redirects = [];
+            $requests = [];
+            $stored = null;
+
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                verifyRequests: $requests,
+                httpResponse: [
+                    'response' => ['code' => 200],
+                    'headers' => ['x-content-type-options' => 'nosniff', 'X-Frame-Options' => 'DENY'],
+                ],
+            )->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            self::assertStringContainsString('verify_reached', $redirects[0]);
+            self::assertCount(1, $requests);
+            self::assertSame('https://example.test/', $requests[0]['url']);
+            self::assertSame(10, $requests[0]['args']['timeout']);
+            self::assertSame(0, $requests[0]['args']['redirection']);
+            self::assertTrue($requests[0]['args']['sslverify']);
+
+            self::assertIsArray($stored);
+            self::assertSame(['reachable', 'status', 'error', 'url', 'checked_at', 'headers'], array_keys($stored));
+            self::assertTrue($stored['reachable']);
+            self::assertSame(200, $stored['status']);
+            self::assertSame('', $stored['error']);
+            self::assertSame('https://example.test/', $stored['url']);
+            self::assertSame(1_700_000_000, $stored['checked_at']);
+            self::assertSame([
+                'X-Content-Type-Options' => ['expected' => 'nosniff', 'observed' => 'nosniff', 'state' => 'matches'],
+                'Referrer-Policy' => ['expected' => 'strict-origin-when-cross-origin', 'observed' => '', 'state' => 'missing'],
+                'X-Frame-Options' => ['expected' => 'SAMEORIGIN', 'observed' => 'DENY', 'state' => 'different'],
+            ], $stored['headers']);
+        }
+
+        public function testVerifyRedirectsUnreachableSeparatelyAndStoresTheSanitizedError(): void
+        {
+            $baseline = true;
+            $groups = [];
+            $redirects = [];
+            $requests = [];
+            $stored = null;
+            $error = new class {
+                public function get_error_message(): string
+                {
+                    return "cURL error 28: Operation timed out\n<b>detail</b>";
+                }
+            };
+
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                verifyRequests: $requests,
+                httpResponse: $error,
+            )->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            self::assertStringContainsString('verify_unreachable', $redirects[0]);
+            self::assertCount(1, $requests);
+            self::assertIsArray($stored);
+            self::assertFalse($stored['reachable']);
+            self::assertSame(0, $stored['status']);
+            self::assertStringContainsString('Operation timed out', $stored['error']);
+            self::assertStringNotContainsString("\n", $stored['error']);
+            self::assertStringNotContainsString('<b>', $stored['error']);
+            self::assertNotSame([], $stored['headers']);
+            foreach ($stored['headers'] as $entry) {
+                self::assertSame('missing', $entry['state']);
+                self::assertSame('', $entry['observed']);
+            }
+        }
+
+        public function testVerifyReportsStorageFailureWithoutClaimingTheResultIsShown(): void
+        {
+            $baseline = true;
+            $groups = [];
+            $redirects = [];
+            $requests = [];
+            $stored = null;
+
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                verifyRequests: $requests,
+                lastVerificationWriteSucceeds: false,
+            )->handle(['command' => 'verify', '_wpnonce' => 'valid']);
+
+            self::assertStringContainsString('verify_write_failed', $redirects[0]);
+            self::assertCount(1, $requests);
+            self::assertNull($stored);
+        }
+
+        public function testSectionRendersCollapsedEscapedSnippetsWithHonestCopy(): void
+        {
+            $baseline = true;
+            $groups = ['framing'];
+            $redirects = [];
+
+            ob_start();
+            $this->admin($baseline, $groups, $redirects)->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertSame(1, substr_count($html, '<details'));
+            self::assertStringNotContainsString('<details open', $html);
+            self::assertStringContainsString('<summary>Server-level snippets (.htaccess and nginx)</summary>', $html);
+            self::assertStringContainsString('&lt;IfModule mod_headers.c&gt;', $html);
+            self::assertStringNotContainsString('<IfModule mod_headers.c>', $html);
+            self::assertStringContainsString('Header always set X-Content-Type-Options &quot;nosniff&quot;', $html);
+            self::assertStringContainsString('Header always set X-Frame-Options &quot;SAMEORIGIN&quot;', $html);
+            self::assertStringContainsString('add_header Referrer-Policy &quot;strict-origin-when-cross-origin&quot; always;', $html);
+
+            foreach ([
+                'These server lines cover responses served without PHP, such as a page cache or CDN edge.',
+                'The PHP policy only adds headers that are absent and never overwrites an existing one.',
+                'The Apache snippet requires mod_headers to be enabled.',
+            ] as $copy) {
+                self::assertStringContainsString($copy, $html);
+            }
+        }
+
+        public function testSectionRendersTheExplicitEmptySnippetMarkerWhenNothingIsConfigured(): void
+        {
+            $baseline = false;
+            $groups = [];
+            $redirects = [];
+
+            ob_start();
+            $this->admin($baseline, $groups, $redirects)->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertSame(2, substr_count($html, HeaderSnippetExporter::EMPTY_MARKER));
+            self::assertStringNotContainsString('Header always set ', $html);
+            self::assertStringNotContainsString('add_header ', $html);
+        }
+
+        public function testSectionRendersTheLastVerificationEscapedWithItsLimits(): void
+        {
+            $baseline = true;
+            $groups = [];
+            $redirects = [];
+            $stored = [
+                'reachable' => true,
+                'status' => 200,
+                'error' => '',
+                'url' => 'https://example.test/?<b>x</b>',
+                'checked_at' => 1_700_000_000,
+                'headers' => [
+                    'X-Content-Type-Options' => ['expected' => 'nosniff', 'observed' => 'nosniff', 'state' => 'matches'],
+                    'Referrer-Policy' => ['expected' => 'strict-origin-when-cross-origin', 'observed' => '<script>alert(1)</script>', 'state' => 'different'],
+                    'X-Frame-Options' => ['expected' => 'SAMEORIGIN', 'observed' => '', 'state' => 'missing'],
+                ],
+            ];
+
+            ob_start();
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                formatDate: static fn (int $timestamp): string => 'FIXED-' . $timestamp,
+            )->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString(
+                'Last verification: reached https://example.test/?&lt;b&gt;x&lt;/b&gt; with HTTP status 200 (checked FIXED-1700000000).',
+                $html,
+            );
+            self::assertStringContainsString('<table class="bastion-table', $html, 'The verification result renders as a table.');
+            self::assertStringContainsString('<span class="bastion-pill bastion-pill--good">Matches</span>', $html, 'A matching header is a good-tone pill.');
+            self::assertStringContainsString('<span class="bastion-pill bastion-pill--warn">Different</span>', $html, 'A different header is a warn-tone pill.');
+            self::assertStringContainsString('<span class="bastion-pill bastion-pill--critical">Missing</span>', $html, 'A missing header is a critical-tone pill.');
+            self::assertStringContainsString('Matches', $html);
+            self::assertStringContainsString('Different', $html);
+            self::assertStringContainsString('Missing', $html);
+            self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+            self::assertStringNotContainsString('<script', $html);
+            self::assertStringContainsString('Not sent', $html);
+            self::assertStringContainsString('nonce-for-' . SecurityHeadersAdmin::VERIFY_NONCE_ACTION, $html);
+            self::assertStringContainsString('name="command" value="verify"', $html);
+
+            foreach ([
+                'This is one request made by this server, not by a browser.',
+                'A page cache or CDN may answer instead of the origin.',
+                'PHP-set headers do not reach HTML served by a page cache, which is what the server snippet above is for.',
+                'A header missing here is what a visitor receives unless another edge adds it.',
+            ] as $limit) {
+                self::assertStringContainsString($limit, $html);
+            }
+        }
+
+        public function testSectionRendersAnUnreachableVerificationWithTheTransportErrorEscaped(): void
+        {
+            $baseline = true;
+            $groups = [];
+            $redirects = [];
+            $stored = [
+                'reachable' => false,
+                'status' => 0,
+                'error' => '<em>timeout</em>',
+                'url' => 'https://example.test/',
+                'checked_at' => 1_700_000_000,
+                'headers' => [
+                    'X-Frame-Options' => ['expected' => 'SAMEORIGIN', 'observed' => '', 'state' => 'missing'],
+                ],
+            ];
+
+            ob_start();
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                formatDate: static fn (int $timestamp): string => 'FIXED-' . $timestamp,
+            )->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString(
+                'Last verification: the request to https://example.test/ did not complete (checked FIXED-1700000000).',
+                $html,
+            );
+            self::assertStringContainsString('Transport error: &lt;em&gt;timeout&lt;/em&gt;', $html);
+            self::assertStringNotContainsString('<em>', $html);
+        }
+
+        public function testSectionStatesWhenNoVerificationWasRecordedOrTheRecordCannotBeValidated(): void
+        {
+            $baseline = false;
+            $groups = [];
+            $redirects = [];
+            $stored = null;
+
+            ob_start();
+            $this->admin($baseline, $groups, $redirects, lastVerification: $stored)->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('No verification has been recorded yet.', $html);
+
+            $stored = ['reachable' => true, 'status' => 'not-an-int'];
+
+            ob_start();
+            $this->admin($baseline, $groups, $redirects, lastVerification: $stored)->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('the stored record could not be read or validated', $html);
+            self::assertStringNotContainsString('Last verification', $html);
+
+            $stored = null;
+
+            ob_start();
+            $this->admin(
+                $baseline,
+                $groups,
+                $redirects,
+                lastVerification: $stored,
+                lastVerificationReadable: false,
+            )->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('the stored record could not be read or validated', $html);
+        }
+
+        public function testVerifyNoticesUseAccurateNativeSeverities(): void
+        {
+            $baseline = false;
+            $groups = [];
+            $redirects = [];
+            $admin = $this->admin($baseline, $groups, $redirects);
+
+            foreach ([
+                'verify_reached' => 'info',
+                'verify_unreachable' => 'warning',
+                'nothing_to_verify' => 'info',
+                'verify_write_failed' => 'error',
+            ] as $notice => $severity) {
+                ob_start();
+                $admin->renderToolSection($notice);
+                $html = (string) ob_get_clean();
+                self::assertStringContainsString('notice notice-' . $severity, $html, $notice);
+            }
+
+            ob_start();
+            $admin->renderToolSection('verify_reached');
+            $reached = (string) ob_get_clean();
+
+            ob_start();
+            $admin->renderToolSection('verify_unreachable');
+            $unreachable = (string) ob_get_clean();
+
+            self::assertStringContainsString('the site answered', $reached);
+            self::assertStringContainsString('did not reach the site', $unreachable);
+            self::assertStringContainsString('no request was made and nothing was verified', (string) $this->renderedNotice($admin, 'nothing_to_verify'));
+            self::assertStringContainsString('could not store the result', (string) $this->renderedNotice($admin, 'verify_write_failed'));
+        }
+
+        private function renderedNotice(SecurityHeadersAdmin $admin, string $notice): string
+        {
+            ob_start();
+            $admin->renderToolSection($notice);
+
+            return (string) ob_get_clean();
+        }
+
         /** @return array<string, mixed> */
         private function selectedPost(string $command, mixed $selection, bool $acknowledge = false): array
         {
@@ -618,6 +1004,13 @@ namespace BastionSecurityWP\Tests\Unit {
             ?bool $baselineWriteSucceeds = null,
             ?bool $groupsWriteSucceeds = null,
             array &$writeOrder = [],
+            mixed &$lastVerification = null,
+            array &$verifyRequests = [],
+            mixed $httpResponse = ['response' => ['code' => 200], 'headers' => []],
+            bool $lastVerificationReadable = true,
+            bool $lastVerificationWriteSucceeds = true,
+            ?callable $formatDate = null,
+            ?HeaderResponseVerifier $verifier = null,
         ): SecurityHeadersAdmin {
             $baselineWriteSucceeds ??= $writeSucceeds;
             $groupsWriteSucceeds ??= $writeSucceeds;
@@ -647,6 +1040,34 @@ namespace BastionSecurityWP\Tests\Unit {
                 static fn (): bool => true,
             );
 
+            $verifier ??= new HeaderResponseVerifier(
+                static function (string $url, array $args) use (&$verifyRequests, $httpResponse): mixed {
+                    $verifyRequests[] = ['url' => $url, 'args' => $args];
+
+                    return $httpResponse;
+                },
+                static fn (): string => 'https://example.test/',
+                static fn (): int => 1_700_000_000,
+                static fn (): string => '9.9.9',
+            );
+
+            $readLastVerification = static function () use (&$lastVerification, $lastVerificationReadable): mixed {
+                if (! $lastVerificationReadable) {
+                    throw new \RuntimeException('unreadable');
+                }
+
+                return $lastVerification;
+            };
+            $writeLastVerification = static function (array $record) use (&$lastVerification, $lastVerificationWriteSucceeds): bool {
+                if (! $lastVerificationWriteSucceeds) {
+                    return false;
+                }
+
+                $lastVerification = $record;
+
+                return true;
+            };
+
             return new SecurityHeadersAdmin(
                 $policy,
                 static fn (string $capability): bool => $authorized && $capability === 'manage_options',
@@ -663,6 +1084,10 @@ namespace BastionSecurityWP\Tests\Unit {
                 static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
                 static function (): void {},
                 static fn (): bool => $hstsReady,
+                $readLastVerification,
+                $writeLastVerification,
+                $formatDate ?? static fn (int $timestamp): string => 'DATE-' . $timestamp,
+                $verifier,
             );
         }
     }
