@@ -111,7 +111,7 @@ namespace BastionSecurityWP\Tests\Unit {
             ]);
 
             self::assertSame(
-                'https://example.test/wp-admin/tools.php?page=bastion-security-wp&tab=hardening&bastion_login_notice=enabled#bastion-login-protection',
+                'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=hardening&bastion_login_notice=enabled#bastion-login-protection',
                 $harness['redirects'][0],
             );
             self::assertSame(['bastion_security_wp_login_protection_enable'], $harness['nonceActions']);
@@ -146,15 +146,24 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('Disabled', $html);
             self::assertStringContainsString('5 / 8 / 12', $html);
             self::assertStringContainsString('50 / 100 / 200', $html);
+            self::assertStringContainsString('<th scope="row">Resolved client address</th>', $html, 'The address bucket row names the resolved client address, not the raw direct peer.');
+            self::assertStringNotContainsString('Direct peer address', $html);
             self::assertStringContainsString('60 seconds / 5 minutes / 15 minutes', $html);
             self::assertStringContainsString('15-minute rolling window', $html);
             self::assertStringContainsString('Failed attempts', $html);
             self::assertStringContainsString('12', $html);
             self::assertStringContainsString('Throttled attempts', $html);
             self::assertStringContainsString('3', $html);
-            self::assertStringContainsString('Direct-peer detection is available', $html);
+            self::assertStringContainsString('Current mode: direct peer', $html);
+            self::assertStringContainsString('The address dimension is applied for this request', $html);
             self::assertStringContainsString('REMOTE_ADDR', $html);
-            self::assertStringContainsString('forwarded headers are not trusted', $html);
+            self::assertStringContainsString('are honored only when REMOTE_ADDR is inside a configured trusted proxy range', $html);
+            self::assertStringContainsString('name="trusted_proxies"', $html);
+            self::assertStringContainsString('name="command" value="proxies"', $html);
+            self::assertStringContainsString('nonce-for-bastion_security_wp_login_protection_proxies', $html);
+            self::assertStringContainsString('<textarea', $html);
+            self::assertStringContainsString('Save trusted proxies', $html);
+            self::assertStringContainsString('Configured trusted proxy entries:', $html);
             self::assertStringContainsString('shared proxy', strtolower($html));
             self::assertStringContainsString('best-effort', strtolower($html));
             self::assertStringContainsString('transient eviction', strtolower($html));
@@ -172,6 +181,18 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('192.0.2.10', $html);
             self::assertStringNotContainsString('<script', $html);
             self::assertStringContainsString('notice notice-warning', $html);
+            self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $html);
+            self::assertStringContainsString('<div class="bastion-card-header">', $html);
+            self::assertStringContainsString('<span class="bastion-icon-chip"', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $html);
+            self::assertStringNotContainsString('Status:', $html, 'The status sentence is collapsed into the header pill.');
+            self::assertStringContainsString('class="bastion-table-wrap"', $html);
+            self::assertStringContainsString('class="bastion-table bastion-login-thresholds"', $html);
+            self::assertStringContainsString('class="bastion-stats"', $html);
+            self::assertStringContainsString('bastion-callout bastion-callout--warn', $html);
+            self::assertStringContainsString('class="bastion-card bastion-form-card', $html);
+            self::assertStringContainsString('class="bastion-form-row"', $html);
+            self::assertStringContainsString('class="bastion-checkbox"', $html);
         }
 
         public function testEnabledUiOffersDisableAndResetAndUnavailablePeerNeverLeaksAddress(): void
@@ -182,10 +203,119 @@ namespace BastionSecurityWP\Tests\Unit {
             $html = (string) ob_get_clean();
 
             self::assertStringContainsString('Enabled', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--good">Enabled</span>', $html);
             self::assertStringContainsString('name="command" value="disable"', $html);
             self::assertStringContainsString('name="command" value="reset"', $html);
-            self::assertStringContainsString('Direct-peer detection is unavailable', $html);
+            self::assertStringContainsString('The address dimension cannot be applied for this request', $html);
             self::assertStringNotContainsString('not-an-ip', $html);
+        }
+
+        public function testProxyCommandMatrixRequiresPostCapabilityOperationNonceAndValidList(): void
+        {
+            $untouched = ['enabled' => true, 'generation' => 2, 'unknown_key' => 'keep'];
+            foreach ([
+                ['GET', true, true, 'invalid_request'],
+                ['POST', false, true, 'forbidden'],
+                ['POST', true, false, 'invalid_nonce'],
+            ] as [$method, $authorized, $nonceValid, $notice]) {
+                $harness = $this->admin(method: $method, authorized: $authorized, nonceValid: $nonceValid, config: $untouched);
+                $harness['admin']->handle([
+                    'target' => 'login_protection',
+                    'command' => 'proxies',
+                    '_wpnonce' => 'valid',
+                    'trusted_proxies' => "10.0.0.0/8",
+                ]);
+                self::assertSame($untouched, $harness['config'], $notice);
+                self::assertStringContainsString('bastion_login_notice=' . $notice, $harness['redirects'][0], $notice);
+                if ($notice === 'invalid_nonce') {
+                    self::assertSame(['bastion_security_wp_login_protection_proxies'], $harness['nonceActions']);
+                }
+            }
+
+            $saved = $this->admin(config: $untouched);
+            $saved['admin']->handle([
+                'target' => 'login_protection',
+                'command' => 'proxies',
+                '_wpnonce' => 'valid',
+                'trusted_proxies' => " 10.0.0.0/8 \n\n 192.0.2.5\n",
+            ]);
+            self::assertSame(
+                ['enabled' => true, 'generation' => 2, 'unknown_key' => 'keep', 'trusted_proxies' => ['10.0.0.0/8', '192.0.2.5']],
+                $saved['config'],
+            );
+            self::assertStringContainsString('bastion_login_notice=saved', $saved['redirects'][0]);
+            self::assertSame(['bastion_security_wp_login_protection_proxies'], $saved['nonceActions']);
+
+            foreach ([
+                ['trusted_proxies' => "10.0.0.0/8\nnot-an-ip"],
+                ['trusted_proxies' => ['10.0.0.0/8']],
+                [],
+            ] as $invalidFields) {
+                $invalid = $this->admin(config: $untouched);
+                $invalid['admin']->handle([
+                    'target' => 'login_protection',
+                    'command' => 'proxies',
+                    '_wpnonce' => 'valid',
+                ] + $invalidFields);
+                self::assertSame($untouched, $invalid['config']);
+                self::assertStringContainsString('bastion_login_notice=invalid_proxies', $invalid['redirects'][0]);
+            }
+
+            $failed = $this->admin(config: $untouched, writeConfig: false);
+            $failed['admin']->handle([
+                'target' => 'login_protection',
+                'command' => 'proxies',
+                '_wpnonce' => 'valid',
+                'trusted_proxies' => "10.0.0.0/8",
+            ]);
+            self::assertSame($untouched, $failed['config']);
+            self::assertStringContainsString('bastion_login_notice=write_failed', $failed['redirects'][0]);
+        }
+
+        public function testPanelStatesIdentityModeWithoutDisplayingAnyAddress(): void
+        {
+            $proxiedConfig = ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']];
+
+            $direct = $this->admin(
+                config: $proxiedConfig,
+                address: '192.0.2.10',
+                forwarded: ['cf_connecting_ip' => '203.0.113.7', 'x_forwarded_for' => '203.0.113.9'],
+            );
+            $degraded = $this->admin(
+                config: $proxiedConfig,
+                address: '10.1.1.1',
+                forwarded: ['cf_connecting_ip' => 'nope', 'x_forwarded_for' => 'garbage'],
+            );
+            $proxied = $this->admin(
+                config: $proxiedConfig,
+                address: '10.1.1.1',
+                forwarded: ['x_forwarded_for' => '203.0.113.9'],
+            );
+
+            ob_start();
+            $direct['admin']->renderToolSection();
+            $directHtml = (string) ob_get_clean();
+            ob_start();
+            $proxied['admin']->renderToolSection();
+            $proxiedHtml = (string) ob_get_clean();
+            ob_start();
+            $degraded['admin']->renderToolSection();
+            $degradedHtml = (string) ob_get_clean();
+
+            self::assertStringContainsString('Current mode: direct peer', $directHtml);
+            self::assertStringContainsString('Current mode: trusted proxy with a resolved client address', $proxiedHtml);
+            self::assertStringContainsString('Current mode: trusted proxy without a resolvable client address', $degradedHtml);
+            self::assertStringContainsString('Only the identity dimension is applied', $degradedHtml);
+            self::assertStringContainsString('Configured trusted proxy entries:', $proxiedHtml);
+            self::assertStringContainsString('1', $proxiedHtml);
+
+            foreach ([$directHtml, $proxiedHtml, $degradedHtml] as $html) {
+                foreach (['10.0.0.0/8', '10.1.1.1', '192.0.2.10', '203.0.113.7', '203.0.113.9'] as $address) {
+                    self::assertStringNotContainsString($address, $html, 'panel must not display any address');
+                }
+                self::assertStringContainsString('<textarea', $html);
+                self::assertStringContainsString('name="trusted_proxies"', $html);
+            }
         }
 
         public function testReadmeDocumentsSetupRollbackPrivacyCoverageAndBestEffortBoundaries(): void
@@ -208,9 +338,9 @@ namespace BastionSecurityWP\Tests\Unit {
         {
             $harness = $this->admin();
             foreach ([
-                'enabled' => 'success', 'disabled' => 'success', 'reset' => 'success',
+                'enabled' => 'success', 'disabled' => 'success', 'reset' => 'success', 'saved' => 'success',
                 'unchanged' => 'info', 'acknowledgement_required' => 'warning',
-                'invalid_request' => 'error', 'invalid_nonce' => 'error',
+                'invalid_request' => 'error', 'invalid_nonce' => 'error', 'invalid_proxies' => 'error',
                 'invalid_command' => 'error', 'forbidden' => 'error', 'write_failed' => 'error',
             ] as $notice => $severity) {
                 ob_start();
@@ -233,6 +363,7 @@ namespace BastionSecurityWP\Tests\Unit {
             ?array $config = null,
             ?array $metrics = null,
             mixed $address = '192.0.2.10',
+            mixed $forwarded = null,
         ): array {
             $state = [
                 'config' => $config ?? ['enabled' => false, 'generation' => 1],
@@ -260,6 +391,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 static fn (string $code, string $message): object => (object) ['code' => $code, 'message' => $message],
                 static fn (string $identity): string => trim($identity),
                 static fn (mixed $value): bool => false,
+                static fn (): array => is_array($forwarded) ? $forwarded : [],
             );
             $admin = new LoginProtectionAdmin(
                 $policy,
