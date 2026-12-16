@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.8.0
+Stable tag: 0.9.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,10 +14,10 @@ Review security diagnostics and apply reversible WordPress hardening controls wi
 
 Cerrojo Security Toolkit adds focused security diagnostics and reversible, opt-in controls under its own top-level admin menu.
 
-Current tools include:
+Tools include:
 
 * Security diagnostics linked to native WordPress Site Health.
-* A file-editor lock defining DISALLOW_FILE_EDIT at runtime on single-site installs without editing any file.
+* A file-editor lock defining DISALLOW_FILE_EDIT at runtime on single-site and multisite installs without editing any file.
 * Best-effort login protection with temporary, progressive throttling; forwarded headers count only from a trusted proxy range set in the panel.
 * XML-RPC pingback protection removing native inbound pingback methods and the filtered X-Pingback header.
 * Staged HTTP security header policies with baseline, optional groups, risks, rollback, Apache and nginx snippets, and a Verify command reporting what the site returns.
@@ -47,7 +47,15 @@ No. It provides diagnostics and bounded hardening controls. It is not a WAF, mal
 
 = Can I reverse the settings? =
 
-Yes. The settings UI provides controls to disable or clear plugin-managed policies. Some effects outside WordPress, such as an HSTS policy already remembered by a browser or email already handed to a mail server, cannot be recalled immediately. Webhook channels stop when they are disabled or when an empty list is saved, and Send test stores nothing. The trusted-proxy list is cleared by saving an empty list, the last header-verification result, the core-checksum pass state and the outdated software report snapshot are each one option you can delete, and Send test email stores nothing.
+Yes. The settings UI provides controls to disable or clear plugin-managed policies. Some effects outside WordPress, such as an HSTS policy already remembered by a browser or email already handed to a mail server, cannot be recalled immediately. Webhook channels stop when they are disabled or when an empty list is saved, and Send test stores nothing. The trusted-proxy list is cleared by saving an empty list, the last header-verification result, the core-checksum pass state and the outdated software report snapshot are each one option you can delete, and Send test email stores nothing. The Quick setup card on the Overview tab also offers a global rollback that disables every Cerrojo control on this site while keeping recipients, watched surfaces, baselines, stored results and metrics.
+
+= Does Cerrojo have WP-CLI commands? =
+
+Yes, when WP-CLI is present and loaded; the commands do not exist outside WP-CLI and produce no output without it. wp cerrojo status is read-only: it prints one line per Site Health report plus the total count and writes no option. wp cerrojo scan runs one tripwire cycle (the same stored effect as Run a check now); it refuses with exit 1 when tripwire alerting is disabled, and its exit codes distinguish compared or seeded cycles (checked, baseline_created, no_recipients, mail_failed; exit 0) from refused or unusable cycles (scan_unavailable, baseline_unavailable, baseline_unsigned, baseline_tampered; exit 1). wp cerrojo baseline --yes is mutating: it refuses without --yes and exits 1 before reading, scanning or capturing anything; with --yes it scans the selected surfaces from the stored rotation cursor and captures the baseline in the same sequence as the panel's Capture a new baseline. wp cerrojo headers is read-only and writes no option: it makes at most one HTTPS verification request using the same expected-header set as the panel, prints the HTTP status and each header's state with expected and observed values, and exits 1 when nothing is configured (no request is made), when the site is unreachable, or when any expected header is missing or different; it exits 0 only when the site is reachable and every expected header matches. Every command prints bounded plain text and exits 0 on success and 1 on failure or refusal; the commands add no stored option.
+
+= What does the Quick setup card do, and how does the global rollback work? =
+
+The Quick setup card on the Overview tab shows diagnostics first and offers one-click Apply suggested safe configuration. It turns on only four reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Already-enabled controls are left unchanged and nothing outside the suggested set is touched. Alert delivery tools, webhook channels, REST route blocking and the file change tripwire are intentionally left to the administrator because they need recipients, endpoints or rules only the administrator can decide. The global rollback requires an explicit acknowledgement checkbox and disables every Cerrojo control on this site: the four suggested controls, every optional header group, REST route blocks, the four alert tools including the file change tripwire, and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept and no option is deleted; it never touches WordPress core, other files or other plugins. Both actions require manage_options and an operation-bound nonce tied to the exact command and target, report honest per-outcome counts (applied/unchanged/failed for apply and changed/unchanged/failed for rollback), keep a failed control's prior state, and change nothing on render or on a refused request. Neither adds a stored option: the plugin still has eleven security tools and removes twenty-two options on uninstall.
 
 = Who is affected by a blocked REST route? =
 
@@ -94,6 +102,13 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-two options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.0 =
+
+* The WordPress file-editor lock now works on multisite instead of refusing: the same runtime `DISALLOW_FILE_EDIT` definition runs on a network, the preference is stored per site, and the panel and the Site Health diagnostic state the runtime constant scope and that no configuration file is edited.
+* Added WP-CLI commands: `wp cerrojo status` (one line per Site Health report plus the count, read-only), `wp cerrojo scan` (runs one tripwire cycle when alerting is enabled; refused cycles exit 1), `wp cerrojo baseline --yes` (refuses without `--yes`; captures the selected surfaces like the panel) and `wp cerrojo headers` (read-only verification with the same expected-header set as the panel; exits 1 when unreachable, missing or different). The commands exist only under WP-CLI and print plain bounded text.
+* Added Quick setup and global rollback: the overview card shows diagnostics first and the suggested safe configuration turns on only four reversible controls (file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline), leaving alert tools, webhook channels, REST blocking and the tripwire to the administrator. The acknowledged global rollback disables every Cerrojo control on this site, keeps recipients, watched surfaces, baselines, results and metrics, deletes no option, and never touches core, other files or other plugins. Both actions require capability and nonce and report applied/unchanged/failed counts honestly.
+* Documentation and the bundled Spanish catalogue updated (600 strings); no new stored options were added (uninstall still removes twenty-two options).
 
 = 0.8.0 =
 

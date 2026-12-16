@@ -87,13 +87,6 @@ final class FileEditorAdmin
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-editor-code"></span></span><h2>' . \esc_html__('WordPress file editor lock', 'cerrojo-security-toolkit') . '</h2><span class="bastion-pill bastion-pill--' . ($locked ? 'good' : 'neutral') . '">' . ($locked ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></div>';
         $this->renderNotice($notice);
 
-        if (! $state['available']) {
-            echo '<p class="bastion-card-subtitle">' . \esc_html__('This tool is unavailable on multisite. Cerrojo does not change the network file-editor policy.', 'cerrojo-security-toolkit') . '</p>';
-            echo '</div></section>';
-
-            return;
-        }
-
         if ($state['external_defined']) {
             $effective = $state['external_value'] ? 'disabled' : 'available';
             echo '<p class="bastion-card-subtitle">' . sprintf(
@@ -119,7 +112,8 @@ final class FileEditorAdmin
         echo '<p class="bastion-card-subtitle">' . ($state['plugin_managed']
             ? \esc_html__('The file editor is disabled by Cerrojo for this request.', 'cerrojo-security-toolkit')
             : \esc_html__('The file editor is available. Cerrojo does not currently manage the lock.', 'cerrojo-security-toolkit')) . '</p>';
-        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo stores one WordPress option. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo stores one WordPress option per site. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('The runtime DISALLOW_FILE_EDIT definition is global to the whole installation, so on a network it applies to every site. Without an external definition in wp-config.php it disappears when the plugin is disabled or deleted. Because the Cerrojo preference is stored per site, enabling it on another site changes nothing on this one.', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
         $this->renderForm($state['option_enabled'] ? 'disable' : 'enable', $state['option_enabled'] ? 'Disable Cerrojo lock' : 'Enable Cerrojo lock');
         echo '</section>';
@@ -142,7 +136,6 @@ final class FileEditorAdmin
         $message = match ($notice) {
             'updated' => \__('The Cerrojo file-editor preference was updated.', 'cerrojo-security-toolkit'),
             'unchanged' => \__('The Cerrojo file-editor preference was already in the requested state.', 'cerrojo-security-toolkit'),
-            'unavailable' => \__('This tool is unavailable on multisite.', 'cerrojo-security-toolkit'),
             'external_conflict' => \__('DISALLOW_FILE_EDIT is defined outside Cerrojo, so Cerrojo did not change its preference.', 'cerrojo-security-toolkit'),
             'write_failed' => \__('WordPress could not save the Cerrojo file-editor preference.', 'cerrojo-security-toolkit'),
             'invalid_nonce' => \__('The request could not be verified. No change was made.', 'cerrojo-security-toolkit'),
@@ -158,7 +151,7 @@ final class FileEditorAdmin
         $severity = match ($notice) {
             'updated' => 'success',
             'unchanged' => 'info',
-            'unavailable', 'external_conflict' => 'warning',
+            'external_conflict' => 'warning',
             default => 'error',
         };
 

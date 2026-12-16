@@ -153,10 +153,7 @@ final class SiteHealthDiagnostics
                 $state = $this->fileEditorPolicy->state();
                 $disabled = $state['effective_disabled'];
 
-                if (! $state['available']) {
-                    $evidence = 'Evidence: The built-in plugin and theme editor is ' . ($disabled ? 'disabled.' : 'available.') . ' Cerrojo management is unavailable on multisite.';
-                    $remediation = 'Remediation: A network administrator should manage the file-editor policy outside this Cerrojo tool.';
-                } elseif ($state['external_defined']) {
+                if ($state['external_defined']) {
                     $evidence = 'Evidence: The built-in plugin and theme editor is ' . ($disabled ? 'disabled.' : 'available.') . ' DISALLOW_FILE_EDIT is defined outside Cerrojo.';
                     $remediation = 'Remediation: Review the external WordPress configuration. Cerrojo will not override or remove that value.';
                 } elseif ($state['plugin_managed']) {
@@ -172,7 +169,7 @@ final class SiteHealthDiagnostics
                 $disabled ? DiagnosticStatus::Good : DiagnosticStatus::Recommended,
                 'Cerrojo: File editor posture',
                 $evidence,
-                'Meaning: Disabling dashboard code editing reduces accidental or compromised-admin source changes.',
+                'Meaning: Disabling dashboard code editing reduces accidental or compromised-admin source changes. Cerrojo supports multisite; the runtime DISALLOW_FILE_EDIT definition is global to the installation.',
                 $remediation,
             );
         } catch (Throwable) {

@@ -11,6 +11,7 @@ use BastionSecurityWP\Admin\FileIntegrityAdmin;
 use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
 use BastionSecurityWP\Admin\LoginProtectionAdmin;
+use BastionSecurityWP\Admin\OnboardingAdmin;
 use BastionSecurityWP\Admin\OutdatedSoftwareAdmin;
 use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
 use BastionSecurityWP\Admin\RestExposurePanel;
@@ -25,10 +26,12 @@ use BastionSecurityWP\Security\FileEditorPolicy;
 use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
+use BastionSecurityWP\Security\OnboardingPolicy;
 use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
+use BastionSecurityWP\Cli\CerrojoCli;
 use BastionSecurityWP\Security\XmlRpcPingbackPolicy;
 
 use BastionSecurityWP\FileIntegrityBaseline;
@@ -113,6 +116,19 @@ final class Bootstrap
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
+            $onboardingPolicy = new OnboardingPolicy(
+                fileEditor: static fn (): FileEditorPolicy => $fileEditorPolicy,
+                loginProtection: static fn (): LoginProtectionPolicy => $loginProtectionPolicy,
+                xmlrpcPingback: static fn (): XmlRpcPingbackPolicy => $xmlRpcPingbackPolicy,
+                securityHeaders: static fn (): SecurityHeadersPolicy => $securityHeadersPolicy,
+                restRouteControls: static fn (): RestRouteControlsPolicy => $restRouteControlsPolicy,
+                administratorAccountAlerts: static fn (): AdministratorAccountAlertPolicy => $administratorAccountAlertPolicy,
+                criticalSettingsAlerts: static fn (): CriticalSettingsAlertPolicy => $criticalSettingsAlertPolicy,
+                pluginActivityAlerts: static fn (): PluginActivityAlertPolicy => $pluginActivityAlertPolicy,
+                fileIntegrityAlerts: static fn (): FileIntegrityAlertPolicy => $fileIntegrityPolicy,
+                webhookChannels: static fn (): WebhookChannelsPolicy => $webhookChannelsPolicy,
+            );
+            $onboardingAdmin = new OnboardingAdmin($onboardingPolicy);
             $dashboard = new SecurityDashboard(
                 $siteHealth,
                 $fileEditorAdmin,
@@ -128,6 +144,7 @@ final class Bootstrap
                 coreIntegrityAdmin: $coreIntegrityAdmin,
                 webhookChannelsAdmin: $webhookChannelsAdmin,
                 outdatedSoftwareAdmin: $outdatedSoftwareAdmin,
+                onboardingAdmin: $onboardingAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -166,6 +183,7 @@ final class Bootstrap
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
+            \add_action('admin_post_' . OnboardingAdmin::POST_ACTION, $onboardingAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a
                 // cycle would still hash every watched file and write a result nobody
@@ -185,5 +203,9 @@ final class Bootstrap
                 \wp_schedule_event((int) \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) ?: \time(), 'daily', FileIntegrityAdmin::CRON_HOOK);
             }
         }
+
+        // WP-CLI registers its commands only when running under the CLI; the
+        // call is a no-op elsewhere.
+        CerrojoCli::register();
     }
 }
