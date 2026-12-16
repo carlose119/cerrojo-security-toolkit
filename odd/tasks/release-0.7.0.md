@@ -20,8 +20,10 @@ Risk: item 5 (delivery and release) — the tag, the GitHub release and the Word
 
 ## Progress and evidence
 
+- T3: branch `feat/practical-utility` pushed and pull request https://github.com/carlose119/cerrojo-security-toolkit/pull/12 opened against `master`; the release commit `ae6947e` was reviewed natively (lineage `review-8b00920d68aad344`, approved, authority burned).
 - T1–T2: header (`cerrojo-security-toolkit.php:6`), `Stable tag`, the `= 0.7.0 =` entry, `WordPressOrgMetadataTest` (`EXPECTED_VERSION` and head regex) and the `Project-Id-Version` of the `.pot`/`.po` moved to 0.7.0 together; the catalogue was recompiled with `msgfmt --check`. Full suite after the bump: 717 tests / 8,984 assertions green; `tools/check-syntax.php` clean; directory limits (short description 150, description 2500) hold.
 
 ## Log
 
 - L1 (verbatim, user): "dale hazlo"
+- L2 (evidence, parent): native review of the release commit approved with two informational advisories: `R3-catalogue-2` (changelog states the 491-string catalogue without a test asserting that count) and `R3-consistency-1` (progress note asserts suite counts without a stored log).
