@@ -485,7 +485,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('Disable Cerrojo lock', $html);
         }
 
-        public function testExternalOwnershipAndMultisiteRemainConservative(): void
+        public function testExternalOwnershipRemainsConservativeAndMultisiteUsesTheSameControl(): void
         {
             $_GET['tab'] = 'hardening';
             ob_start();
@@ -506,8 +506,9 @@ namespace BastionSecurityWP\Tests\Unit {
             $this->dashboard(multisite: true)->render();
             $multisiteHtml = (string) ob_get_clean();
 
-            self::assertStringContainsString('unavailable on multisite', $multisiteHtml);
-            self::assertStringNotContainsString('Enable Cerrojo lock', $multisiteHtml);
+            self::assertStringNotContainsString('unavailable on multisite', $multisiteHtml);
+            self::assertStringContainsString('Enable Cerrojo lock', $multisiteHtml);
+            self::assertStringContainsString('global to the whole installation', $multisiteHtml);
         }
 
         public function testDashboardRequiresManageOptionsCapability(): void

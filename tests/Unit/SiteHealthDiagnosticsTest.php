@@ -265,6 +265,61 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertStringContainsString('prevent security updates', $diagnostics->fileModifications()['description']);
     }
 
+    public function testFileEditorDiagnosticStatesMultisiteSupportAndGlobalConstant(): void
+    {
+        $defined = false;
+        $value = null;
+        $enabledPolicy = new FileEditorPolicy(
+            static fn (): bool => true,
+            static fn (): bool => true,
+            static fn (): bool => true,
+            static function () use (&$defined, &$value): array {
+                return ['defined' => $defined, 'value' => $value];
+            },
+            static function (bool $newValue) use (&$defined, &$value): bool {
+                $defined = true;
+                $value = $newValue;
+
+                return true;
+            },
+        );
+        $enabledPolicy->enforce();
+        $enabled = new SiteHealthDiagnostics(
+            fn (string $key): mixed => $this->values[$key],
+            static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
+            fileEditorPolicy: $enabledPolicy,
+        );
+
+        $result = $enabled->fileEditor();
+
+        self::assertSame('good', $result['status']);
+        self::assertStringContainsString('disabled by the Cerrojo-managed lock', $result['description']);
+        self::assertStringContainsString('Cerrojo supports multisite', $result['description']);
+        self::assertStringContainsString('global to the installation', $result['description']);
+        self::assertStringNotContainsString('unavailable on multisite', $result['description']);
+        self::assertStringContainsString('Open Cerrojo Security Toolkit', $result['actions']);
+        self::assertStringNotContainsString('network administrator should manage', $result['actions']);
+
+        $disabledPolicy = new FileEditorPolicy(
+            static fn (): bool => false,
+            static fn (): bool => true,
+            static fn (): bool => true,
+            static fn (): array => ['defined' => false, 'value' => null],
+            static fn (): bool => true,
+        );
+        $disabled = new SiteHealthDiagnostics(
+            fn (string $key): mixed => $this->values[$key],
+            static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8'),
+            fileEditorPolicy: $disabledPolicy,
+        );
+        $recommended = $disabled->fileEditor();
+
+        self::assertSame('recommended', $recommended['status']);
+        self::assertStringContainsString('Cerrojo supports multisite', $recommended['description']);
+        self::assertStringContainsString('enable the plugin-managed lock', $recommended['actions']);
+        self::assertStringNotContainsString('network administrator should manage', $recommended['actions']);
+    }
+
     public function testFileEditorReportsExternalFalseConflictWithoutClaimingProtection(): void
     {
         $policy = new FileEditorPolicy(

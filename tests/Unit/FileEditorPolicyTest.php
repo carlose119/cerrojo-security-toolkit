@@ -127,32 +127,116 @@ final class FileEditorPolicyTest extends TestCase
         self::assertSame([false], $writes);
     }
 
-    public function testMultisiteNeverDefinesOrPersistsPolicy(): void
+    public function testMultisiteEnableWritesOptionAndDefinesConstantLikeSingleSite(): void
     {
-        $writes = 0;
-        $defines = 0;
+        $stored = false;
+        $defined = false;
+        $value = null;
+        $writes = [];
         $policy = new FileEditorPolicy(
-            static fn (): bool => true,
-            static function () use (&$writes): bool {
-                $writes++;
+            static function () use (&$stored): bool {
+                return $stored;
+            },
+            static function (bool $enabled) use (&$stored, &$writes): bool {
+                $stored = $enabled;
+                $writes[] = $enabled;
 
                 return true;
             },
             static fn (): bool => true,
-            static fn (): array => ['defined' => false, 'value' => null],
-            static function () use (&$defines): bool {
-                $defines++;
+            static function () use (&$defined, &$value): array {
+                return ['defined' => $defined, 'value' => $value];
+            },
+            static function (bool $newValue) use (&$defined, &$value): bool {
+                $defined = true;
+                $value = $newValue;
 
                 return true;
             },
         );
 
-        $policy->enforce();
+        self::assertTrue($policy->state()['available']);
 
-        self::assertSame('unavailable', $policy->setEnabled(false));
-        self::assertFalse($policy->state()['available']);
-        self::assertSame(0, $writes);
-        self::assertSame(0, $defines);
+        $policy->enforce();
+        self::assertFalse($defined, 'A disabled multisite option must not define the constant.');
+
+        self::assertSame('updated', $policy->setEnabled(true));
+        self::assertSame([true], $writes);
+        self::assertTrue($stored);
+
+        $policy->enforce();
+        $state = $policy->state();
+
+        self::assertTrue($defined);
+        self::assertTrue($value);
+        self::assertTrue($state['available']);
+        self::assertTrue($state['effective_disabled']);
+        self::assertTrue($state['plugin_managed']);
+        self::assertFalse($state['external_defined']);
+    }
+
+    public function testMultisiteSetEnabledFollowsFullOutcomeMatrixAndNeverReturnsUnavailable(): void
+    {
+        $stored = false;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, true, ['defined' => false, 'value' => null]);
+        self::assertSame('unchanged', $policy->setEnabled(false));
+        self::assertSame([], $writes);
+
+        $stored = true;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, true, ['defined' => false, 'value' => null]);
+        self::assertSame('unchanged', $policy->setEnabled(true));
+        self::assertSame([], $writes);
+
+        $stored = false;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, true, ['defined' => false, 'value' => null]);
+        self::assertSame('updated', $policy->setEnabled(true));
+        self::assertSame([true], $writes);
+
+        $stored = false;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, true, ['defined' => true, 'value' => true]);
+        self::assertSame('external_conflict', $policy->setEnabled(true));
+        self::assertSame([], $writes);
+
+        $stored = true;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, true, ['defined' => true, 'value' => true]);
+        self::assertSame('updated', $policy->setEnabled(false));
+        self::assertSame([false], $writes);
+
+        $stored = false;
+        $writes = [];
+        $policy = $this->multisitePolicy($stored, $writes, false, ['defined' => false, 'value' => null]);
+        self::assertSame('write_failed', $policy->setEnabled(true));
+        self::assertFalse($stored);
+        self::assertSame([true], $writes);
+    }
+
+    /**
+     * @param list<bool> $writes
+     * @param array{defined: bool, value: ?bool} $constant
+     */
+    private function multisitePolicy(bool &$stored, array &$writes, bool $writeResult, array $constant): FileEditorPolicy
+    {
+        return new FileEditorPolicy(
+            static function () use (&$stored): bool {
+                return $stored;
+            },
+            static function (bool $enabled) use (&$stored, &$writes, $writeResult): bool {
+                $writes[] = $enabled;
+                if ($writeResult) {
+                    $stored = $enabled;
+                }
+
+                return $writeResult;
+            },
+            static fn (): bool => true,
+            static fn (): array => $constant,
+            static fn (): bool => true,
+        );
     }
 
     /**

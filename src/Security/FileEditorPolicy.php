@@ -36,7 +36,7 @@ final class FileEditorPolicy
 
     public function enforce(): void
     {
-        if (($this->isMultisite)() || ! $this->optionEnabled()) {
+        if (! $this->optionEnabled()) {
             return;
         }
 
@@ -52,13 +52,12 @@ final class FileEditorPolicy
     /** @return array{available: bool, option_enabled: bool, effective_disabled: bool, plugin_managed: bool, external_defined: bool, external_value: ?bool} */
     public function state(): array
     {
-        $multisite = (bool) ($this->isMultisite)();
         $optionEnabled = $this->optionEnabled();
         $constant = ($this->constantState)();
         $externalDefined = (bool) $constant['defined'] && ! $this->ownsRuntimeConstant;
 
         return [
-            'available' => ! $multisite,
+            'available' => true,
             'option_enabled' => $optionEnabled,
             'effective_disabled' => (bool) ($constant['defined'] && $constant['value']),
             'plugin_managed' => $optionEnabled && $this->ownsRuntimeConstant,
@@ -69,10 +68,6 @@ final class FileEditorPolicy
 
     public function setEnabled(bool $enabled): string
     {
-        if (($this->isMultisite)()) {
-            return 'unavailable';
-        }
-
         $current = $this->optionEnabled();
 
         if ($current === $enabled) {

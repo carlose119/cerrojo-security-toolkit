@@ -125,7 +125,6 @@ final class FileEditorAdminTest extends TestCase
         foreach ([
             'updated' => 'success',
             'unchanged' => 'info',
-            'unavailable' => 'warning',
             'external_conflict' => 'warning',
             'invalid_nonce' => 'error',
             'write_failed' => 'error',
@@ -159,10 +158,15 @@ final class FileEditorAdminTest extends TestCase
         $multisite = $this->render($this->admin($stored, true, true, true, $redirects));
         self::assertStringContainsString('<div class="bastion-card-header">', $multisite);
         self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $multisite);
-        self::assertStringContainsString('This tool is unavailable on multisite. Cerrojo does not change the network file-editor policy.', $multisite);
+        self::assertStringContainsString('name="command" value="enable"', $multisite);
+        self::assertStringContainsString('>Enable Cerrojo lock</button>', $multisite);
+        self::assertStringContainsString('The runtime DISALLOW_FILE_EDIT definition is global to the whole installation, so on a network it applies to every site.', $multisite);
+        self::assertStringContainsString('Without an external definition in wp-config.php it disappears when the plugin is disabled or deleted.', $multisite);
+        self::assertStringContainsString('Because the Cerrojo preference is stored per site, enabling it on another site changes nothing on this one.', $multisite);
+        self::assertStringNotContainsString('unavailable on multisite', $multisite);
     }
 
-    public function testMultisiteRequestPerformsNoMutation(): void
+    public function testMultisiteEnableRequestPersistsOptionLikeSingleSite(): void
     {
         $stored = false;
         $redirects = [];
@@ -170,8 +174,18 @@ final class FileEditorAdminTest extends TestCase
 
         $admin->handle(['command' => 'enable', '_wpnonce' => 'valid']);
 
-        self::assertFalse($stored);
-        self::assertStringContainsString('bastion_notice=unavailable', $redirects[0]);
+        self::assertTrue($stored);
+        self::assertStringContainsString('bastion_notice=updated', $redirects[0]);
+    }
+
+    public function testUnreachableUnavailableNoticeIsNotMapped(): void
+    {
+        $stored = false;
+        $redirects = [];
+        $html = $this->render($this->admin($stored, true, true, true, $redirects), 'unavailable');
+
+        self::assertStringNotContainsString('unavailable on multisite', $html);
+        self::assertStringNotContainsString('bastion-notice', $html);
     }
 
     public function testExternalConstantPreventsEnablingBastionPreference(): void
@@ -186,10 +200,10 @@ final class FileEditorAdminTest extends TestCase
         self::assertStringContainsString('bastion_notice=external_conflict', $redirects[0]);
     }
 
-    private function render(FileEditorAdmin $admin): string
+    private function render(FileEditorAdmin $admin, string $notice = ''): string
     {
         ob_start();
-        $admin->renderToolSection();
+        $admin->renderToolSection($notice);
 
         return (string) ob_get_clean();
     }
