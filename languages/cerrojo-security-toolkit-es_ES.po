@@ -230,6 +230,7 @@ msgid "Administrator account alert settings were updated."
 msgstr "Los ajustes de alertas de cuentas de administrador se actualizaron."
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
+#: src/Admin/OnboardingAdmin.php:369
 #: src/Security/AdministratorAccountAlertPolicy.php:127
 msgid "Administrator account alerts"
 msgstr "Alertas de cuentas de administrador"
@@ -283,7 +284,7 @@ msgstr ""
 msgid "Apache (.htaccess)"
 msgstr "Apache (.htaccess)"
 
-#: src/Admin/OnboardingAdmin.php:187 src/Admin/OnboardingAdmin.php:191
+#: src/Admin/OnboardingAdmin.php:236 src/Admin/OnboardingAdmin.php:240
 msgid "Apply suggested safe configuration"
 msgstr "Aplicar la configuración segura sugerida"
 
@@ -583,9 +584,9 @@ msgid ""
 "from defining the constant on the next request. No configuration file is "
 "edited."
 msgstr ""
-"Cerrojo almacena una opción de WordPress por sitio. Desactivarla "
-"impide que Cerrojo defina la constante en la siguiente petición. No se "
-"edita ningún archivo de configuración."
+"Cerrojo almacena una opción de WordPress por sitio. Desactivarla impide que "
+"Cerrojo defina la constante en la siguiente petición. No se edita ningún "
+"archivo de configuración."
 
 #: src/Security/FileIntegrityAlertPolicy.php:948
 msgid "Cerrojo: %d watched code file changed"
@@ -616,11 +617,11 @@ msgstr "Archivos cambiados"
 msgid "Changed: %d"
 msgstr "Modificados: %d"
 
-#: src/Admin/WebhookChannelsAdmin.php:153
+#: src/Admin/WebhookChannelsAdmin.php:176
 msgid "Channel settings"
 msgstr "Ajustes de canales"
 
-#: src/Admin/WebhookChannelsAdmin.php:158
+#: src/Admin/WebhookChannelsAdmin.php:181
 msgid "Channels"
 msgstr "Canales"
 
@@ -652,6 +653,21 @@ msgstr ""
 "Elimina todas las reglas de rutas REST guardadas sin cargar el catálogo. La "
 "desactivación también detiene la aplicación de las reglas pero conserva la "
 "opción."
+
+#: src/Admin/WebhookChannelsAdmin.php:199
+#: src/Admin/WebhookChannelsAdmin.php:205
+msgid "Clear stored webhook channels"
+msgstr "Borrar los canales de webhook almacenados"
+
+#: src/Admin/WebhookChannelsAdmin.php:200
+msgid ""
+"Clearing removes every stored channel and disables webhook delivery. Stored "
+"endpoints and tokens are not displayed and cannot be recovered after "
+"clearing."
+msgstr ""
+"Borrar elimina todos los canales almacenados y desactiva la entrega de "
+"webhooks. Los endpoints y tokens almacenados no se muestran y no se pueden "
+"recuperar después de borrar."
 
 #: src/Admin/FileIntegrityAdmin.php:726
 msgid ""
@@ -687,7 +703,7 @@ msgstr "Restricciones de compatibilidad"
 msgid "Compatibility warning:"
 msgstr "Aviso de compatibilidad:"
 
-#: src/Admin/WebhookChannelsAdmin.php:144
+#: src/Admin/WebhookChannelsAdmin.php:167
 msgid ""
 "Configured channels: Slack: %1$d, Discord: %2$d, Telegram: %3$d, JSON: %4$d. "
 "Endpoints and tokens are counted but never displayed."
@@ -699,11 +715,18 @@ msgstr ""
 msgid "Configured trusted proxy entries:"
 msgstr "Entradas de proxys de confianza configuradas:"
 
-#: src/Admin/OnboardingAdmin.php:268
+#: src/Admin/WebhookChannelsAdmin.php:242
+msgid ""
+"Confirm the acknowledgement before clearing the webhook channels. No change "
+"was made."
+msgstr ""
+"Confirma el reconocimiento antes de borrar los canales de webhook. No se "
+"realizó ningún cambio."
+
+#: src/Admin/OnboardingAdmin.php:343
 msgid "Confirm the acknowledgement before rolling back. No change was made."
 msgstr ""
-"Confirma el reconocimiento antes de revertir. No se realizó ningún "
-"cambio."
+"Confirma el reconocimiento antes de revertir. No se realizó ningún cambio."
 
 #: src/Admin/SecurityHeadersAdmin.php:278
 #: src/Admin/SecurityHeadersAdmin.php:654
@@ -718,7 +741,7 @@ msgstr "ID del usuario actual (contexto): %s"
 msgid "Contextual current user login: %s"
 msgstr "Login del usuario actual (contexto): %s"
 
-#: src/Admin/OnboardingAdmin.php:170
+#: src/Admin/OnboardingAdmin.php:219
 msgid "Control"
 msgstr "Control"
 
@@ -813,7 +836,7 @@ msgstr ""
 "Modo actual: proxy de confianza sin una dirección de cliente que se pueda "
 "resolver. Solo se aplica la dimensión de identidad."
 
-#: src/Admin/OnboardingAdmin.php:170
+#: src/Admin/OnboardingAdmin.php:219
 msgid "Current state"
 msgstr "Estado actual"
 
@@ -829,14 +852,13 @@ msgstr ""
 msgid "Date: %s"
 msgstr "Fecha: %s"
 
-#: src/Admin/OnboardingAdmin.php:154
+#: src/Admin/OnboardingAdmin.php:203
 msgid ""
 "Diagnostics come first: review the Cerrojo diagnostics below before changing "
 "anything, and only turn on a control you understand."
 msgstr ""
-"Primero los diagnósticos: revisa los diagnósticos de Cerrojo que "
-"aparecen a continuación antes de cambiar nada y activa solo un control "
-"que entiendas."
+"Primero los diagnósticos: revisa los diagnósticos de Cerrojo que aparecen a "
+"continuación antes de cambiar nada y activa solo un control que entiendas."
 
 #: src/Admin/SecurityHeadersAdmin.php:408
 msgid "Different"
@@ -904,12 +926,12 @@ msgstr "Desactivar selección"
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:220
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
 #: src/Admin/SecurityHeadersAdmin.php:280
 #: src/Admin/SecurityHeadersAdmin.php:290
-#: src/Admin/WebhookChannelsAdmin.php:139 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/WebhookChannelsAdmin.php:162 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Disabled"
 msgstr "Desactivado"
 
@@ -957,7 +979,7 @@ msgstr ""
 "reactivación posterior. Elimina la opción guardada para quitar la "
 "configuración por completo."
 
-#: src/Admin/WebhookChannelsAdmin.php:142
+#: src/Admin/WebhookChannelsAdmin.php:165
 msgid ""
 "Each alert makes one POST attempt per channel with a 10 s timeout and no "
 "retries. A 2xx answer means the endpoint accepted the request, not that a "
@@ -1048,19 +1070,19 @@ msgstr "Activar línea base de cabeceras de seguridad"
 msgid "Enable selected"
 msgstr "Activar selección"
 
-#: src/Admin/WebhookChannelsAdmin.php:157
+#: src/Admin/WebhookChannelsAdmin.php:180
 msgid "Enable webhook channels"
 msgstr "Activar canales de webhook"
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:220
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
 #: src/Admin/SecurityHeadersAdmin.php:280
 #: src/Admin/SecurityHeadersAdmin.php:290
-#: src/Admin/WebhookChannelsAdmin.php:139 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/WebhookChannelsAdmin.php:162 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Enabled"
 msgstr "Activado"
 
@@ -1166,7 +1188,7 @@ msgstr ""
 "reporta como eliminada: así es como se reporta un borrado total del conjunto "
 "vigilado."
 
-#: src/Admin/WebhookChannelsAdmin.php:190
+#: src/Admin/WebhookChannelsAdmin.php:243
 msgid ""
 "Every webhook channel line must be valid (type | target | credential). No "
 "change was made."
@@ -1178,11 +1200,15 @@ msgstr ""
 msgid "Failed attempts"
 msgstr "Intentos fallidos"
 
+#: src/Admin/OnboardingAdmin.php:333
+msgid "Failed controls: %s."
+msgstr "Controles fallidos: %s."
+
 #: src/Admin/LoginProtectionAdmin.php:118
 msgid "Failure thresholds"
 msgstr "Umbrales de fallos"
 
-#: src/Admin/FileIntegrityAdmin.php:177
+#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:372
 #: src/Security/FileIntegrityAlertPolicy.php:339
 msgid "File change tripwire"
 msgstr "Alarma de cambios de archivos"
@@ -1255,7 +1281,7 @@ msgstr "Prueba de HSTS de 24 horas"
 msgid "HTTP %s"
 msgstr "HTTP %s"
 
-#: src/Security/OnboardingPolicy.php:123
+#: src/Admin/OnboardingAdmin.php:366 src/Security/OnboardingPolicy.php:123
 msgid "HTTP security header baseline"
 msgstr "Línea base de cabeceras de seguridad HTTP"
 
@@ -1329,6 +1355,14 @@ msgstr ""
 "Reconozco que esta política puede romper el comportamiento del sitio y que "
 "he validado una vía de reversión."
 
+#: src/Admin/WebhookChannelsAdmin.php:203
+msgid ""
+"I understand that clearing removes every stored webhook channel and disables "
+"webhook delivery."
+msgstr ""
+"Entiendo que borrar elimina todos los canales de webhook almacenados y "
+"desactiva la entrega de webhooks."
+
 #: src/Admin/LoginProtectionAdmin.php:154
 msgid ""
 "I understand that legitimate users, especially behind shared proxies, can be "
@@ -1339,7 +1373,7 @@ msgstr ""
 "pueden quedar bloqueados temporalmente. Puedo desactivar la Protección de "
 "inicio de sesión desde esta página para detener su aplicación futura."
 
-#: src/Admin/OnboardingAdmin.php:203
+#: src/Admin/OnboardingAdmin.php:252
 msgid ""
 "I understand that rolling back disables every Cerrojo control on this site, "
 "including controls I enabled myself, while recipients, baselines and stored "
@@ -1347,8 +1381,7 @@ msgid ""
 msgstr ""
 "Entiendo que revertir desactiva todos los controles de Cerrojo en este "
 "sitio, incluidos los controles que yo activé, mientras que los "
-"destinatarios, las líneas base y los resultados almacenados se "
-"conservan."
+"destinatarios, las líneas base y los resultados almacenados se conservan."
 
 #: src/Admin/RestRouteControlsAdmin.php:196
 msgid ""
@@ -1421,7 +1454,8 @@ msgstr "Última"
 msgid "Legacy cross-domain policy denial"
 msgstr "Denegación de la política heredada de dominios cruzados"
 
-#: src/Admin/LoginProtectionAdmin.php:115 src/Security/OnboardingPolicy.php:113
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:364
+#: src/Security/OnboardingPolicy.php:113
 msgid "Login Protection"
 msgstr "Protección de inicio de sesión"
 
@@ -1617,8 +1651,8 @@ msgstr "Sin política CSP "
 msgid ""
 "No Cerrojo security header is currently configured, so no request was made."
 msgstr ""
-"Actualmente no hay ninguna cabecera de seguridad de Cerrojo "
-"configurada, por lo que no se realizó ninguna petición."
+"Actualmente no hay ninguna cabecera de seguridad de Cerrojo configurada, por "
+"lo que no se realizó ninguna petición."
 
 #: src/Admin/SecurityHeadersAdmin.php:740
 msgid ""
@@ -1733,7 +1767,7 @@ msgstr ""
 "hay nada que mostrar. Eso no es prueba de que los archivos del núcleo no se "
 "hayan modificado."
 
-#: src/Admin/WebhookChannelsAdmin.php:193
+#: src/Admin/WebhookChannelsAdmin.php:246
 msgid ""
 "No webhook channel is saved, so no test message was sent. Add and save at "
 "least one valid channel first."
@@ -1794,20 +1828,24 @@ msgstr ""
 "de estas entradas; desde cualquier otro par se ignoran por completo. Las "
 "entradas guardadas se cuentan pero no se muestran."
 
-#: src/Admin/WebhookChannelsAdmin.php:160
+#: src/Admin/WebhookChannelsAdmin.php:183
 msgid ""
 "One channel per line: type | target | credential. Types: slack, discord, "
 "telegram, json. The credential is the Telegram bot token and is empty for "
 "the other types. Channel targets must use https. At most 8 channels; blank "
-"lines are ignored and fields are trimmed. Saving replaces the whole list, "
-"and saved endpoints and tokens are never displayed here."
+"lines are ignored and fields are trimmed. Saving with at least one channel "
+"line replaces the whole list; leaving it empty keeps the stored channels and "
+"only applies the enable checkbox. Use the clear form to erase stored "
+"channels. Saved endpoints and tokens are never displayed here."
 msgstr ""
 "Un canal por línea: tipo | destino | credencial. Tipos: slack, discord, "
 "telegram, json. La credencial es el token del bot de Telegram y queda vacía "
 "para los demás tipos. Los destinos de canal deben usar https. Como máximo 8 "
 "canales; las líneas en blanco se ignoran y los campos se recortan. Guardar "
-"reemplaza toda la lista, y los endpoints y tokens guardados nunca se "
-"muestran aquí."
+"con al menos una línea de canal reemplaza toda la lista; dejarla vacía "
+"conserva los canales almacenados y solo aplica la casilla de activación. Usa "
+"el formulario de borrado para eliminar los canales almacenados. Los "
+"endpoints y tokens guardados nunca se muestran aquí."
 
 #: src/Admin/CoreIntegrityAdmin.php:167
 msgid ""
@@ -1870,6 +1908,10 @@ msgstr "Abrir Site Health de WordPress"
 msgid "Opener isolation"
 msgstr "Aislamiento de opener"
 
+#: src/Admin/OnboardingAdmin.php:367
+msgid "Optional HTTP security header groups"
+msgstr "Grupos opcionales de cabeceras de seguridad HTTP"
+
 #: src/Admin/OutdatedSoftwareAdmin.php:189
 msgid "Outdated"
 msgstr "Desactualizado"
@@ -1925,7 +1967,7 @@ msgstr ""
 "Los ajustes de alertas por correo de actividad de plugins ya estaban en el "
 "estado solicitado."
 
-#: src/Admin/PluginActivityAlertAdmin.php:104
+#: src/Admin/OnboardingAdmin.php:371 src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Security/PluginActivityAlertPolicy.php:122
 msgid "Plugin activity email alerts"
 msgstr "Alertas por correo de actividad de plugins"
@@ -1968,7 +2010,7 @@ msgstr ""
 "plugins y los temas instalados y almacena una instantánea. No se instala, "
 "actualiza ni elimina nada."
 
-#: src/Admin/OnboardingAdmin.php:152
+#: src/Admin/OnboardingAdmin.php:201
 msgid "Quick setup"
 msgstr "Configuración rápida"
 
@@ -1999,7 +2041,7 @@ msgstr "API REST"
 msgid "REST Exposure Findings"
 msgstr "Hallazgos de exposición REST"
 
-#: src/Admin/RestRouteControlsAdmin.php:142
+#: src/Admin/OnboardingAdmin.php:368 src/Admin/RestRouteControlsAdmin.php:142
 msgid "REST Route Controls"
 msgstr "Controles de rutas REST"
 
@@ -2113,11 +2155,11 @@ msgstr ""
 msgid "Role: administrator"
 msgstr "Rol: administrador"
 
-#: src/Admin/OnboardingAdmin.php:199 src/Admin/OnboardingAdmin.php:204
+#: src/Admin/OnboardingAdmin.php:248 src/Admin/OnboardingAdmin.php:253
 msgid "Roll back all Cerrojo controls"
 msgstr "Revertir todos los controles de Cerrojo"
 
-#: src/Admin/OnboardingAdmin.php:200
+#: src/Admin/OnboardingAdmin.php:249
 msgid ""
 "Rollback disables every Cerrojo control on this site: the file editor lock, "
 "Login Protection, XML-RPC Pingback Protection, the security headers baseline "
@@ -2126,26 +2168,26 @@ msgid ""
 "surfaces, baselines, stored results and metrics are kept, and no option is "
 "deleted. It never touches WordPress core, other files or other plugins."
 msgstr ""
-"La reversión desactiva todos los controles de Cerrojo en este sitio: "
-"el bloqueo del editor de archivos, la Protección de inicio de sesión, "
-"la Protección de pingback de XML-RPC, la línea base de cabeceras de "
-"seguridad y cada grupo opcional de cabeceras, los bloqueos de rutas "
-"REST, las herramientas de envío de alertas, la alarma de cambios de "
-"archivos y los canales de webhook. Los destinatarios, las superficies "
-"vigiladas, las líneas base, los resultados almacenados y las métricas "
-"se conservan, y no se elimina ninguna opción. Nunca toca el núcleo de "
-"WordPress, otros archivos ni otros plugins."
+"La reversión desactiva todos los controles de Cerrojo en este sitio: el "
+"bloqueo del editor de archivos, la Protección de inicio de sesión, la "
+"Protección de pingback de XML-RPC, la línea base de cabeceras de seguridad y "
+"cada grupo opcional de cabeceras, los bloqueos de rutas REST, las "
+"herramientas de envío de alertas, la alarma de cambios de archivos y los "
+"canales de webhook. Los destinatarios, las superficies vigiladas, las líneas "
+"base, los resultados almacenados y las métricas se conservan, y no se "
+"elimina ninguna opción. Nunca toca el núcleo de WordPress, otros archivos ni "
+"otros plugins."
 
-#: src/Admin/OnboardingAdmin.php:258
+#: src/Admin/OnboardingAdmin.php:316
 msgid ""
 "Rollback: %1$d changed, %2$d unchanged, %3$d failed. Recipients, watched "
 "surfaces, baselines, stored results and every stored option were kept; a "
 "control that failed keeps its prior state."
 msgstr ""
-"Reversión: %1$d cambiados, %2$d sin cambios, %3$d fallidos. Se "
-"conservaron los destinatarios, las superficies vigiladas, las líneas "
-"base, los resultados almacenados y todas las opciones almacenadas; un "
-"control que falló mantiene su estado anterior."
+"Reversión: %1$d cambiados, %2$d sin cambios, %3$d fallidos. Se conservaron "
+"los destinatarios, las superficies vigiladas, las líneas base, los "
+"resultados almacenados y todas las opciones almacenadas; un control que "
+"falló mantiene su estado anterior."
 
 #: src/Admin/RestRouteControlsAdmin.php:211
 msgid "Route templates"
@@ -2206,7 +2248,7 @@ msgstr "Guardar los ajustes de alertas de actividad de plugins"
 msgid "Save trusted proxies"
 msgstr "Guardar proxys de confianza"
 
-#: src/Admin/WebhookChannelsAdmin.php:162
+#: src/Admin/WebhookChannelsAdmin.php:185
 msgid "Save webhook channel settings"
 msgstr "Guardar ajustes de canales de webhook"
 
@@ -2247,7 +2289,7 @@ msgstr "Seleccionado"
 msgid "Selected (stale)"
 msgstr "Seleccionado (obsoleto)"
 
-#: src/Admin/WebhookChannelsAdmin.php:169
+#: src/Admin/WebhookChannelsAdmin.php:192
 msgid "Send test"
 msgstr "Enviar prueba"
 
@@ -2270,7 +2312,7 @@ msgstr ""
 "resultado de la alerta almacenado, y la aceptación por parte del transporte "
 "de correo no es prueba de entrega."
 
-#: src/Admin/WebhookChannelsAdmin.php:171
+#: src/Admin/WebhookChannelsAdmin.php:194
 msgid ""
 "Sends one test message (event test) to every saved channel and reports the "
 "outcome. It saves nothing, and nothing is sent while disabled."
@@ -2407,17 +2449,17 @@ msgstr "Estado: %s"
 msgid "Stored route count:"
 msgstr "Número de rutas almacenadas:"
 
-#: src/Admin/OnboardingAdmin.php:246
+#: src/Admin/OnboardingAdmin.php:308
 msgid ""
 "Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d "
 "failed. Nothing outside the suggested set was changed; a control that failed "
 "keeps its prior state."
 msgstr ""
-"Configuración sugerida: %1$d de %2$d controles aplicados, %3$d sin "
-"cambios, %4$d fallidos. No se cambió nada fuera del conjunto sugerido; "
-"un control que falló mantiene su estado anterior."
+"Configuración sugerida: %1$d de %2$d controles aplicados, %3$d sin cambios, "
+"%4$d fallidos. No se cambió nada fuera del conjunto sugerido; un control que "
+"falló mantiene su estado anterior."
 
-#: src/Admin/OnboardingAdmin.php:169
+#: src/Admin/OnboardingAdmin.php:218
 msgid "Suggested safe configuration"
 msgstr "Configuración segura sugerida"
 
@@ -2492,7 +2534,7 @@ msgstr ""
 "Correo de prueba: el transporte de correo generó un error al enviar el "
 "mensaje."
 
-#: src/Security/WebhookChannelsPolicy.php:174
+#: src/Security/WebhookChannelsPolicy.php:202
 msgid ""
 "Test webhook message from Cerrojo Security Toolkit on %1$s at %2$s. A 2xx "
 "answer means the endpoint accepted the request, not that a person read it."
@@ -2501,7 +2543,7 @@ msgstr ""
 "Una respuesta 2xx significa que el endpoint aceptó la petición, no que una "
 "persona la haya leído."
 
-#: src/Admin/WebhookChannelsAdmin.php:194
+#: src/Admin/WebhookChannelsAdmin.php:247
 msgid ""
 "Test webhook: every configured channel answered with a 2xx status. A 2xx "
 "answer means the endpoint accepted the request, not that a person read it."
@@ -2510,7 +2552,7 @@ msgstr ""
 "respuesta 2xx significa que el endpoint aceptó la petición, no que una "
 "persona la haya leído."
 
-#: src/Admin/WebhookChannelsAdmin.php:196
+#: src/Admin/WebhookChannelsAdmin.php:249
 msgid ""
 "Test webhook: no configured channel answered with a 2xx status. The request "
 "was not accepted; no retry is attempted."
@@ -2518,7 +2560,7 @@ msgstr ""
 "Webhook de prueba: ningún canal configurado respondió con un estado 2xx. La "
 "petición no fue aceptada; no se intenta ningún reintento."
 
-#: src/Admin/WebhookChannelsAdmin.php:195
+#: src/Admin/WebhookChannelsAdmin.php:248
 msgid ""
 "Test webhook: some configured channels answered with a 2xx status and others "
 "failed. A 2xx answer means the endpoint accepted the request, not that a "
@@ -2810,12 +2852,12 @@ msgstr ""
 #: src/Admin/CoreIntegrityAdmin.php:358
 #: src/Admin/CriticalSettingsAlertAdmin.php:184
 #: src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764
-#: src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:270
+#: src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:345
 #: src/Admin/OutdatedSoftwareAdmin.php:339
 #: src/Admin/PluginActivityAlertAdmin.php:174
 #: src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281
 #: src/Admin/SecurityHeadersAdmin.php:731
-#: src/Admin/WebhookChannelsAdmin.php:198 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/WebhookChannelsAdmin.php:251 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr "No se pudo verificar la petición. No se realizó ningún cambio."
 
@@ -2828,10 +2870,10 @@ msgstr "La petición debe usar POST. No se realizó ningún cambio."
 #: src/Admin/AdministratorAccountAlertAdmin.php:175
 #: src/Admin/CoreIntegrityAdmin.php:357
 #: src/Admin/CriticalSettingsAlertAdmin.php:183
-#: src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:269
+#: src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:344
 #: src/Admin/OutdatedSoftwareAdmin.php:338
 #: src/Admin/PluginActivityAlertAdmin.php:173
-#: src/Admin/WebhookChannelsAdmin.php:197
+#: src/Admin/WebhookChannelsAdmin.php:250
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 "La petición estaba malformada o no usó POST. No se realizó ningún cambio."
@@ -2901,11 +2943,11 @@ msgstr ""
 "El comando de integridad de archivos solicitado no está admitido. No se "
 "realizó ningún cambio."
 
-#: src/Admin/OnboardingAdmin.php:271
+#: src/Admin/OnboardingAdmin.php:346
 msgid "The requested onboarding command is not supported. No change was made."
 msgstr ""
-"El comando de configuración inicial solicitado no está admitido. No "
-"se realizó ningún cambio."
+"El comando de configuración inicial solicitado no está admitido. No se "
+"realizó ningún cambio."
 
 #: src/Admin/OutdatedSoftwareAdmin.php:340
 msgid ""
@@ -2936,7 +2978,7 @@ msgstr ""
 "El objetivo de cabeceras de seguridad solicitado no está admitido. No se "
 "realizó ningún cambio."
 
-#: src/Admin/WebhookChannelsAdmin.php:199
+#: src/Admin/WebhookChannelsAdmin.php:252
 msgid ""
 "The requested webhook channel target or command is not supported. No change "
 "was made."
@@ -2990,17 +3032,18 @@ msgstr ""
 
 #: src/Admin/FileEditorAdmin.php:116
 msgid ""
-"The runtime DISALLOW_FILE_EDIT definition is global to the whole "
-"installation, so on a network it applies to every site. Without an external "
-"definition in wp-config.php it disappears when the plugin is disabled or "
-"deleted. Because the Cerrojo preference is stored per site, enabling it on "
-"another site changes nothing on this one."
+"The runtime DISALLOW_FILE_EDIT definition applies to requests of the site "
+"where the Cerrojo preference is enabled; unless wp-config.php defines it "
+"externally, the definition disappears when the plugin is disabled or "
+"deleted. On a network each site stores its own preference, so enabling it on "
+"another site changes nothing on this one. No configuration file is edited."
 msgstr ""
-"La definición en tiempo de ejecución de DISALLOW_FILE_EDIT es global "
-"para toda la instalación, por lo que en una red se aplica a todos los "
-"sitios. Sin una definición externa en wp-config.php, desaparece cuando "
-"el plugin se desactiva o se elimina. Como la preferencia de Cerrojo se "
-"almacena por sitio, activarla en otro sitio no cambia nada en este."
+"La definición en tiempo de ejecución de DISALLOW_FILE_EDIT se aplica a las "
+"peticiones del sitio donde está activada la preferencia de Cerrojo; salvo "
+"que wp-config.php la defina externamente, la definición desaparece cuando el "
+"plugin se desactiva o se elimina. En una red cada sitio almacena su propia "
+"preferencia, así que activarla en otro sitio no cambia nada en este. No se "
+"edita ningún archivo de configuración."
 
 #: src/Admin/FileIntegrityAdmin.php:445
 msgid "The scan could not run, so no comparison happened."
@@ -3068,7 +3111,7 @@ msgstr ""
 "espera que el siguiente pase de hashing vuelva a hashear todos los archivos "
 "vigilados."
 
-#: src/Admin/OnboardingAdmin.php:155
+#: src/Admin/OnboardingAdmin.php:204
 msgid ""
 "The suggested safe configuration only turns on reversible controls: the "
 "WordPress file editor lock, Login Protection, XML-RPC Pingback Protection "
@@ -3078,14 +3121,13 @@ msgid ""
 "administrator: they need recipients, endpoints or rules only you can decide."
 msgstr ""
 "La configuración segura sugerida solo activa controles reversibles: el "
-"bloqueo del editor de archivos de WordPress, la Protección de inicio "
-"de sesión, la Protección de pingback de XML-RPC y la línea base de "
-"cabeceras de seguridad HTTP. Cada uno se puede desactivar de nuevo "
-"desde su propio panel o con la reversión global. Las herramientas de "
-"envío de alertas, los canales de webhook, el bloqueo de rutas REST y "
-"la alarma de cambios de archivos quedan a decisión del administrador: "
-"necesitan destinatarios, puntos de conexión o reglas que solo tú "
-"puedes decidir."
+"bloqueo del editor de archivos de WordPress, la Protección de inicio de "
+"sesión, la Protección de pingback de XML-RPC y la línea base de cabeceras de "
+"seguridad HTTP. Cada uno se puede desactivar de nuevo desde su propio panel "
+"o con la reversión global. Las herramientas de envío de alertas, los canales "
+"de webhook, el bloqueo de rutas REST y la alarma de cambios de archivos "
+"quedan a decisión del administrador: necesitan destinatarios, puntos de "
+"conexión o reglas que solo tú puedes decidir."
 
 #: src/Cli/CerrojoCli.php:216 src/Cli/CerrojoCli.php:222
 msgid "The tripwire cycle could not be completed."
@@ -3270,7 +3312,7 @@ msgstr ""
 msgid "This is one request made by this server, not by a browser."
 msgstr "Esta es una petición realizada por este servidor, no por un navegador."
 
-#: src/Admin/WebhookChannelsAdmin.php:141
+#: src/Admin/WebhookChannelsAdmin.php:164
 msgid ""
 "This opt-in, per-site tool delivers alert-tool events and tripwire findings "
 "to Slack, Discord, Telegram and a generic JSON endpoint you configure. No "
@@ -3373,8 +3415,7 @@ msgstr "Actualización de transporte/contenido"
 #: src/Cli/CerrojoCli.php:208
 msgid "Tripwire alerting is disabled; nothing was run."
 msgstr ""
-"Las alertas de la alarma de cambios están desactivadas; no se ejecutó "
-"nada."
+"Las alertas de la alarma de cambios están desactivadas; no se ejecutó nada."
 
 #: src/Admin/LoginProtectionAdmin.php:187
 msgid "Trusted proxies"
@@ -3384,15 +3425,15 @@ msgstr "Proxys de confianza"
 msgid "Trusted proxy addresses or ranges (one per line):"
 msgstr "Direcciones o rangos de proxys de confianza (uno por línea):"
 
-#: src/Admin/OnboardingAdmin.php:188
+#: src/Admin/OnboardingAdmin.php:237
 msgid ""
 "Turns on only the suggested controls above that are still disabled; controls "
 "that are already enabled are left as they are. Nothing outside the suggested "
 "set is changed."
 msgstr ""
-"Activa solo los controles sugeridos anteriores que aún están "
-"desactivados; los controles que ya están activados se dejan como "
-"están. No se cambia nada fuera del conjunto sugerido."
+"Activa solo los controles sugeridos anteriores que aún están desactivados; "
+"los controles que ya están activados se dejan como están. No se cambia nada "
+"fuera del conjunto sugerido."
 
 #: src/Admin/CriticalSettingsAlertAdmin.php:127
 msgid "URL Change Alert settings"
@@ -3408,6 +3449,7 @@ msgid "URL Change Alert settings were updated."
 msgstr "Los ajustes de alertas de cambio de URL se han actualizado."
 
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
+#: src/Admin/OnboardingAdmin.php:370
 #: src/Security/CriticalSettingsAlertPolicy.php:120
 msgid "URL Change Alerts"
 msgstr "Alertas de cambio de URL"
@@ -3438,8 +3480,8 @@ msgstr "Plugin sin nombre"
 #: src/Security/AlertTestMailSender.php:69
 #: src/Security/AlertTestMailSender.php:74
 #: src/Security/PluginActivityAlertPolicy.php:231
-#: src/Security/WebhookChannelsPolicy.php:261
-#: src/Security/WebhookChannelsPolicy.php:266
+#: src/Security/WebhookChannelsPolicy.php:289
+#: src/Security/WebhookChannelsPolicy.php:294
 msgid "Unnamed site"
 msgstr "Sitio sin nombre"
 
@@ -3490,34 +3532,50 @@ msgstr ""
 msgid "Watched surfaces"
 msgstr "Superficies vigiladas"
 
-#: src/Admin/WebhookChannelsAdmin.php:156
+#: src/Admin/WebhookChannelsAdmin.php:179
 msgid "Webhook channel settings"
 msgstr "Ajustes de canales de webhook"
 
-#: src/Admin/WebhookChannelsAdmin.php:189
+#: src/Admin/WebhookChannelsAdmin.php:241
 msgid "Webhook channel settings were already in the requested state."
 msgstr "Los ajustes de canales de webhook ya estaban en el estado solicitado."
 
-#: src/Admin/WebhookChannelsAdmin.php:188
+#: src/Admin/WebhookChannelsAdmin.php:238
 msgid ""
-"Webhook channel settings were saved. Saving replaces the whole list; "
+"Webhook channel settings were saved. The stored channel list was replaced; "
 "configured endpoints and tokens are counted per type and are never displayed."
 msgstr ""
-"Los ajustes de canales de webhook se guardaron. Guardar reemplaza toda la "
-"lista; los endpoints y tokens configurados se cuentan por tipo y nunca se "
-"muestran."
+"Los ajustes de canales de webhook se guardaron. La lista de canales "
+"almacenada se reemplazó; los endpoints y tokens configurados se cuentan por "
+"tipo y nunca se muestran."
 
-#: src/Admin/WebhookChannelsAdmin.php:139
+#: src/Admin/WebhookChannelsAdmin.php:239
+msgid ""
+"Webhook channel settings were updated. The stored channel list was kept "
+"because the channels textarea was empty."
+msgstr ""
+"Los ajustes de canales de webhook se actualizaron. La lista de canales "
+"almacenada se conservó porque el área de texto de canales estaba vacía."
+
+#: src/Admin/OnboardingAdmin.php:373 src/Admin/WebhookChannelsAdmin.php:162
 msgid "Webhook channels"
 msgstr "Canales de webhook"
 
-#: src/Admin/WebhookChannelsAdmin.php:192
+#: src/Admin/WebhookChannelsAdmin.php:245
 msgid ""
 "Webhook channels are disabled, so no test message was sent. Nothing is sent "
 "while disabled."
 msgstr ""
 "Los canales de webhook están desactivados, así que no se envió ningún "
 "mensaje de prueba. No se envía nada mientras estén desactivados."
+
+#: src/Admin/WebhookChannelsAdmin.php:240
+msgid ""
+"Webhook channels were cleared and delivery was disabled. No stored endpoint "
+"or token remains."
+msgstr ""
+"Los canales de webhook se borraron y la entrega se desactivó. No queda "
+"ningún endpoint ni token almacenado."
 
 #: src/Security/WebhookSender.php:236
 msgid "Webhook request failed."
@@ -3620,7 +3678,7 @@ msgstr ""
 "WordPress no pudo guardar los ajustes de alertas por correo electrónico de "
 "actividad de plugins. Puede que el estado anterior permanezca."
 
-#: src/Admin/WebhookChannelsAdmin.php:191
+#: src/Admin/WebhookChannelsAdmin.php:244
 msgid ""
 "WordPress could not save the webhook channel settings. The prior state may "
 "remain."
@@ -3643,7 +3701,8 @@ msgstr ""
 "WordPress no guardó todos los cambios de este guardado. Todo ajuste que no "
 "se pudo guardar conserva su valor anterior."
 
-#: src/Admin/FileEditorAdmin.php:87 src/Security/OnboardingPolicy.php:108
+#: src/Admin/FileEditorAdmin.php:87 src/Admin/OnboardingAdmin.php:363
+#: src/Security/OnboardingPolicy.php:108
 msgid "WordPress file editor lock"
 msgstr "Bloqueo del editor de archivos de WordPress"
 
@@ -3651,7 +3710,8 @@ msgstr "Bloqueo del editor de archivos de WordPress"
 msgid "WordPress version recorded:"
 msgstr "Versión de WordPress registrada:"
 
-#: src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:118
+#: src/Admin/OnboardingAdmin.php:365 src/Admin/XmlRpcPingbackAdmin.php:91
+#: src/Security/OnboardingPolicy.php:118
 msgid "XML-RPC Pingback Protection"
 msgstr "Protección de pingback de XML-RPC"
 
@@ -3676,12 +3736,12 @@ msgstr "No tienes permiso para gestionar Cerrojo Security Toolkit."
 #: src/Admin/CoreIntegrityAdmin.php:360
 #: src/Admin/CriticalSettingsAlertAdmin.php:186
 #: src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766
-#: src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:272
+#: src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:347
 #: src/Admin/OutdatedSoftwareAdmin.php:341
 #: src/Admin/PluginActivityAlertAdmin.php:176
 #: src/Admin/RestRouteControlsAdmin.php:283
 #: src/Admin/SecurityHeadersAdmin.php:742
-#: src/Admin/WebhookChannelsAdmin.php:200 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/WebhookChannelsAdmin.php:253 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 "No tienes permiso para realizar esta acción. No se ha hecho ningún cambio."
