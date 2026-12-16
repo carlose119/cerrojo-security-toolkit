@@ -1,0 +1,355 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BastionSecurityWP\Tests\Unit;
+
+use BastionSecurityWP\Security\WebhookChannelsPolicy;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+final class WebhookChannelsPolicyTest extends TestCase
+{
+    private const SLACK_URL = 'https://hooks.slack.com/services/test-hook/placeholder/not-a-real-webhook';
+    private const DISCORD_URL = 'https://discord.com/api/webhooks/test-hook/placeholder';
+    private const JSON_URL = 'https://monitor.example.test/hooks/cerrojo';
+    private const TELEGRAM_CHAT = '-1001234567890';
+    private const TELEGRAM_TOKEN = '7:placeholder_token_value_test';
+
+    public function testDefaultsAreDisabledWithNoChannelsAndZeroCounts(): void
+    {
+        $harness = $this->policy();
+
+        self::assertSame('bastion_security_wp_webhook_channels', WebhookChannelsPolicy::OPTION_NAME);
+        self::assertSame(
+            ['schema' => 1, 'enabled' => false, 'channels' => []],
+            $harness['policy']->state(),
+        );
+        self::assertFalse($harness['policy']->isEnabled());
+        self::assertSame(
+            ['slack' => 0, 'discord' => 0, 'telegram' => 0, 'json' => 0],
+            $harness['policy']->describe(),
+        );
+    }
+
+    public function testValidLinesForEveryTypeAreTrimmedNormalizedAndStoredTogether(): void
+    {
+        $harness = $this->policy();
+        $lines = implode("\n", [
+            '  slack | ' . self::SLACK_URL . '  ',
+            '',
+            'discord | ' . self::DISCORD_URL . ' | ',
+            'json | ' . self::JSON_URL,
+            'telegram | ' . self::TELEGRAM_CHAT . ' | ' . self::TELEGRAM_TOKEN . ' ',
+            '   ',
+        ]);
+
+        self::assertSame('saved', $harness['policy']->setConfiguration(true, $lines));
+
+        $expected = [
+            'schema' => 1,
+            'enabled' => true,
+            'channels' => [
+                ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+                ['type' => 'discord', 'target' => self::DISCORD_URL, 'credential' => ''],
+                ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+                ['type' => 'telegram', 'target' => self::TELEGRAM_CHAT, 'credential' => self::TELEGRAM_TOKEN],
+            ],
+        ];
+        self::assertSame($expected, $harness['option']);
+        self::assertSame($expected, $harness['policy']->state());
+        self::assertTrue($harness['policy']->isEnabled());
+        self::assertSame(
+            ['slack' => 1, 'discord' => 1, 'telegram' => 1, 'json' => 1],
+            $harness['policy']->describe(),
+        );
+        $counts = json_encode($harness['policy']->describe(), JSON_THROW_ON_ERROR);
+        foreach ([self::SLACK_URL, self::DISCORD_URL, self::JSON_URL, self::TELEGRAM_CHAT, self::TELEGRAM_TOKEN] as $secret) {
+            self::assertStringNotContainsString($secret, $counts);
+        }
+    }
+
+    public function testEachTypeRejectsInvalidTargetsSchemesCredentialsAndBoundsWithoutWriting(): void
+    {
+        $invalidLines = [
+            'slack | http://hooks.slack.com/services/x',
+            'slack | https://hooks.slack.example.test/services/x',
+            'slack | https://hooks.slack.com.evil.test/services/x',
+            'slack | https://user@hooks.slack.com/services/x',
+            'slack | ' . self::SLACK_URL . ' | unexpected',
+            'slack | https://hooks.slack.com/' . str_repeat('a', 500),
+            'discord | http://discord.com/api/webhooks/1/abc',
+            'discord | https://discord.com/channels/1/abc',
+            'discord | https://discord.com/api/webhooks',
+            'discord | https://evil.test/api/webhooks/1/abc',
+            'discord | ' . self::DISCORD_URL . ' | unexpected',
+            'json | http://monitor.example.test/hook',
+            'json | https://',
+            'json | ftp://monitor.example.test/hook',
+            'json | ' . self::JSON_URL . ' | unexpected',
+            'json | https://monitor.example.test/' . str_repeat('a', 500),
+            'telegram | abc | ' . self::TELEGRAM_TOKEN,
+            'telegram | @bad-chat! | ' . self::TELEGRAM_TOKEN,
+            'telegram | 123456789012345678901 | ' . self::TELEGRAM_TOKEN,
+            'telegram | 123 | not-a-token',
+            'telegram | 123 | 123456789:short',
+            'telegram | 123 |',
+            'slack | ' . self::SLACK_URL . ' | extra | field',
+            'slack',
+            'unknown | ' . self::SLACK_URL,
+        ];
+
+        foreach ($invalidLines as $line) {
+            $harness = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => [
+                ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+            ]]);
+            $before = $harness['option'];
+
+            self::assertSame('invalid_channels', $harness['policy']->setConfiguration(true, $line), $line);
+            self::assertSame($before, $harness['option'], $line);
+            self::assertSame(0, $harness['writes'], $line);
+        }
+    }
+
+    public function testMalformedEnabledOrLinesArgumentsAreRefusedFailClosed(): void
+    {
+        foreach ([
+            ['1', 'json | ' . self::JSON_URL],
+            [true, ['json | ' . self::JSON_URL]],
+            [null, 'json | ' . self::JSON_URL],
+        ] as [$enabled, $lines]) {
+            $harness = $this->policy();
+
+            self::assertSame('invalid_channels', $harness['policy']->setConfiguration($enabled, $lines));
+            self::assertSame(0, $harness['writes']);
+            self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $harness['option']);
+        }
+    }
+
+    public function testAtMostEightChannelsAreAccepted(): void
+    {
+        $eight = implode("\n", array_map(
+            static fn (int $index): string => 'json | https://monitor.example.test/hook' . $index,
+            range(1, 8),
+        ));
+        $nine = $eight . "\njson | https://monitor.example.test/hook9";
+
+        $harness = $this->policy();
+        self::assertSame('saved', $harness['policy']->setConfiguration(true, $eight));
+        self::assertCount(8, $harness['option']['channels']);
+
+        $rejected = $this->policy();
+        self::assertSame('invalid_channels', $rejected['policy']->setConfiguration(true, $nine));
+        self::assertSame(0, $rejected['writes']);
+    }
+
+    public function testSaveReplacesTheWholeListAndIdenticalSavesAreUnchanged(): void
+    {
+        $harness = $this->policy();
+
+        self::assertSame('saved', $harness['policy']->setConfiguration(true, 'json | ' . self::JSON_URL));
+        self::assertSame('unchanged', $harness['policy']->setConfiguration(true, 'json | ' . self::JSON_URL));
+        self::assertSame(1, $harness['writes']);
+
+        self::assertSame('saved', $harness['policy']->setConfiguration(true, 'telegram | ' . self::TELEGRAM_CHAT . ' | ' . self::TELEGRAM_TOKEN));
+        self::assertSame([
+            'schema' => 1,
+            'enabled' => true,
+            'channels' => [
+                ['type' => 'telegram', 'target' => self::TELEGRAM_CHAT, 'credential' => self::TELEGRAM_TOKEN],
+            ],
+        ], $harness['option']);
+        self::assertSame(2, $harness['writes']);
+
+        self::assertSame('saved', $harness['policy']->setConfiguration(false, 'telegram | ' . self::TELEGRAM_CHAT . ' | ' . self::TELEGRAM_TOKEN));
+        self::assertFalse($harness['option']['enabled']);
+    }
+
+    public function testWriteFailureIsReportedAndLeavesTheStoredOptionUntouched(): void
+    {
+        $harness = $this->policy(writeSucceeds: false);
+
+        self::assertSame('write_failed', $harness['policy']->setConfiguration(true, 'json | ' . self::JSON_URL));
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $harness['option']);
+        self::assertSame(1, $harness['writes']);
+    }
+
+    public function testMalformedStoredConfigurationReadsAsAbsentAndDisabledWithoutThrowing(): void
+    {
+        $malformed = [
+            null,
+            'not an array',
+            ['schema' => 2, 'enabled' => true, 'channels' => []],
+            ['schema' => 1, 'enabled' => 'yes', 'channels' => []],
+            ['schema' => 1, 'enabled' => true, 'channels' => 'none'],
+            ['schema' => 1, 'enabled' => true, 'channels' => [['type' => 'json', 'target' => 'http://example.test', 'credential' => '']]],
+            ['schema' => 1, 'enabled' => true, 'channels' => [['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => 'unexpected']]],
+            ['schema' => 1, 'enabled' => true, 'channels' => array_fill(0, 9, ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''])],
+            ['schema' => 1, 'enabled' => true, 'channels' => [['type' => 'json', 'target' => self::JSON_URL]]],
+        ];
+
+        foreach ($malformed as $stored) {
+            $harness = $this->policy($stored);
+
+            self::assertSame(
+                ['schema' => 1, 'enabled' => false, 'channels' => []],
+                $harness['policy']->state(),
+                var_export($stored, true),
+            );
+            self::assertFalse($harness['policy']->isEnabled());
+            self::assertSame('disabled', $harness['policy']->notify('test', 'hello'));
+            self::assertSame([], $harness['requests']);
+        }
+
+        $throwing = $this->policy(readThrows: true);
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $throwing['policy']->state());
+        self::assertSame('disabled', $throwing['policy']->notify('test', 'hello'));
+        self::assertSame([], $throwing['requests']);
+    }
+
+    public function testNotifyMakesZeroRequestsWhileDisabledOrWithNoChannels(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+
+        $disabled = $this->policy(['schema' => 1, 'enabled' => false, 'channels' => $channels]);
+        self::assertSame('disabled', $disabled['policy']->notify('file_integrity_tripwire', 'findings'));
+        self::assertSame([], $disabled['requests']);
+
+        $noChannels = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => []]);
+        self::assertSame('no_channels', $noChannels['policy']->notify('file_integrity_tripwire', 'findings'));
+        self::assertSame([], $noChannels['requests']);
+    }
+
+    public function testNotifyAttemptsEveryChannelOnceAndReportsSent(): void
+    {
+        $channels = [
+            ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+            ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+        ];
+        $harness = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels]);
+
+        self::assertSame('sent', $harness['policy']->notify('file_integrity_tripwire', "Changed: plugins/a.php\nAdded: 0"));
+
+        self::assertCount(2, $harness['requests']);
+        self::assertSame(self::SLACK_URL, $harness['requests'][0]['url']);
+        self::assertSame(self::JSON_URL, $harness['requests'][1]['url']);
+        $json = json_decode($harness['requests'][1]['args']['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('file_integrity_tripwire', $json['event']);
+        self::assertSame("Changed: plugins/a.php\nAdded: 0", $json['text']);
+        $slack = json_decode($harness['requests'][0]['args']['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame("Changed: plugins/a.php\nAdded: 0", $slack['text']);
+    }
+
+    public function testNotifyReportsPartialAndFailedFromPerChannelOutcomes(): void
+    {
+        $channels = [
+            ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+            ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+        ];
+        $responder = static function (string $url): array {
+            return str_contains($url, 'hooks.slack.com')
+                ? ['response' => ['code' => 200]]
+                : ['response' => ['code' => 500]];
+        };
+
+        $partial = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels], responder: $responder);
+        self::assertSame('partial', $partial['policy']->notify('plugin_activity', 'hello'));
+        self::assertCount(2, $partial['requests']);
+
+        $failed = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static fn (): array => ['response' => ['code' => 500]],
+        );
+        self::assertSame('failed', $failed['policy']->notify('plugin_activity', 'hello'));
+        self::assertCount(2, $failed['requests'], 'Every configured channel is attempted once, even after a failure.');
+
+        $throws = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static function (): never {
+                throw new RuntimeException('private transport detail');
+            },
+        );
+        self::assertSame('failed', $throws['policy']->notify('plugin_activity', 'hello'));
+        self::assertCount(2, $throws['requests']);
+    }
+
+    public function testSendTestSendsEventTestToEveryConfiguredChannelWithTheSameOutcomeCodes(): void
+    {
+        $channels = [
+            ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+            ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+        ];
+        $enabled = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels]);
+
+        self::assertSame('sent', $enabled['policy']->sendTest());
+        self::assertCount(2, $enabled['requests']);
+        $body = json_decode($enabled['requests'][0]['args']['body'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame('test', $body['event']);
+        self::assertStringContainsString('test', strtolower($body['text']));
+        self::assertSame('https://example.test/', $body['site']);
+        self::assertSame(1738500006, $body['timestamp']);
+        self::assertStringNotContainsString(self::JSON_URL, $body['text']);
+
+        $disabled = $this->policy(['schema' => 1, 'enabled' => false, 'channels' => $channels]);
+        self::assertSame('disabled', $disabled['policy']->sendTest());
+        self::assertSame([], $disabled['requests']);
+
+        $noChannels = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => []]);
+        self::assertSame('no_channels', $noChannels['policy']->sendTest());
+        self::assertSame([], $noChannels['requests']);
+
+        $failed = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static fn (): array => ['response' => ['code' => 500]],
+        );
+        self::assertSame('failed', $failed['policy']->sendTest());
+    }
+
+    /** @return array<string, mixed> */
+    private function &policy(
+        mixed $option = ['schema' => 1, 'enabled' => false, 'channels' => []],
+        bool $writeSucceeds = true,
+        bool $readThrows = false,
+        ?callable $responder = null,
+    ): array {
+        $state = [
+            'option' => $option,
+            'writes' => 0,
+            'requests' => [],
+        ];
+        $policy = new WebhookChannelsPolicy(
+            static function () use (&$state, $readThrows): mixed {
+                if ($readThrows) {
+                    throw new RuntimeException('private stored option detail');
+                }
+
+                return $state['option'];
+            },
+            static function (array $value) use (&$state, $writeSucceeds): bool {
+                $state['writes']++;
+                if (! $writeSucceeds) {
+                    return false;
+                }
+                $state['option'] = $value;
+
+                return true;
+            },
+            static function (string $url, array $args) use (&$state, $responder): mixed {
+                $state['requests'][] = ['url' => $url, 'args' => $args];
+
+                return $responder !== null ? $responder($url, $args) : ['response' => ['code' => 200]];
+            },
+            static fn (): string => 'https://example.test/',
+            static fn (): int => 1738500006,
+            static fn (): string => 'Example Site',
+        );
+        $state['policy'] = $policy;
+        $result = [];
+        foreach ($state as $key => &$value) {
+            $result[$key] =& $value;
+        }
+        unset($value);
+
+        return $result;
+    }
+}

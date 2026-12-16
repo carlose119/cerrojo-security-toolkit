@@ -120,6 +120,7 @@ final class FileIntegrityAlertPolicy
     private Closure $siteName;
 
     /** @var Closure(string, string): void */
+    private Closure $notifyWebhooks;
 
     /** @var Closure(): string */
     private Closure $contentDir;
@@ -144,6 +145,7 @@ final class FileIntegrityAlertPolicy
         ?callable $clock = null,
         ?callable $dispatch = null,
         ?callable $siteName = null,
+        ?callable $notifyWebhooks = null,
         ?callable $contentDir = null,
         ?callable $readContent = null,
         ?callable $heuristic = null,
@@ -157,6 +159,7 @@ final class FileIntegrityAlertPolicy
             \do_action($hook, $payload);
         });
         $this->siteName = Closure::fromCallable($siteName ?? static fn (): string => (string) \wp_specialchars_decode((string) \get_bloginfo('name'), ENT_QUOTES));
+        $this->notifyWebhooks = Closure::fromCallable($notifyWebhooks ?? static function (string $event, string $text): void {});
         $this->contentDir = Closure::fromCallable($contentDir ?? static fn (): string => \defined('WP_CONTENT_DIR') ? (string) \constant('WP_CONTENT_DIR') : '');
         $this->readContent = Closure::fromCallable($readContent ?? static function (string $path): ?string {
             try {
@@ -1003,6 +1006,14 @@ final class FileIntegrityAlertPolicy
             $delivered = false;
         }
 
+        // After the email attempt, delivered or not: a throwing seam must never
+        // alter the stored result, the email behavior or the return value.
+        try {
+            ($this->notifyWebhooks)('file_integrity_tripwire', $message);
+        } catch (Throwable) {
+            // The webhook hand-off is optional; its failure never changes the tripwire cycle.
+        }
+
         return $delivered;
     }
 
@@ -1053,6 +1064,12 @@ final class FileIntegrityAlertPolicy
             ($this->mail)($config['recipients'], $subject, $message);
         } catch (Throwable) {
             // A failed untrusted-baseline alert does not change the refused cycle.
+        }
+
+        try {
+            ($this->notifyWebhooks)('file_integrity_tripwire', $message);
+        } catch (Throwable) {
+            // The webhook hand-off is optional; its failure never changes the refused cycle.
         }
     }
 

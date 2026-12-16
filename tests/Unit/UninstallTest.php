@@ -34,6 +34,7 @@ final class UninstallTest extends TestCase
         'bastion_security_wp_security_header_groups',
         'bastion_security_wp_security_headers',
         'bastion_security_wp_security_headers_last_verification',
+        'bastion_security_wp_webhook_channels',
         'bastion_security_wp_xmlrpc_pingback_protection',
     ];
 
@@ -69,7 +70,7 @@ final class UninstallTest extends TestCase
 
         self::assertSame(self::PINNED_OPTIONS, $names);
         self::assertSame(array_values(array_unique($names)), $names, 'Duplicate removal target.');
-        self::assertCount(20, $names);
+        self::assertCount(21, $names);
     }
 
     public function testOptionInventoryExcludesForeignAndUnpersistedIdentifiers(): void

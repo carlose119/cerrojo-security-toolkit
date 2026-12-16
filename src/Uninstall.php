@@ -51,6 +51,7 @@ final class Uninstall
         'bastion_security_wp_security_header_groups',
         'bastion_security_wp_security_headers',
         'bastion_security_wp_security_headers_last_verification',
+        'bastion_security_wp_webhook_channels',
         'bastion_security_wp_xmlrpc_pingback_protection',
     ];
 

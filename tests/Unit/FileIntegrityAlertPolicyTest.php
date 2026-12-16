@@ -1475,6 +1475,119 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertCount(3, $mails, 'Returning to a state alerts again: the dedupe is per state, not per mail body.');
     }
 
+    public function testTripwireFindingsCallWebhookSeamOnceAfterTheEmailAttemptWithEventNameAndAlertText(): void
+    {
+        $webhooks = [];
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            notifyWebhooks: static function (string $event, string $text) use (&$webhooks): void {
+                $webhooks[] = [$event, $text];
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status']);
+        self::assertCount(1, $mails);
+        self::assertCount(1, $webhooks);
+        self::assertSame('file_integrity_tripwire', $webhooks[0][0]);
+        self::assertSame($mails[0]['message'], $webhooks[0][1]);
+
+        $this->store = [];
+        $failedWebhooks = [];
+        $failedMails = [];
+        $failing = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $failedMails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            mailResult: false,
+            notifyWebhooks: static function (string $event, string $text) use (&$failedWebhooks): void {
+                $failedWebhooks[] = [$event, $text];
+            },
+        );
+
+        $failedResult = $failing->check();
+
+        self::assertSame('mail_failed', $failedResult['status']);
+        self::assertCount(1, $failedMails);
+        self::assertCount(1, $failedWebhooks, 'The webhook seam is called whether mail was accepted or not.');
+        self::assertSame('file_integrity_tripwire', $failedWebhooks[0][0]);
+        self::assertSame($failedMails[0]['message'], $failedWebhooks[0][1]);
+        self::assertCount(1, $failedResult['pending']);
+    }
+
+    public function testThrowingWebhookSeamNeverAltersTheStoredResultOrEmailBehavior(): void
+    {
+        $calls = 0;
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            notifyWebhooks: static function (string $event, string $text) use (&$calls): void {
+                $calls++;
+                throw new \RuntimeException('private webhook failure');
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame(1, $calls);
+        self::assertCount(1, $mails);
+        self::assertSame('checked', $result['status']);
+        self::assertSame(1, $result['notified']);
+        self::assertSame($result, $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME]);
+        self::assertSame(['plugins/a.php' => self::HASH_B], $this->storedBaseline()['files']);
+    }
+
+    public function testSendTestEmailDoesNotCallTheWebhookSeam(): void
+    {
+        $webhooks = [];
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            notifyWebhooks: static function (string $event, string $text) use (&$webhooks): void {
+                $webhooks[] = [$event, $text];
+            },
+        );
+
+        self::assertSame('accepted', $policy->sendTestEmail());
+        self::assertSame([], $webhooks);
+    }
+
+    public function testUntrustedBaselineAlertAlsoReachesTheWebhookSeamOnce(): void
+    {
+        $mails = [];
+        $webhooks = [];
+        $this->seedManifest(['plugins/a.php' => self::HASH_A]);
+        $this->store[FileIntegrityBaseline::OPTION_NAME]['files']['plugins/a.php'] = str_repeat('d', 64);
+
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $mails,
+            notifyWebhooks: static function (string $event, string $text) use (&$webhooks): void {
+                $webhooks[] = [$event, $text];
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('baseline_tampered', $result['status']);
+        self::assertCount(1, $mails);
+        self::assertCount(1, $webhooks);
+        self::assertSame('file_integrity_tripwire', $webhooks[0][0]);
+        self::assertSame($mails[0]['message'], $webhooks[0][1]);
+    }
+
     private function policy(
         array $scanFiles,
         bool $enabled,
@@ -1487,6 +1600,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         ?callable $dispatch = null,
         bool $mailThrows = false,
         ?callable $siteName = null,
+        ?callable $notifyWebhooks = null,
         ?callable $contentDir = null,
         ?callable $readContent = null,
         ?callable $heuristic = null,
@@ -1574,6 +1688,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 $dispatched[] = ['hook' => $hook, 'payload' => $payload];
             },
             siteName: $siteName ?? static fn (): string => 'Example Site',
+            notifyWebhooks: $notifyWebhooks,
             contentDir: $contentDir,
             readContent: $readContent,
             heuristic: $heuristic,

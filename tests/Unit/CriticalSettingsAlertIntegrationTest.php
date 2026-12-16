@@ -14,7 +14,7 @@ final class CriticalSettingsAlertIntegrationTest extends TestCase
 
         self::assertStringContainsString('use BastionSecurityWP\\Admin\\CriticalSettingsAlertAdmin;', $source);
         self::assertStringContainsString('use BastionSecurityWP\\Security\\CriticalSettingsAlertPolicy;', $source);
-        self::assertStringContainsString('$criticalSettingsAlertPolicy = new CriticalSettingsAlertPolicy();', $source);
+        self::assertStringContainsString('$criticalSettingsAlertPolicy = new CriticalSettingsAlertPolicy(notifyWebhooks: $webhookChannelsPolicy->notify(...));', $source);
         self::assertStringContainsString('$criticalSettingsAlertAdmin = new CriticalSettingsAlertAdmin($criticalSettingsAlertPolicy);', $source);
         self::assertStringContainsString("add_action('update_option_home', \$criticalSettingsAlertPolicy->onOptionUpdated(...), 10, 3)", $source);
         self::assertStringContainsString("add_action('update_option_siteurl', \$criticalSettingsAlertPolicy->onOptionUpdated(...), 10, 3)", $source);

@@ -15,6 +15,7 @@ use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
 use BastionSecurityWP\Admin\RestExposurePanel;
 use BastionSecurityWP\Admin\SecurityDashboard;
 use BastionSecurityWP\Admin\SecurityHeadersAdmin;
+use BastionSecurityWP\Admin\WebhookChannelsAdmin;
 use BastionSecurityWP\Admin\XmlRpcPingbackAdmin;
 use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
@@ -23,6 +24,7 @@ use BastionSecurityWP\Security\FileEditorPolicy;
 use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
+use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
 use BastionSecurityWP\Security\XmlRpcPingbackPolicy;
@@ -56,9 +58,10 @@ final class Bootstrap
         $fileEditorPolicy->enforce();
         $securityHeadersPolicy = new SecurityHeadersPolicy();
         $loginProtectionPolicy = new LoginProtectionPolicy();
-        $pluginActivityAlertPolicy = new PluginActivityAlertPolicy();
-        $administratorAccountAlertPolicy = new AdministratorAccountAlertPolicy();
-        $criticalSettingsAlertPolicy = new CriticalSettingsAlertPolicy();
+        $webhookChannelsPolicy = new WebhookChannelsPolicy();
+        $pluginActivityAlertPolicy = new PluginActivityAlertPolicy(notifyWebhooks: $webhookChannelsPolicy->notify(...));
+        $administratorAccountAlertPolicy = new AdministratorAccountAlertPolicy(notifyWebhooks: $webhookChannelsPolicy->notify(...));
+        $criticalSettingsAlertPolicy = new CriticalSettingsAlertPolicy(notifyWebhooks: $webhookChannelsPolicy->notify(...));
         $xmlRpcPingbackPolicy = new XmlRpcPingbackPolicy();
         $restRouteControlsPolicy = new RestRouteControlsPolicy();
         $restRouteCatalog = new RestRouteCatalog();
@@ -99,13 +102,14 @@ final class Bootstrap
             // holds the baseline the panel captures into.
             $fileIntegrityScanner = new FileIntegrityScanner();
             $fileIntegrityBaseline = new FileIntegrityBaseline();
-            $fileIntegrityPolicy = new FileIntegrityAlertPolicy($fileIntegrityBaseline, $fileIntegrityScanner->scan(...));
+            $fileIntegrityPolicy = new FileIntegrityAlertPolicy($fileIntegrityBaseline, $fileIntegrityScanner->scan(...), notifyWebhooks: $webhookChannelsPolicy->notify(...));
             $fileIntegrityAdmin = new FileIntegrityAdmin(
                 $fileIntegrityPolicy,
                 $fileIntegrityBaseline,
                 $fileIntegrityScanner->scan(...),
             );
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
+            $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $dashboard = new SecurityDashboard(
                 $siteHealth,
                 $fileEditorAdmin,
@@ -119,6 +123,7 @@ final class Bootstrap
                 restExposurePanel: $restExposurePanel,
                 fileIntegrityAdmin: $fileIntegrityAdmin,
                 coreIntegrityAdmin: $coreIntegrityAdmin,
+                webhookChannelsAdmin: $webhookChannelsAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -155,6 +160,7 @@ final class Bootstrap
             \add_action('admin_post_' . SecurityHeadersAdmin::POST_ACTION, $securityHeadersAdmin->handleRequest(...));
             \add_action('admin_post_' . FileIntegrityAdmin::POST_ACTION, $fileIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
+            \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a
                 // cycle would still hash every watched file and write a result nobody
