@@ -11,6 +11,7 @@ use BastionSecurityWP\Admin\FileIntegrityAdmin;
 use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
 use BastionSecurityWP\Admin\LoginProtectionAdmin;
+use BastionSecurityWP\Admin\OutdatedSoftwareAdmin;
 use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
 use BastionSecurityWP\Admin\RestExposurePanel;
 use BastionSecurityWP\Admin\SecurityDashboard;
@@ -24,6 +25,7 @@ use BastionSecurityWP\Security\FileEditorPolicy;
 use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
+use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
@@ -110,6 +112,7 @@ final class Bootstrap
             );
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
+            $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
             $dashboard = new SecurityDashboard(
                 $siteHealth,
                 $fileEditorAdmin,
@@ -124,6 +127,7 @@ final class Bootstrap
                 fileIntegrityAdmin: $fileIntegrityAdmin,
                 coreIntegrityAdmin: $coreIntegrityAdmin,
                 webhookChannelsAdmin: $webhookChannelsAdmin,
+                outdatedSoftwareAdmin: $outdatedSoftwareAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -161,6 +165,7 @@ final class Bootstrap
             \add_action('admin_post_' . FileIntegrityAdmin::POST_ACTION, $fileIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
+            \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a
                 // cycle would still hash every watched file and write a result nobody
