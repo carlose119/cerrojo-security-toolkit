@@ -36,6 +36,7 @@ final class SecurityDashboard
         private readonly ?CoreIntegrityAdmin $coreIntegrityAdmin = null,
         private readonly ?WebhookChannelsAdmin $webhookChannelsAdmin = null,
         private readonly ?OutdatedSoftwareAdmin $outdatedSoftwareAdmin = null,
+        private readonly ?OnboardingAdmin $onboardingAdmin = null,
     ) {
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->adminUrl = Closure::fromCallable($adminUrl ?? static fn (string $path): string => \admin_url($path));
@@ -88,6 +89,7 @@ final class SecurityDashboard
         $coreIntegrityNotice = $this->queryToken(CoreIntegrityAdmin::NOTICE_QUERY);
         $webhookChannelsNotice = $this->queryToken(WebhookChannelsAdmin::NOTICE_QUERY);
         $outdatedSoftwareNotice = $this->queryToken(OutdatedSoftwareAdmin::NOTICE_QUERY);
+        $onboardingNotice = $this->queryToken(OnboardingAdmin::NOTICE_QUERY);
 
         echo '<div class="wrap bastion-security-dashboard"><h1>' . \esc_html__('Cerrojo Security Toolkit', 'cerrojo-security-toolkit') . '</h1>';
         $this->renderTabs($tab);
@@ -115,6 +117,7 @@ final class SecurityDashboard
             $this->fileIntegrityAdmin?->renderToolSection($fileIntegrityNotice);
             $this->coreIntegrityAdmin?->renderToolSection($coreIntegrityNotice);
         } else {
+            $this->onboardingAdmin?->renderToolSection($onboardingNotice);
             $this->renderOverview();
             $this->outdatedSoftwareAdmin?->renderToolSection($outdatedSoftwareNotice);
         }
