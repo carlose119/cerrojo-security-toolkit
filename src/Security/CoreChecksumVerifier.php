@@ -57,6 +57,8 @@ final class CoreChecksumVerifier
     /** Each stored list is bounded; the category total keeps the real count. */
     public const MAX_LIST_ENTRIES = 50;
     /** The option-based lock that keeps two verification runs from overlapping. */
+    /** Seconds after which a stranded lock is treated as stale and replaced by a new run. */
+    public const LOCK_STALE_SECONDS = 600;
     public const LOCK_OPTION = 'bastion_security_wp_core_integrity_lock';
 
     public const STATUS_CHECKED = 'checked';
@@ -177,13 +179,8 @@ final class CoreChecksumVerifier
      */
     public function run(): array
     {
-        try {
-            $held = ($this->lockRead)(self::LOCK_OPTION);
-        } catch (Throwable) {
-            $held = null;
-        }
-
-        if ($held !== false && $held !== null && $held !== '') {
+        $held = $this->lockHeld();
+        if (is_string($held) && $held !== '') {
             return ['status' => self::STATUS_BUSY];
         }
 
@@ -199,16 +196,70 @@ final class CoreChecksumVerifier
         }
     }
 
+    /**
+     * The lock value when it is live, or null when it is absent, empty, or has
+     * gone stale. A lock acquired longer than LOCK_STALE_SECONDS ago belongs to
+     * a run that can no longer release it (a fatal error, a timeout kill or a
+     * process kill never reach the finally block), so it is treated as stale:
+     * the new run deletes it before taking a fresh token, which restores the
+     * baseline behavior where a crashed run's transient expired on its own.
+     */
+    private function lockHeld(): ?string
+    {
+        try {
+            $held = ($this->lockRead)(self::LOCK_OPTION);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! is_string($held) || $held === '') {
+            return null;
+        }
+
+        try {
+            $age = ($this->clock)() - self::lockAcquiredAt($held);
+        } catch (Throwable) {
+            $age = 0;
+        }
+
+        if (is_int($age) && $age > self::LOCK_STALE_SECONDS) {
+            try {
+                ($this->lockRelease)(self::LOCK_OPTION, $held);
+            } catch (Throwable) {
+            }
+
+            return null;
+        }
+
+        return $held;
+    }
+
+    /** Seconds since the epoch when this lock token was taken. */
+    private static function lockAcquiredAt(string $token): int
+    {
+        $dash = strrpos($token, '-');
+        if ($dash === false || ! preg_match('~^\d+$~', substr($token, $dash + 1))) {
+            return 0;
+        }
+
+        return (int) substr($token, $dash + 1);
+    }
+
     /** A fresh ownership token for one run, or null when it cannot be generated. */
     private function newToken(): ?string
     {
         try {
+            $now = ($this->clock)();
             $token = \bin2hex(\random_bytes(16));
         } catch (Throwable) {
             return null;
         }
 
-        return is_string($token) && $token !== '' ? $token : null;
+        if (! is_int($now) || $now < 1) {
+            $now = 0;
+        }
+
+        return is_string($token) && $token !== '' ? $token . '-' . (string) $now : null;
     }
 
     /**
