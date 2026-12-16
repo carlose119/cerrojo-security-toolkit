@@ -483,6 +483,83 @@ final class CriticalSettingsAlertPolicyTest extends TestCase
         self::assertSame(0, $harness['recordWrites']);
     }
 
+    public function testRealAlertEventCallsWebhookSeamOnceAfterEmailWithEventNameAndAlertText(): void
+    {
+        $webhooks = [];
+        $harness = $this->policy(
+            ['schema_version' => 1, 'enabled' => true, 'recipients' => ['alerts@example.test']],
+            notifyWebhooks: static function (string $event, string $text) use (&$webhooks): void {
+                $webhooks[] = [$event, $text];
+            },
+        );
+
+        $harness['policy']->onOptionUpdated('https://old.example.test', 'https://new.example.test', 'home');
+
+        self::assertCount(1, $harness['mail']);
+        self::assertCount(1, $webhooks);
+        self::assertSame('url_change', $webhooks[0][0]);
+        self::assertSame($harness['mail'][0][2], $webhooks[0][1]);
+
+        $failedMail = [];
+        $failing = $this->policy(
+            ['schema_version' => 1, 'enabled' => true, 'recipients' => ['alerts@example.test']],
+            mailResults: [false],
+            notifyWebhooks: static function (string $event, string $text) use (&$failedMail): void {
+                $failedMail[] = [$event, $text];
+            },
+        );
+        $failing['policy']->onOptionUpdated('https://old.example.test', 'https://new.example.test', 'siteurl');
+        self::assertCount(1, $failing['mail']);
+        self::assertCount(1, $failedMail, 'The webhook seam is called whether mail was accepted or not.');
+        self::assertSame('url_change', $failedMail[0][0]);
+        self::assertSame(['schema_version' => 1, 'result' => 'refused', 'at' => 1738500006, 'accepted' => 0, 'refused' => 1, 'errored' => 0], $failing['record']);
+
+        $disabledWebhooks = [];
+        $disabled = $this->policy(
+            ['schema_version' => 1, 'enabled' => false, 'recipients' => ['alerts@example.test']],
+            notifyWebhooks: static function (string $event, string $text) use (&$disabledWebhooks): void {
+                $disabledWebhooks[] = [$event, $text];
+            },
+        );
+        $disabled['policy']->onOptionUpdated('https://old.example.test', 'https://new.example.test', 'home');
+        self::assertSame([], $disabled['mail']);
+        self::assertSame([], $disabledWebhooks, 'A disabled policy has no alert event to forward.');
+    }
+
+    public function testThrowingWebhookSeamNeverAltersTheStoredResultOrEmailBehavior(): void
+    {
+        $calls = 0;
+        $harness = $this->policy(
+            ['schema_version' => 1, 'enabled' => true, 'recipients' => ['one@example.test', 'two@example.test']],
+            mailResults: [true, false],
+            notifyWebhooks: static function (string $event, string $text) use (&$calls): void {
+                $calls++;
+                throw new RuntimeException('private webhook failure');
+            },
+        );
+
+        $harness['policy']->onOptionUpdated('https://old.example.test', 'https://new.example.test', 'home');
+
+        self::assertSame(1, $calls);
+        self::assertCount(2, $harness['mail']);
+        self::assertSame(1, $harness['recordWrites']);
+        self::assertSame(['schema_version' => 1, 'result' => 'mixed', 'at' => 1738500006, 'accepted' => 1, 'refused' => 1, 'errored' => 0], $harness['record']);
+    }
+
+    public function testSendTestEmailDoesNotCallTheWebhookSeam(): void
+    {
+        $webhooks = [];
+        $harness = $this->policy(
+            ['schema_version' => 1, 'enabled' => true, 'recipients' => ['alerts@example.test']],
+            notifyWebhooks: static function (string $event, string $text) use (&$webhooks): void {
+                $webhooks[] = [$event, $text];
+            },
+        );
+
+        self::assertSame('accepted', $harness['policy']->sendTestEmail());
+        self::assertSame([], $webhooks);
+    }
+
     /** @return array<string, mixed> */
     private function &policy(
         mixed $option = ['schema_version' => 1, 'enabled' => false, 'recipients' => []],
@@ -499,6 +576,7 @@ final class CriticalSettingsAlertPolicyTest extends TestCase
         bool $recordThrows = false,
         int $clockValue = 1738500006,
         ?callable $clock = null,
+        ?callable $notifyWebhooks = null,
     ): array {
         $state = ['option' => $option, 'writes' => 0, 'mail' => [], 'record' => null, 'recordWrites' => 0, 'mailResults' => $mailResults];
         $policy = new CriticalSettingsAlertPolicy(
@@ -543,6 +621,7 @@ final class CriticalSettingsAlertPolicyTest extends TestCase
                 return true;
             },
             clock: $clock ?? static fn (): int => $clockValue,
+            notifyWebhooks: $notifyWebhooks,
         );
         $state['policy'] = $policy;
         $result = [];

@@ -44,6 +44,7 @@ final class Uninstall
         'bastion_security_wp_file_integrity_surfaces',
         'bastion_security_wp_login_protection',
         'bastion_security_wp_login_protection_metrics',
+        'bastion_security_wp_outdated_software_report',
         'bastion_security_wp_plugin_activity_alert_result',
         'bastion_security_wp_plugin_activity_alerts',
         'bastion_security_wp_rest_route_controls',
@@ -51,6 +52,7 @@ final class Uninstall
         'bastion_security_wp_security_header_groups',
         'bastion_security_wp_security_headers',
         'bastion_security_wp_security_headers_last_verification',
+        'bastion_security_wp_webhook_channels',
         'bastion_security_wp_xmlrpc_pingback_protection',
     ];
 

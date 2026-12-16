@@ -28,6 +28,7 @@ final class AdministratorAccountAlertPolicy
     private Closure $siteName;
     private Closure $siteUrl;
     private Closure $timestamp;
+    private Closure $notifyWebhooks;
 
     public function __construct(
         ?callable $readOption = null,
@@ -42,6 +43,7 @@ final class AdministratorAccountAlertPolicy
         ?callable $readResultOption = null,
         ?callable $recordResult = null,
         ?callable $clock = null,
+        ?callable $notifyWebhooks = null,
     ) {
         $this->readOption = Closure::fromCallable($readOption ?? static fn (): mixed => \get_option(self::OPTION_NAME, null));
         $this->writeOption = Closure::fromCallable($writeOption ?? static fn (array $value): bool => \update_option(self::OPTION_NAME, $value));
@@ -55,6 +57,7 @@ final class AdministratorAccountAlertPolicy
         $this->readResultOption = Closure::fromCallable($readResultOption ?? static fn (): mixed => \get_option(self::RESULT_OPTION_NAME, null));
         $this->recordResult = Closure::fromCallable($recordResult ?? static fn (array $record): bool => \update_option(self::RESULT_OPTION_NAME, $record));
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => \time());
+        $this->notifyWebhooks = Closure::fromCallable($notifyWebhooks ?? static function (string $event, string $text): void {});
     }
 
     /** @return array{enabled: bool, recipients: list<string>} */
@@ -245,6 +248,14 @@ final class AdministratorAccountAlertPolicy
 
         if ($attempted > 0) {
             $this->recordCycleOutcome($accepted, $refused, $errored);
+        }
+
+        // After the email attempt, delivered or not: a throwing seam must never
+        // alter the stored result, the email behavior or the return value.
+        try {
+            ($this->notifyWebhooks)('administrator_account', $message);
+        } catch (Throwable) {
+            // The webhook hand-off is optional; its failure never changes the alert cycle.
         }
     }
 
