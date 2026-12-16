@@ -6,6 +6,7 @@ namespace BastionSecurityWP;
 
 use BastionSecurityWP\Admin\AdministratorAccountAlertAdmin;
 use BastionSecurityWP\Admin\CriticalSettingsAlertAdmin;
+use BastionSecurityWP\Admin\CoreIntegrityAdmin;
 use BastionSecurityWP\Admin\FileIntegrityAdmin;
 use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
@@ -19,6 +20,7 @@ use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
@@ -103,6 +105,7 @@ final class Bootstrap
                 $fileIntegrityBaseline,
                 $fileIntegrityScanner->scan(...),
             );
+            $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $dashboard = new SecurityDashboard(
                 $siteHealth,
                 $fileEditorAdmin,
@@ -115,6 +118,7 @@ final class Bootstrap
                 criticalSettingsAlertAdmin: $criticalSettingsAlertAdmin,
                 restExposurePanel: $restExposurePanel,
                 fileIntegrityAdmin: $fileIntegrityAdmin,
+                coreIntegrityAdmin: $coreIntegrityAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -150,6 +154,7 @@ final class Bootstrap
             \add_action('admin_post_' . CriticalSettingsAlertAdmin::POST_ACTION, $criticalSettingsAlertAdmin->handleRequest(...));
             \add_action('admin_post_' . SecurityHeadersAdmin::POST_ACTION, $securityHeadersAdmin->handleRequest(...));
             \add_action('admin_post_' . FileIntegrityAdmin::POST_ACTION, $fileIntegrityAdmin->handleRequest(...));
+            \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a
                 // cycle would still hash every watched file and write a result nobody

@@ -389,6 +389,55 @@ final class PluginActivityAlertPolicyTest extends TestCase
         self::assertSame(['schema_version' => 1, 'result' => 'refused', 'at' => 1738500006, 'accepted' => 0, 'refused' => 1, 'errored' => 0], $harness['record']);
     }
 
+    public function testSendTestEmailRefusesWithoutRecipientsWithoutCallingMail(): void
+    {
+        $harness = $this->policy(['enabled' => false, 'recipients' => []]);
+
+        self::assertSame('no_recipients', $harness['policy']->sendTestEmail());
+        self::assertSame([], $harness['mail']);
+        self::assertSame(0, $harness['writes']);
+        self::assertSame(0, $harness['recordWrites']);
+    }
+
+    public function testSendTestEmailReturnsTheTransportOutcomeAndLeavesStoredStateUntouched(): void
+    {
+        $record = ['schema_version' => 1, 'result' => 'accepted', 'at' => 1738500006, 'accepted' => 1, 'refused' => 0, 'errored' => 0];
+        foreach ([
+            [true, 'accepted'],
+            [false, 'not_accepted'],
+            ['throw', 'error'],
+        ] as [$mailOutcome, $expected]) {
+            $harness = $this->policy(
+                ['enabled' => true, 'recipients' => ['alerts@example.test']],
+                mailResults: [$mailOutcome],
+            );
+            $harness['record'] = $record;
+            $optionBefore = $harness['option'];
+
+            self::assertSame($expected, $harness['policy']->sendTestEmail());
+            self::assertCount(1, $harness['mail']);
+            self::assertSame('alerts@example.test', $harness['mail'][0][0]);
+            self::assertStringContainsString('Test email', $harness['mail'][0][1]);
+            self::assertStringContainsString('Plugin activity email alerts', $harness['mail'][0][1]);
+            self::assertStringContainsString('Acceptance by the mail transport does not prove delivery', $harness['mail'][0][2]);
+            self::assertSame($optionBefore, $harness['option']);
+            self::assertSame(0, $harness['writes']);
+            self::assertSame(0, $harness['recordWrites']);
+            self::assertSame($record, $harness['record']);
+        }
+    }
+
+    public function testSendTestEmailKeepsThePerRecipientSenderShape(): void
+    {
+        $harness = $this->policy(['enabled' => true, 'recipients' => ['one@example.test', 'two@example.test']]);
+
+        self::assertSame('accepted', $harness['policy']->sendTestEmail());
+        self::assertCount(2, $harness['mail']);
+        self::assertSame('one@example.test', $harness['mail'][0][0]);
+        self::assertSame('two@example.test', $harness['mail'][1][0]);
+        self::assertSame(0, $harness['recordWrites']);
+    }
+
     /** @return array<string, mixed> */
     private function &policy(
         mixed $option = ['enabled' => false, 'recipients' => []],

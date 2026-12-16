@@ -123,7 +123,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $harness = $this->admin();
 
             $_POST = [];
-            $harness['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'one@example.test', 'surfaces' => ['plugins', 'mu-plugins', 'themes']]));
+            $harness['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'one@example.test', 'surfaces' => ['plugins', 'mu-plugins', 'themes', 'uploads']]));
 
             $saved = $this->store[FileIntegrityAlertPolicy::OPTION_NAME] ?? null;
             self::assertIsArray($saved);
@@ -138,7 +138,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $harness = $this->admin(enabled: true);
 
             $_POST = [];
-            $harness['admin']->handle($this->payload('save', ['recipients' => 'admin@example.test', 'surfaces' => ['plugins', 'mu-plugins', 'themes']]));
+            $harness['admin']->handle($this->payload('save', ['recipients' => 'admin@example.test', 'surfaces' => ['plugins', 'mu-plugins', 'themes', 'uploads']]));
 
             $saved = $this->store[FileIntegrityAlertPolicy::OPTION_NAME] ?? null;
             self::assertIsArray($saved);
@@ -320,6 +320,49 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('plugins/a.php', $html);
             self::assertStringContainsString('Changed', $html);
             self::assertStringContainsString('not known yet', html_entity_decode($html));
+        }
+
+        public function testThePanelRendersTheCardStatusPillCountTilesAndFindingsTable(): void
+        {
+            $harness = $this->admin(
+                baselineFiles: ['plugins/a.php' => self::HASH_A],
+                scanFiles: ['plugins/a.php' => self::HASH_B],
+                enabled: true,
+            );
+            $harness['policy']->check();
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('<section id="bastion-file-integrity"', $html);
+            self::assertStringContainsString('<div class="bastion-card', $html, 'The tool renders inside cards.');
+            self::assertStringContainsString('<span class="bastion-pill bastion-pill--good">Enabled</span>', $html, 'The alerting state is stated once, in the header pill.');
+            self::assertStringNotContainsString('<p><strong>Status:</strong> Enabled</p>', $html, 'The redundant status sentence is gone from the card body.');
+            self::assertMatchesRegularExpression(
+                '/<span class="bastion-pill bastion-pill--code bastion-pill--(?:good|warn|critical|info|neutral)">[a-z_]+<\/span>/',
+                $html,
+                'The raw cycle status is rendered as a monospace pill with a tone.'
+            );
+            self::assertStringContainsString('<div class="bastion-stats">', $html, 'The cycle counts are stat tiles.');
+            self::assertStringContainsString('<span>Added</span><strong>0</strong>', $html);
+            self::assertStringContainsString('<span>Changed</span><strong>1</strong>', $html);
+            self::assertStringContainsString('<table class="bastion-table', $html, 'Findings render as a table.');
+            self::assertSame(substr_count($html, '<div'), substr_count($html, '</div>'), 'The card wrappers are balanced.');
+
+            $clean = $this->admin(
+                baselineFiles: ['plugins/a.php' => self::HASH_A],
+                scanFiles: ['plugins/a.php' => self::HASH_A],
+                enabled: true,
+            );
+            $clean['policy']->check();
+
+            ob_start();
+            $clean['admin']->renderToolSection();
+            $emptyHtml = (string) ob_get_clean();
+
+            self::assertStringContainsString('class="bastion-empty"', $emptyHtml, 'A cycle with no findings renders the empty state.');
+            self::assertStringContainsString('This cycle reported no individual findings against the baseline.', $emptyHtml);
         }
 
         public function testRenderingWithNoStoredResultSaysSoInsteadOfShowingZerosAsACleanSite(): void
@@ -600,7 +643,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('surfaces_required', $harness['redirects'][0], 'A save that selects no surface is refused with its own status.');
             self::assertArrayNotHasKey(FileIntegrityAlertPolicy::OPTION_NAME, $this->store, 'A refused surface selection writes nothing at all.');
 
-            $harness['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'one@example.test', 'surfaces' => ['uploads']]));
+            $harness['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'one@example.test', 'surfaces' => ['bogus']]));
             self::assertStringContainsString('surfaces_required', $harness['redirects'][1], 'Unknown surface names dropped to nothing are refused too.');
             self::assertArrayNotHasKey(FileIntegrityScanner::SURFACES_OPTION_NAME, $this->store);
         }
@@ -629,9 +672,9 @@ namespace BastionSecurityWP\Tests\Unit {
             ]));
             self::assertStringContainsString('surfaces_saved', $harness['redirects'][0]);
             self::assertSame(
-                ['plugins', 'themes'],
+                ['plugins', 'themes', 'uploads'],
                 $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] ?? null,
-                'Unknown names are dropped and the stored selection is the canonical subset.',
+                'Unknown names are dropped and the stored selection is the canonical subset, uploads included.',
             );
             self::assertTrue(($this->store[FileIntegrityAlertPolicy::OPTION_NAME] ?? [])['enabled'] ?? false, 'The alert configuration is still stored by the same save.');
 
@@ -646,7 +689,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertArrayNotHasKey(FileIntegrityScanner::SURFACES_OPTION_NAME, $this->store, 'A refused save does not store the selection either.');
         }
 
-        public function testThePanelRendersTheThreeSurfaceCheckboxesAndTheDeselectionLimit(): void
+        public function testThePanelRendersTheFourSurfaceCheckboxesAndTheDeselectionLimit(): void
         {
             $harness = $this->admin();
             $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins'];
@@ -657,11 +700,59 @@ namespace BastionSecurityWP\Tests\Unit {
 
             self::assertStringContainsString('name="surfaces[]" value="plugins" checked', $decoded, 'The stored selection is pre-checked.');
             self::assertStringContainsString('name="surfaces[]" value="mu-plugins"', $decoded);
+            self::assertStringContainsString('name="surfaces[]" value="uploads"', $decoded, 'uploads is one of the four selectable surfaces.');
             self::assertStringNotContainsString('name="surfaces[]" value="mu-plugins" checked', $decoded, 'An unselected surface renders unchecked.');
             self::assertStringNotContainsString('name="surfaces[]" value="themes" checked', $decoded, 'An unselected surface renders unchecked.');
+            self::assertStringNotContainsString('name="surfaces[]" value="uploads" checked', $decoded, 'An unselected uploads surface renders unchecked.');
             self::assertStringContainsString('Only the selected surfaces are enumerated, hashed and compared', $decoded);
             self::assertStringContainsString('its changes are not detected until it is selected again', $decoded, 'The panel states the deselection limit.');
             self::assertStringContainsString('a change made while it was deselected is reported when it is turned back on', $decoded, 'The panel states that stored hashes are kept across the deselection.');
+        }
+
+        public function testSavingUploadsStoresItAndTheCheckboxRoundTrips(): void
+        {
+            $harness = $this->admin();
+
+            $_POST = [];
+            $harness['admin']->handle($this->payload('save', [
+                'enabled' => '1',
+                'recipients' => 'one@example.test',
+                'surfaces' => ['plugins', 'uploads'],
+            ]));
+
+            self::assertStringContainsString('surfaces_saved', $harness['redirects'][0]);
+            self::assertSame(['plugins', 'uploads'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] ?? null, 'uploads is stored like any other surface.');
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('name="surfaces[]" value="uploads" checked', $decoded, 'A stored uploads selection renders checked.');
+            self::assertStringContainsString('name="surfaces[]" value="plugins" checked', $decoded);
+            self::assertStringNotContainsString('name="surfaces[]" value="themes" checked', $decoded);
+            self::assertStringNotContainsString('name="surfaces[]" value="mu-plugins" checked', $decoded);
+            self::assertStringContainsString('under plugins, uploads', $decoded, 'The introduction names uploads when it is watched.');
+        }
+
+        public function testThePanelStatesUploadsIsWatchedOnlyWhenCheckedAndOnlyForExecutableExtensions(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['uploads'];
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringNotContainsString(
+                'Uploads, WordPress core files, and files outside the watched extensions are not watched',
+                $decoded,
+                'The sentence that uploads is never watched must be gone.',
+            );
+            self::assertStringContainsString('Uploads is watched only when its surface is checked', $decoded, 'The panel states uploads is watched only when its surface is checked.');
+            self::assertStringContainsString('only for files with a watched executable extension', $decoded, 'The panel states only executable uploads are watched.');
+            self::assertStringContainsString('non-executable uploads files are not watched', $decoded, 'The panel states non-executable uploads are outside the tripwire.');
+            self::assertStringContainsString('WordPress core files are not watched by this tripwire', $decoded, 'The panel still states WordPress core files are not watched here.');
+            self::assertStringContainsString('name="surfaces[]" value="uploads" checked', $decoded);
         }
 
         public function testTheIntroductionNamesTheSurfacesCurrentlyWatched(): void
@@ -756,6 +847,209 @@ namespace BastionSecurityWP\Tests\Unit {
             );
         }
 
+        public function testTestCommandRequiresPostCapabilityTargetAllowlistAndItsOwnNonceWithoutMail(): void
+        {
+            foreach ([
+                ['GET', true, FileIntegrityAdmin::TARGET, true, 'invalid_request'],
+                ['POST', false, FileIntegrityAdmin::TARGET, true, 'forbidden'],
+                ['POST', true, 'wrong', true, 'invalid_command'],
+                ['POST', true, FileIntegrityAdmin::TARGET, false, 'invalid_nonce'],
+            ] as [$method, $authorized, $target, $nonceValid, $notice]) {
+                $harness = $this->admin(
+                    enabled: true,
+                    authorized: $authorized,
+                    nonceValid: $nonceValid,
+                    method: $method,
+                );
+                $harness['admin']->handle([
+                    'target' => $target,
+                    'command' => 'test',
+                    '_wpnonce' => 'valid',
+                ]);
+
+                self::assertSame([], $harness['mails']);
+                self::assertStringContainsString('bastion_file_integrity_notice=' . $notice, $harness['redirects'][0]);
+                if ($notice === 'invalid_nonce') {
+                    self::assertSame([FileIntegrityAdmin::nonceAction('test')], $harness['nonceActions']);
+                }
+            }
+            self::assertSame('bastion_security_wp_file_integrity_tools:file_integrity:test', FileIntegrityAdmin::nonceAction('test'));
+        }
+
+        public function testTestCommandRedirectsWithHonestOutcomeNoticesAndLeavesStoredStateUntouched(): void
+        {
+            foreach ([
+                'no_recipients' => [false, true, false, 0],
+                'accepted' => [true, true, false, 1],
+                'not_accepted' => [true, false, false, 1],
+                'error' => [true, true, true, 1],
+            ] as $notice => [$enabled, $mailResult, $mailThrows, $expectedMailCalls]) {
+                $harness = $this->admin(
+                    scanFiles: ['plugins/a.php' => self::HASH_A],
+                    enabled: $enabled,
+                    mailResult: $mailResult,
+                    mailThrows: $mailThrows,
+                );
+                $harness['policy']->check();
+                $storeBefore = $this->store;
+
+                $harness['admin']->handle($this->payload('test'));
+
+                self::assertStringContainsString('bastion_file_integrity_notice=' . $notice, $harness['redirects'][0], $notice);
+                self::assertSame([FileIntegrityAdmin::nonceAction('test')], $harness['nonceActions'], $notice);
+                self::assertSame(1, $harness['terminations'], $notice);
+                self::assertCount($expectedMailCalls, $harness['mails'], $notice);
+                if ($expectedMailCalls === 1) {
+                    self::assertSame(['admin@example.test'], $harness['mails'][0]['to']);
+                    self::assertStringContainsString('Test email', $harness['mails'][0]['subject']);
+                }
+                self::assertSame($storeBefore, $this->store, $notice . ' must leave the stored result, configuration and baseline untouched.');
+            }
+        }
+
+        public function testTheTestButtonAndNoticesAreRenderedHonestlyAndAllowlisted(): void
+        {
+            $harness = $this->admin(enabled: true);
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('Send test email', $html);
+            self::assertStringContainsString('name="command" value="test"', $html);
+            self::assertStringContainsString('value="nonce-for-' . esc_attr(FileIntegrityAdmin::nonceAction('test')) . '"', $html);
+            self::assertStringContainsString('does not change the stored alert result', $html);
+
+            foreach ([
+                'accepted' => ['success', 'Acceptance is not proof that the message reached its destination'],
+                'not_accepted' => ['warning', 'did not accept the message'],
+                'error' => ['error', 'raised an error'],
+                'no_recipients' => ['warning', 'Add and save at least one valid recipient first'],
+            ] as $notice => [$severity, $fragment]) {
+                ob_start();
+                $harness['admin']->renderToolSection($notice);
+                $noticeHtml = (string) ob_get_clean();
+
+                self::assertStringContainsString('notice notice-' . $severity, $noticeHtml, $notice);
+                self::assertStringContainsString($fragment, html_entity_decode($noticeHtml), $notice);
+            }
+
+            ob_start();
+            $harness['admin']->renderToolSection('private-error-details');
+            self::assertStringNotContainsString('private-error-details', (string) ob_get_clean());
+        }
+
+        public function testAnOverdueCycleRendersTheSchedulingWarningAt37HoursAndNotAt35Hours(): void
+        {
+            $checkedAt = 1_700_000_000;
+
+            $fresh = $this->admin(enabled: true, now: $checkedAt + (35 * 3600));
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+            ob_start();
+            $fresh['admin']->renderToolSection();
+            $freshDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringNotContainsString('WP-Cron', $freshDecoded, 'A cycle 35 hours old is not overdue.');
+            self::assertStringNotContainsString('hour(s) ago', $freshDecoded);
+            self::assertStringNotContainsString('wp cron event run', $freshDecoded);
+
+            $late = $this->admin(enabled: true, now: $checkedAt + (37 * 3600));
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+            ob_start();
+            $late['admin']->renderToolSection();
+            $lateDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('The last recorded check cycle happened 37 hour(s) ago', $lateDecoded);
+            self::assertStringContainsString('recorded on DATE-' . $checkedAt, $lateDecoded, 'The warning states the recorded date.');
+            self::assertStringContainsString('WP-Cron', $lateDecoded, 'The warning names the WP-Cron dependency.');
+            self::assertStringContainsString('only runs when the site receives traffic unless a real cron is configured', $lateDecoded);
+        }
+
+        public function testTheOverdueBoundaryIsExactly36HoursAndIsNotYetOverdue(): void
+        {
+            $checkedAt = 1_700_000_000;
+
+            $boundary = $this->admin(enabled: true, now: $checkedAt + FileIntegrityAdmin::OVERDUE_AFTER);
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+            ob_start();
+            $boundary['admin']->renderToolSection();
+            $boundaryDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertSame(129600, FileIntegrityAdmin::OVERDUE_AFTER, 'The threshold is 36 hours.');
+            self::assertStringNotContainsString('WP-Cron', $boundaryDecoded, 'Exactly 36 hours is not older than 36 hours, so no warning.');
+
+            $past = $this->admin(enabled: true, now: $checkedAt + FileIntegrityAdmin::OVERDUE_AFTER + 1);
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+            ob_start();
+            $past['admin']->renderToolSection();
+            $pastDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('The last recorded check cycle happened 36 hour(s) ago', $pastDecoded, 'One second past the threshold is overdue.');
+            self::assertStringContainsString('WP-Cron', $pastDecoded);
+        }
+
+        public function testAlertingEnabledWithNoRecordedCycleStatesThereIsNoCycleInsteadOfHoursOverdue(): void
+        {
+            $harness = $this->admin(enabled: true, now: 1_700_000_000);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('No check cycle has been recorded yet', $decoded);
+            self::assertStringNotContainsString('hour(s) ago', $decoded, 'With no recorded cycle there are no hours to be overdue by.');
+            self::assertStringContainsString('WP-Cron', $decoded);
+            self::assertStringContainsString(FileIntegrityAdmin::CRON_HOOK, $decoded, 'The no-cycle-yet state names the hook.');
+            self::assertStringContainsString('wp cron event run ' . FileIntegrityAdmin::CRON_HOOK, $decoded, 'The no-cycle-yet state names the on-demand command.');
+            self::assertStringContainsString('"Run a check now" button', $decoded, 'The no-cycle-yet state names the run-now button.');
+        }
+
+        public function testDisabledAlertingRendersNoSchedulingWarning(): void
+        {
+            $checkedAt = 1_700_000_000;
+
+            $overdue = $this->admin(enabled: false, now: $checkedAt + (48 * 3600));
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+            ob_start();
+            $overdue['admin']->renderToolSection();
+            $overdueDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringNotContainsString('WP-Cron', $overdueDecoded, 'Disabled alerting has no schedule to warn about.');
+            self::assertStringNotContainsString('wp cron event run', $overdueDecoded);
+            self::assertStringNotContainsString('hour(s) ago', $overdueDecoded);
+
+            $never = $this->admin(enabled: false, now: $checkedAt);
+            ob_start();
+            $never['admin']->renderToolSection();
+            $neverDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringNotContainsString('No check cycle has been recorded yet', $neverDecoded);
+            self::assertStringNotContainsString('WP-Cron', $neverDecoded);
+        }
+
+        public function testTheSchedulingWarningNamesTheCronHookAndRunNowWaysAndEscapesTheRecordedDate(): void
+        {
+            $checkedAt = 1_700_000_000;
+            $harness = $this->admin(
+                enabled: true,
+                now: $checkedAt + (37 * 3600),
+                formatDate: static fn (int $timestamp): string => '<script>alert(1)</script>',
+            );
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResult($checkedAt);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+            $decoded = html_entity_decode($html);
+
+            self::assertStringNotContainsString('<script>alert(1)</script>', $html, 'The recorded date is escaped.');
+            self::assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $html);
+            self::assertStringContainsString(FileIntegrityAdmin::CRON_HOOK, $decoded, 'The real CRON_HOOK value is stated.');
+            self::assertStringContainsString('wp cron event run ' . FileIntegrityAdmin::CRON_HOOK, $decoded, 'The on-demand command names the hook.');
+            self::assertStringContainsString('"Run a check now" button', $decoded, 'The warning names the panel\'s real button label.');
+            self::assertStringNotContainsString('unprotected', $decoded, 'The warning never claims the site is unprotected.');
+            self::assertStringNotContainsString('not protected', $decoded);
+        }
+
         private function admin(
             ?array $baselineFiles = null,
             array $scanFiles = [],
@@ -765,6 +1059,10 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $mailResult = true,
             bool $scanUnavailable = false,
             array $scanExtra = [],
+            string $method = 'POST',
+            bool $mailThrows = false,
+            ?int $now = null,
+            ?callable $formatDate = null,
         ): array {
             $this->store = [];
 
@@ -845,11 +1143,15 @@ namespace BastionSecurityWP\Tests\Unit {
 
                     return true;
                 },
-                mail: static function (array $to, string $subject, string $message) use (&$state, $mailResult): bool {
+                mail: static function (array $to, string $subject, string $message) use (&$state, $mailResult, $mailThrows): bool {
                     $state['mails'][] = ['to' => $to, 'subject' => $subject];
+                    if ($mailThrows) {
+                        throw new \RuntimeException('transport details');
+                    }
 
                     return $mailResult;
                 },
+                siteName: static fn (): string => 'Example Site',
             );
 
             $admin = new FileIntegrityAdmin(
@@ -864,7 +1166,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 },
                 fn (string $action): string => $this->nonceField($action),
                 static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
-                static fn (): string => 'POST',
+                static fn (): string => $method,
                 static function (string $url) use (&$state): bool {
                     $state['redirects'][] = $url;
 
@@ -876,7 +1178,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 static function (string $hook) use (&$state): void {
                     ++$state['cronClears'];
                 },
-                static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                $formatDate ?? static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                static fn (): int => $now ?? \time(),
             );
 
             $harness = ['admin' => $admin, 'policy' => $policy, 'baseline' => $baseline];
@@ -892,6 +1195,33 @@ namespace BastionSecurityWP\Tests\Unit {
         private function nonceField(string $action): string
         {
             return '<input type="hidden" name="_wpnonce" value="nonce-for-' . esc_attr($action) . '">';
+        }
+
+        /** @return array<string, mixed> */
+        private function storedResult(int $checkedAt): array
+        {
+            return [
+                'schema' => 3,
+                'status' => 'checked',
+                'checked_at' => $checkedAt,
+                'baseline_files' => 1,
+                'added' => 0,
+                'removed' => 0,
+                'changed' => 0,
+                'notified' => 0,
+                'suppressed' => 0,
+                'hashed' => 1,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'truncated' => false,
+                'unreadable' => 0,
+                'skipped' => 0,
+                'findings' => [],
+                'findings_total' => 0,
+                'pending' => [],
+                'untracked' => 0,
+                'enumerated' => 1,
+            ];
         }
 
         /**

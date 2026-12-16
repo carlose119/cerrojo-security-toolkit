@@ -40,6 +40,11 @@ final class PluginActivityAlertAdmin
             : '');
     }
 
+    public static function nonceAction(string $command): string
+    {
+        return self::POST_ACTION . '_' . $command;
+    }
+
     /** @param array<string, mixed> $post */
     public function handle(array $post): void
     {
@@ -51,14 +56,20 @@ final class PluginActivityAlertAdmin
             $this->redirect('forbidden');
             return;
         }
-        if (($post['target'] ?? null) !== self::TARGET || ($post['command'] ?? null) !== 'save') {
+        $command = $post['command'] ?? null;
+        if (($post['target'] ?? null) !== self::TARGET || ! is_string($command) || ! in_array($command, ['save', 'test'], true)) {
             $this->redirect('invalid_command');
             return;
         }
 
         $nonce = $post['_wpnonce'] ?? null;
-        if (! is_string($nonce) || ! ($this->verifyNonce)($nonce, self::NONCE_ACTION)) {
+        if (! is_string($nonce) || ! ($this->verifyNonce)($nonce, self::nonceAction($command))) {
             $this->redirect('invalid_nonce');
+            return;
+        }
+
+        if ($command === 'test') {
+            $this->redirect($this->policy->sendTestEmail());
             return;
         }
 
@@ -88,25 +99,42 @@ final class PluginActivityAlertAdmin
         $state = $this->policy->state();
         $recipientText = implode("\n", $state['recipients']);
 
-        echo '<section id="bastion-plugin-activity-alerts" class="bastion-tools bastion-plugin-activity-alerts"><h2>' . \esc_html__('Plugin activity email alerts', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-plugin-activity-alerts" class="bastion-tools bastion-plugin-activity-alerts">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-admin-plugins"></span></span><h2>' . \esc_html__('Plugin activity email alerts', 'cerrojo-security-toolkit') . '</h2><span class="bastion-pill bastion-pill--' . ($state['enabled'] ? 'good' : 'neutral') . '">' . ($state['enabled'] ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></div>';
         $this->renderNotice($notice);
-        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> ' . ($state['enabled'] ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</p>';
-        echo '<p>' . \esc_html__('This opt-in, per-site tool will attempt to send plain-text notices for plugin installations and successful activations. Plugin updates are excluded.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<p>' . \esc_html__('Cerrojo sends one email per recipient so addresses are not disclosed to each other. An enabled setting means Cerrojo will attempt to send; it does not prove delivery.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('This opt-in, per-site tool will attempt to send plain-text notices for plugin installations and successful activations. Plugin updates are excluded.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo sends one email per recipient so addresses are not disclosed to each other. An enabled setting means Cerrojo will attempt to send; it does not prove delivery.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
+
+        echo '<div class="bastion-card bastion-form-card">';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
         echo '<input type="hidden" name="target" value="' . \esc_attr(self::TARGET) . '">';
         echo '<input type="hidden" name="command" value="save">';
         \wp_nonce_field(self::NONCE_ACTION);
         echo '<fieldset><legend class="screen-reader-text">' . \esc_html__('Plugin activity email alert settings', 'cerrojo-security-toolkit') . '</legend>';
-        echo '<label><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Enable plugin activity email alerts', 'cerrojo-security-toolkit') . '</label>';
+        echo '<label class="bastion-checkbox"><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Enable plugin activity email alerts', 'cerrojo-security-toolkit') . '</label>';
         echo '<p><label for="bastion-plugin-alert-recipients"><strong>' . \esc_html__('Recipients', 'cerrojo-security-toolkit') . '</strong></label></p>';
         echo '<textarea id="bastion-plugin-alert-recipients" name="recipients" rows="5" class="large-text" aria-describedby="bastion-plugin-alert-recipients-help">' . \esc_textarea($recipientText) . '</textarea>';
         echo '<p id="bastion-plugin-alert-recipients-help" class="description">' . \esc_html__('Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient.', 'cerrojo-security-toolkit') . '</p>';
         echo '<p>' . \esc_html__('Disabling preserves the configured recipient list for a later re-enable.', 'cerrojo-security-toolkit') . '</p>';
         $this->renderSendOutcomeLine();
+        echo '<div class="bastion-form-actions">';
         \submit_button(\esc_html__('Save plugin activity alert settings', 'cerrojo-security-toolkit'));
-        echo '</fieldset></form></section>';
+        echo '</div></fieldset></form>';
+        echo '<div class="bastion-form-row">';
+        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
+        echo '<input type="hidden" name="target" value="' . \esc_attr(self::TARGET) . '">';
+        echo '<input type="hidden" name="command" value="test">';
+        \wp_nonce_field(self::nonceAction('test'));
+        echo '<div class="bastion-form-actions">';
+        \submit_button(\esc_html__('Send test email', 'cerrojo-security-toolkit'), 'secondary');
+        echo '</div></form>';
+        echo '<p class="description">' . \esc_html__('Sends one test email to the saved recipients. It does not change the stored alert result, and acceptance by the mail transport is not proof of delivery.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div></div>';
+        echo '</section>';
     }
 
     // Informational and read-only: reading the most recent outcome must never trigger a message.
@@ -147,6 +175,10 @@ final class PluginActivityAlertAdmin
             'invalid_command' => \__('The requested plugin activity alert target or command is not supported. No change was made.', 'cerrojo-security-toolkit'),
             'forbidden' => \__('You are not allowed to perform this action. No change was made.', 'cerrojo-security-toolkit'),
             'write_failed' => \__('WordPress could not save the plugin activity email alert settings. The prior state may remain.', 'cerrojo-security-toolkit'),
+            'accepted' => \__('Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination.', 'cerrojo-security-toolkit'),
+            'not_accepted' => \__('Test email: the mail transport did not accept the message. Check the site\'s mail configuration.', 'cerrojo-security-toolkit'),
+            'error' => \__('Test email: the mail transport raised an error while sending the message.', 'cerrojo-security-toolkit'),
+            'no_recipients' => \__('No recipient is saved, so no test email was sent. Add and save at least one valid recipient first.', 'cerrojo-security-toolkit'),
             default => null,
         };
         if ($message === null) {
@@ -154,17 +186,17 @@ final class PluginActivityAlertAdmin
         }
 
         $severity = match ($notice) {
-            'enabled', 'disabled' => 'success',
+            'enabled', 'disabled', 'accepted' => 'success',
             'unchanged' => 'info',
-            'invalid_recipients', 'recipients_required' => 'warning',
+            'invalid_recipients', 'recipients_required', 'not_accepted', 'no_recipients' => 'warning',
             default => 'error',
         };
-        echo '<div class="notice notice-' . \esc_attr($severity) . '"><p>' . \esc_html($message) . '</p></div>';
+        echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';
     }
 
     private function redirect(string $notice): void
     {
-        $url = ($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=hardening&bastion_plugin_alert_notice=' . rawurlencode($notice) . '#bastion-plugin-activity-alerts');
+        $url = ($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=hardening&bastion_plugin_alert_notice=' . rawurlencode($notice) . '#bastion-plugin-activity-alerts');
         ($this->safeRedirect)($url);
         ($this->terminate)();
     }

@@ -1,33 +1,597 @@
-.bastion-security-dashboard .bastion-tab-introduction { max-width: 72ch; font-size: 14px; }
+/*
+ * Cerrojo Security Toolkit - admin dashboard design system.
+ *
+ * Everything here is scoped under .bastion-security-dashboard or a tool
+ * section of that page, so native WordPress admin screens are untouched.
+ * Tokens follow the WordPress admin palette so the page reads as native.
+ */
+
+.bastion-security-dashboard {
+    --bastion-surface: #fff;
+    --bastion-canvas: #f6f7f7;
+    --bastion-border: #dcdcde;
+    --bastion-border-strong: #c3c4c7;
+    --bastion-ink: #1d2327;
+    --bastion-muted: #50575e;
+    --bastion-accent: #2271b1;
+    --bastion-accent-soft: #f0f6fc;
+    --bastion-good: #008a20;
+    --bastion-good-soft: #edfaef;
+    --bastion-warn: #996800;
+    --bastion-warn-soft: #fcf9e8;
+    --bastion-critical: #b32d2e;
+    --bastion-critical-soft: #fcf0f1;
+    --bastion-radius: 8px;
+    --bastion-space-1: 4px;
+    --bastion-space-2: 8px;
+    --bastion-space-3: 12px;
+    --bastion-space-4: 16px;
+    --bastion-space-5: 24px;
+    --bastion-space-6: 32px;
+    --bastion-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+    color: var(--bastion-ink);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tabs                                                                */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--bastion-space-1);
+    margin-top: var(--bastion-space-4);
+    border-bottom: 1px solid var(--bastion-border-strong);
+}
+
+.bastion-security-dashboard .bastion-tabs .nav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    border-color: transparent;
+    border-radius: var(--bastion-radius) var(--bastion-radius) 0 0;
+    background: transparent;
+    color: var(--bastion-muted);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.bastion-security-dashboard .bastion-tabs .nav-tab:hover,
+.bastion-security-dashboard .bastion-tabs .nav-tab:focus {
+    color: var(--bastion-accent);
+    background: var(--bastion-accent-soft);
+}
+
+.bastion-security-dashboard .bastion-tabs .nav-tab-active,
+.bastion-security-dashboard .bastion-tabs .nav-tab-active:hover,
+.bastion-security-dashboard .bastion-tabs .nav-tab-active:focus {
+    border-color: var(--bastion-border-strong);
+    border-bottom-color: var(--bastion-surface);
+    background: var(--bastion-surface);
+    color: var(--bastion-ink);
+}
+
+.bastion-security-dashboard .bastion-tab-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 1;
+    color: inherit;
+}
+
+/* ------------------------------------------------------------------ */
+/* Intro copy                                                          */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-tab-introduction {
+    max-width: 72ch;
+    margin: var(--bastion-space-5) 0 var(--bastion-space-4);
+    color: var(--bastion-muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards                                                               */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-card {
+    margin: var(--bastion-space-5) 0;
+    padding: var(--bastion-space-5);
+    border: 1px solid var(--bastion-border);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-surface);
+    box-shadow: var(--bastion-shadow);
+}
+
+.bastion-security-dashboard .bastion-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bastion-space-3);
+    margin-bottom: var(--bastion-space-3);
+}
+
+.bastion-security-dashboard .bastion-card-header > h2,
+.bastion-security-dashboard .bastion-card-header > h3,
+.bastion-security-dashboard .bastion-card-header > h4 {
+    margin: 0;
+    padding: 0;
+    color: var(--bastion-ink);
+    font-size: 16px;
+    line-height: 1.35;
+}
+
+.bastion-security-dashboard .bastion-card-header > .bastion-pill {
+    margin-left: auto;
+}
+
+.bastion-security-dashboard .bastion-icon-chip {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-accent-soft);
+    color: var(--bastion-accent);
+}
+
+.bastion-security-dashboard .bastion-icon-chip .dashicons {
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.bastion-security-dashboard .bastion-card-subtitle {
+    max-width: 72ch;
+    margin: var(--bastion-space-2) 0 0;
+    color: var(--bastion-muted);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bastion-security-dashboard .bastion-card--tool > .bastion-card-header > h2 { font-size: 18px; }
+
+.bastion-security-dashboard .bastion-card h4,
+.bastion-security-dashboard .bastion-card h5 {
+    margin: var(--bastion-space-5) 0 var(--bastion-space-2);
+    padding: 0;
+    color: var(--bastion-ink);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.bastion-security-dashboard .bastion-card ul {
+    max-width: 72ch;
+    margin: var(--bastion-space-3) 0;
+    padding-left: var(--bastion-space-5);
+    list-style: disc;
+}
+
+.bastion-security-dashboard .bastion-card .description {
+    max-width: 72ch;
+    color: var(--bastion-muted);
+}
+
+/* ------------------------------------------------------------------ */
+/* Pills                                                               */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--bastion-canvas);
+    color: var(--bastion-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    line-height: 1.7;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.bastion-security-dashboard .bastion-pill::before {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    content: "";
+}
+
+.bastion-security-dashboard .bastion-pill--good { background: var(--bastion-good-soft); color: var(--bastion-good); }
+.bastion-security-dashboard .bastion-pill--warn { background: var(--bastion-warn-soft); color: var(--bastion-warn); }
+.bastion-security-dashboard .bastion-pill--critical { background: var(--bastion-critical-soft); color: var(--bastion-critical); }
+.bastion-security-dashboard .bastion-pill--info { background: var(--bastion-accent-soft); color: var(--bastion-accent); }
+.bastion-security-dashboard .bastion-pill--neutral { background: var(--bastion-canvas); color: var(--bastion-muted); }
+
+.bastion-security-dashboard .bastion-pill--code {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 11px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.bastion-security-dashboard .bastion-pill--code::before { content: none; }
+
+/* ------------------------------------------------------------------ */
+/* Stat tiles                                                          */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: var(--bastion-space-3);
+    margin: var(--bastion-space-4) 0;
+}
+
+.bastion-security-dashboard .bastion-stat {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--bastion-space-1);
+    padding: var(--bastion-space-4);
+    border: 1px solid var(--bastion-border);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-surface);
+    box-shadow: var(--bastion-shadow);
+}
+
+.bastion-security-dashboard .bastion-stat > span {
+    display: block;
+    color: var(--bastion-muted);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.bastion-security-dashboard .bastion-stat > strong {
+    display: block;
+    margin: 0;
+    color: var(--bastion-ink);
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+}
+
+.bastion-security-dashboard .bastion-stat--good > strong { color: var(--bastion-good); }
+.bastion-security-dashboard .bastion-stat--warn > strong { color: var(--bastion-warn); }
+.bastion-security-dashboard .bastion-stat--critical > strong { color: var(--bastion-critical); }
+.bastion-security-dashboard .bastion-stat--info > strong { color: var(--bastion-accent); }
+.bastion-security-dashboard .bastion-stat--zero > strong { color: var(--bastion-muted); font-weight: 500; }
+
+.bastion-security-dashboard .bastion-stat > span.bastion-stat-icon {
+    position: absolute;
+    top: var(--bastion-space-3);
+    right: var(--bastion-space-3);
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    line-height: 1;
+    color: var(--bastion-muted);
+    opacity: .7;
+}
+
+.bastion-security-dashboard .bastion-stat--good .bastion-stat-icon { color: var(--bastion-good); }
+.bastion-security-dashboard .bastion-stat--warn .bastion-stat-icon { color: var(--bastion-warn); }
+
+/* Legacy summary cards (still used by the overview summary counters). */
 .bastion-security-dashboard .bastion-summary-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; max-width: 900px; margin: 20px 0; }
 .bastion-security-dashboard .bastion-summary-card { padding: 18px 20px; border: 1px solid #c3c4c7; background: #fff; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04); }
 .bastion-security-dashboard .bastion-summary-card span,
 .bastion-security-dashboard .bastion-summary-card strong { display: block; }
 .bastion-security-dashboard .bastion-summary-card strong { margin-top: 8px; font-size: 28px; line-height: 1; }
-.bastion-security-dashboard .bastion-diagnostics { overflow: hidden; margin: 0 0 24px; border: 1px solid #c3c4c7; border-radius: 2px; background: #fff; box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04); }
-.bastion-security-dashboard .bastion-diagnostic + .bastion-diagnostic { border-top: 1px solid #dcdcde; }
+
+/* ------------------------------------------------------------------ */
+/* Callouts and notices                                                */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-callout {
+    margin: var(--bastion-space-4) 0;
+    padding: var(--bastion-space-3) var(--bastion-space-4);
+    border: 1px solid var(--bastion-border);
+    border-left: 4px solid var(--bastion-accent);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-accent-soft);
+    color: var(--bastion-ink);
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.bastion-security-dashboard .bastion-callout > p { margin: var(--bastion-space-1) 0; }
+.bastion-security-dashboard .bastion-callout > p:first-child { margin-top: 0; }
+.bastion-security-dashboard .bastion-callout > p:last-child { margin-bottom: 0; }
+.bastion-security-dashboard .bastion-callout--warn { border-left-color: #dba617; background: var(--bastion-warn-soft); }
+.bastion-security-dashboard .bastion-callout--critical { border-left-color: #d63638; background: var(--bastion-critical-soft); }
+.bastion-security-dashboard .bastion-callout--good { border-left-color: var(--bastion-good); background: var(--bastion-good-soft); }
+
+/* WordPress notices keep their native classes; these refinements only adjust
+   spacing and corners so they sit inside the cards. */
+.bastion-security-dashboard .notice.bastion-notice {
+    margin: var(--bastion-space-4) 0;
+    border-radius: var(--bastion-radius);
+    box-shadow: var(--bastion-shadow);
+}
+
+/* ------------------------------------------------------------------ */
+/* Progress                                                            */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-progress-block { margin: var(--bastion-space-4) 0; }
+
+.bastion-security-dashboard .bastion-progress-label {
+    margin-bottom: var(--bastion-space-2);
+    color: var(--bastion-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.bastion-security-dashboard .bastion-progress {
+    display: block;
+    overflow: hidden;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bastion-border);
+}
+
+.bastion-security-dashboard .bastion-progress-fill {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--bastion-accent);
+}
+
+.bastion-security-dashboard .bastion-progress--warn .bastion-progress-fill { background: #dba617; }
+.bastion-security-dashboard .bastion-progress--critical .bastion-progress-fill { background: var(--bastion-critical); }
+
+/* ------------------------------------------------------------------ */
+/* Tables and empty states                                             */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-table-wrap {
+    overflow-x: auto;
+    margin: var(--bastion-space-3) 0;
+    border: 1px solid var(--bastion-border);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-surface);
+}
+
+.bastion-security-dashboard .bastion-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.bastion-security-dashboard .bastion-table th {
+    padding: var(--bastion-space-3) var(--bastion-space-4);
+    border-bottom: 1px solid var(--bastion-border);
+    background: var(--bastion-canvas);
+    color: var(--bastion-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.bastion-security-dashboard .bastion-table td {
+    padding: var(--bastion-space-3) var(--bastion-space-4);
+    border-top: 1px solid #f0f0f1;
+    vertical-align: top;
+    word-break: break-word;
+}
+
+.bastion-security-dashboard .bastion-table tbody tr:first-child td { border-top: 0; }
+
+.bastion-security-dashboard .bastion-table tbody tr:hover td { background: var(--bastion-accent-soft); }
+
+.bastion-security-dashboard .bastion-mono,
+.bastion-security-dashboard code {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.bastion-security-dashboard .bastion-empty {
+    display: flex;
+    align-items: center;
+    gap: var(--bastion-space-3);
+    margin: var(--bastion-space-3) 0;
+    padding: var(--bastion-space-5);
+    border: 1px dashed var(--bastion-border-strong);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-canvas);
+    color: var(--bastion-muted);
+}
+
+.bastion-security-dashboard .bastion-empty .dashicons {
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+    color: var(--bastion-muted);
+}
+
+.bastion-security-dashboard .bastion-empty p { margin: 0; }
+
+/* ------------------------------------------------------------------ */
+/* Forms                                                               */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-form-card fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.bastion-security-dashboard .bastion-form-row {
+    margin: var(--bastion-space-4) 0;
+    padding-top: var(--bastion-space-4);
+    border-top: 1px solid #f0f0f1;
+}
+
+.bastion-security-dashboard .bastion-form-row:first-of-type {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.bastion-security-dashboard .bastion-form-row textarea {
+    max-width: 720px;
+}
+
+.bastion-security-dashboard .bastion-form-row .description {
+    max-width: 72ch;
+}
+
+.bastion-security-dashboard .bastion-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bastion-space-2);
+    margin-top: var(--bastion-space-3);
+}
+
+.bastion-security-dashboard .bastion-checkbox {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--bastion-space-2);
+    padding: var(--bastion-space-2) 0;
+    line-height: 1.5;
+    cursor: pointer;
+}
+
+.bastion-security-dashboard .bastion-checkbox-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--bastion-space-5);
+    margin: var(--bastion-space-2) 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Details blocks                                                      */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-details,
+.bastion-header-tool .bastion-details {
+    margin: var(--bastion-space-4) 0;
+    border: 1px solid var(--bastion-border);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-surface);
+    box-shadow: var(--bastion-shadow);
+}
+
+.bastion-security-dashboard .bastion-details > summary,
+.bastion-header-tool .bastion-details > summary {
+    padding: var(--bastion-space-3) var(--bastion-space-4);
+    color: var(--bastion-ink);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.bastion-security-dashboard .bastion-details > summary:focus-visible,
+.bastion-header-tool .bastion-details > summary:focus-visible {
+    outline: 2px solid var(--bastion-accent, #2271b1);
+    outline-offset: 2px;
+}
+
+.bastion-security-dashboard .bastion-details > p,
+.bastion-security-dashboard .bastion-details > h4,
+.bastion-security-dashboard .bastion-details > pre,
+.bastion-header-tool .bastion-details > p,
+.bastion-header-tool .bastion-details > h4,
+.bastion-header-tool .bastion-details > pre {
+    margin-left: var(--bastion-space-4);
+    margin-right: var(--bastion-space-4);
+}
+
+.bastion-security-dashboard .bastion-details > pre,
+.bastion-header-tool .bastion-details > pre {
+    overflow-x: auto;
+    padding: var(--bastion-space-3) var(--bastion-space-4);
+    border-radius: var(--bastion-radius);
+    background: var(--bastion-canvas);
+}
+
+/* ------------------------------------------------------------------ */
+/* Diagnostics (overview tab)                                          */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard .bastion-diagnostics { overflow: hidden; margin: 0 0 24px; border: 1px solid var(--bastion-border-strong); border-radius: var(--bastion-radius); background: var(--bastion-surface); box-shadow: var(--bastion-shadow); }
+.bastion-security-dashboard .bastion-diagnostic + .bastion-diagnostic { border-top: 1px solid var(--bastion-border); }
 .bastion-security-dashboard .bastion-diagnostic-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 16px 20px; cursor: pointer; list-style: none; }
 .bastion-security-dashboard .bastion-diagnostic-summary::-webkit-details-marker { display: none; }
-.bastion-security-dashboard .bastion-diagnostic-summary:focus-visible { outline: 2px solid #2271b1; outline-offset: -2px; }
-.bastion-security-dashboard .bastion-diagnostic-title { color: #1d2327; font-size: 14px; font-weight: 600; line-height: 1.4; }
-.bastion-security-dashboard .bastion-diagnostic-badge { display: inline-block; padding: 2px 9px; border: 1px solid currentColor; border-radius: 12px; font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
-.bastion-security-dashboard .bastion-diagnostic-badge--good { color: #008a20; }
-.bastion-security-dashboard .bastion-diagnostic-badge--recommended { color: #996800; }
-.bastion-security-dashboard .bastion-diagnostic-summary::after { width: 7px; height: 7px; border-right: 2px solid #50575e; border-bottom: 2px solid #50575e; content: ""; transform: rotate(45deg) translateY(-2px); }
+.bastion-security-dashboard .bastion-diagnostic-summary:hover { background: var(--bastion-accent-soft); }
+.bastion-security-dashboard .bastion-diagnostic-summary:focus-visible { outline: 2px solid var(--bastion-accent); outline-offset: -2px; }
+.bastion-security-dashboard .bastion-diagnostic-title { color: var(--bastion-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
+.bastion-security-dashboard .bastion-diagnostic-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid currentColor; border-radius: 999px; background: var(--bastion-surface); font-size: 11px; font-weight: 600; letter-spacing: .04em; line-height: 1.7; text-transform: uppercase; white-space: nowrap; }
+.bastion-security-dashboard .bastion-diagnostic-badge--good { color: var(--bastion-good); background: var(--bastion-good-soft); }
+.bastion-security-dashboard .bastion-diagnostic-badge--recommended { color: var(--bastion-warn); background: var(--bastion-warn-soft); }
+.bastion-security-dashboard .bastion-diagnostic-summary::after { width: 7px; height: 7px; border-right: 2px solid var(--bastion-muted); border-bottom: 2px solid var(--bastion-muted); content: ""; transform: rotate(45deg) translateY(-2px); }
 .bastion-security-dashboard .bastion-diagnostic[open] > .bastion-diagnostic-summary::after { transform: rotate(225deg) translate(-2px, -2px); }
-.bastion-security-dashboard .bastion-diagnostic-panel { padding: 4px 20px 20px; border-top: 1px solid #f0f0f1; color: #3c434a; }
+.bastion-security-dashboard .bastion-diagnostic-panel { padding: 4px 20px 20px; border-top: 1px solid #f0f0f1; color: var(--bastion-muted); }
 .bastion-security-dashboard .bastion-diagnostic-status { margin: 16px 0; }
 .bastion-security-dashboard .bastion-diagnostic-status-label { font-weight: 600; }
 .bastion-security-dashboard .bastion-diagnostic-description p,
 .bastion-security-dashboard .bastion-diagnostic-action p { max-width: 72ch; }
 .bastion-security-dashboard .bastion-diagnostic-action { margin-top: 16px; }
+
+/* ------------------------------------------------------------------ */
+/* Section spacing inside the shared tabs                              */
+/* ------------------------------------------------------------------ */
+
 .bastion-security-dashboard .bastion-login-protection,
 .bastion-security-dashboard .bastion-xmlrpc-pingback-protection,
 .bastion-security-dashboard .bastion-rest-route-controls,
 .bastion-security-dashboard .bastion-plugin-activity-alerts,
 .bastion-security-dashboard .bastion-administrator-account-alerts,
-.bastion-security-dashboard .bastion-critical-settings-alerts { margin-top: 28px; padding-top: 8px; border-top: 2px solid #c3c4c7; }
-.bastion-security-dashboard .bastion-login-reset { max-width: 72ch; margin-top: 20px; padding: 14px 16px; border-left: 4px solid #dba617; background: #fff; }
+.bastion-security-dashboard .bastion-critical-settings-alerts { margin-top: 28px; padding-top: 8px; border-top: 2px solid var(--bastion-border-strong); }
+.bastion-security-dashboard .bastion-login-reset { border-left: 4px solid #dba617; background: var(--bastion-warn-soft); }
+
+/* REST route catalog: each namespace is a details block and each route a
+   fieldset inside it, so the nested children keep the card's inline spacing. */
+.bastion-security-dashboard .bastion-rest-route {
+    margin: var(--bastion-space-3) var(--bastion-space-4);
+    padding: 0 0 0 var(--bastion-space-3);
+    border: 0;
+    border-left: 3px solid var(--bastion-border-strong);
+}
+
+.bastion-security-dashboard .bastion-rest-route > legend {
+    padding: 0 var(--bastion-space-2);
+    color: var(--bastion-ink);
+    font-size: 13px;
+}
+
+.bastion-security-dashboard .bastion-rest-namespace > label {
+    margin-right: var(--bastion-space-4);
+    margin-left: var(--bastion-space-4);
+}
+
+.bastion-security-dashboard .bastion-rest-namespace > label:last-child {
+    margin-bottom: var(--bastion-space-3);
+}
+
+.bastion-security-dashboard .bastion-tools > h3,
+.bastion-header-tool > h3 {
+    margin: var(--bastion-space-6) 0 var(--bastion-space-2);
+    padding: 0;
+    color: var(--bastion-ink);
+    font-size: 16px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Security headers tool                                               */
+/* ------------------------------------------------------------------ */
 
 .bastion-header-tool .bastion-header-batch fieldset {
     margin: 16px 0;
@@ -40,10 +604,92 @@
 .bastion-header-tool .bastion-header-choice > span,
 .bastion-header-tool .bastion-header-choice code { display: block; }
 .bastion-header-tool .bastion-header-state { margin-left: 6px; color: #50575e; font-weight: 400; }
-.bastion-header-tool .bastion-header-batch-bar { position: sticky; bottom: 0; z-index: 2; padding: 12px; border: 1px solid #c3c4c7; background: #f6f7f7; }
-.bastion-header-tool .bastion-header-acknowledgement { display: block; margin: 16px 0; font-weight: 600; }
+.bastion-header-tool .bastion-header-batch-bar { position: sticky; bottom: 0; z-index: 2; padding: 12px; border: 1px solid #c3c4c7; border-radius: 8px; background: #f6f7f7; box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
+.bastion-header-tool .bastion-header-acknowledgement { display: flex; align-items: flex-start; gap: 8px; margin: 16px 0; font-weight: 600; }
 .bastion-header-tool .bastion-header-group { margin: 16px 0; padding: 16px; border-left: 4px solid #72aee6; background: #fff; }
 .bastion-header-tool .bastion-header-danger { margin-top: 24px; padding: 16px; border: 1px solid #d63638; background: #fff; }
+
+/* Policy grid of the batch form. */
+.bastion-header-tool .bastion-policy-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--bastion-space-4, 16px);
+    margin: 16px 0;
+}
+
+.bastion-header-tool .bastion-policy-grid .bastion-policy-card {
+    margin: 0;
+    padding: 16px 18px;
+    border: 1px solid #c3c4c7;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+
+.bastion-header-tool .bastion-policy-grid legend {
+    padding: 0 6px;
+    color: #1d2327;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.bastion-header-tool .bastion-header-state.bastion-pill {
+    display: inline-flex;
+    margin-left: 8px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    line-height: 1.7;
+    text-transform: uppercase;
+}
+
+.bastion-header-tool .bastion-header-group.bastion-card,
+.bastion-header-tool .bastion-header-danger.bastion-card,
+.bastion-header-tool .bastion-header-verify.bastion-card,
+.bastion-header-tool .bastion-header-omissions.bastion-card {
+    border-radius: 8px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+
+.bastion-header-tool .bastion-header-danger.bastion-card {
+    border: 1px solid #d63638;
+    background: #fcf0f1;
+}
+
+.bastion-header-tool .bastion-header-verify table.bastion-table { width: 100%; }
+
+/* ------------------------------------------------------------------ */
+/* Focus, motion and responsive breakpoints                            */
+/* ------------------------------------------------------------------ */
+
+.bastion-security-dashboard a:focus-visible,
+.bastion-security-dashboard button:focus-visible,
+.bastion-security-dashboard input:focus-visible,
+.bastion-security-dashboard textarea:focus-visible,
+.bastion-security-dashboard select:focus-visible,
+.bastion-security-dashboard summary:focus-visible,
+.bastion-header-tool a:focus-visible,
+.bastion-header-tool button:focus-visible,
+.bastion-header-tool input:focus-visible,
+.bastion-header-tool summary:focus-visible {
+    outline: 2px solid #2271b1;
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .bastion-security-dashboard *,
+    .bastion-header-tool * {
+        transition: none !important;
+        animation: none !important;
+    }
+}
+
+@media (max-width: 960px) {
+    .bastion-header-tool .bastion-policy-grid { grid-template-columns: 1fr; }
+    .bastion-security-dashboard .bastion-summary-cards { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+}
 
 @media (max-width: 782px) {
     .bastion-security-dashboard .bastion-summary-cards { grid-template-columns: 1fr; gap: 10px; }
@@ -51,6 +697,9 @@
     .bastion-security-dashboard .bastion-diagnostic-badge { grid-column: 1; justify-self: start; }
     .bastion-security-dashboard .bastion-diagnostic-summary::after { grid-column: 2; grid-row: 1 / span 2; }
     .bastion-security-dashboard .bastion-diagnostic-panel { padding: 4px 16px 16px; }
+    .bastion-security-dashboard .bastion-card { padding: 16px; }
+    .bastion-security-dashboard .bastion-stats { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+    .bastion-header-tool .bastion-policy-grid { grid-template-columns: 1fr; }
     .bastion-header-tool .bastion-header-batch-bar { position: static; }
     .bastion-header-tool .bastion-header-batch-bar .button { display: block; width: 100%; margin: 8px 0; }
 }

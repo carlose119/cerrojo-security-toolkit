@@ -19,6 +19,8 @@ final class LoginProtectionPolicy
     private const MAX_INT = 2147483647;
     private const IDENTITY_THRESHOLDS = [5 => 60, 8 => 300, 12 => 900];
     private const IP_THRESHOLDS = [50 => 60, 100 => 300, 200 => 900];
+    private const MAX_TRUSTED_PROXIES = 32;
+    private const MAX_FORWARDED_ENTRIES = 20;
 
     private Closure $clock;
     private Closure $readConfig;
@@ -33,6 +35,7 @@ final class LoginProtectionPolicy
     private Closure $errorFactory;
     private Closure $sanitizeIdentity;
     private Closure $isUser;
+    private Closure $proxyHeaders;
 
     public function __construct(
         ?callable $clock = null,
@@ -48,6 +51,7 @@ final class LoginProtectionPolicy
         ?callable $errorFactory = null,
         ?callable $sanitizeIdentity = null,
         ?callable $isUser = null,
+        ?callable $proxyHeaders = null,
     ) {
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => time());
         $this->readConfig = Closure::fromCallable($readConfig ?? static fn (): mixed => \get_option(self::CONFIG_OPTION, []));
@@ -64,6 +68,14 @@ final class LoginProtectionPolicy
         $this->errorFactory = Closure::fromCallable($errorFactory ?? static fn (string $code, string $message): object => new \WP_Error($code, $message));
         $this->sanitizeIdentity = Closure::fromCallable($sanitizeIdentity ?? static fn (string $identity): string => \sanitize_user($identity));
         $this->isUser = Closure::fromCallable($isUser ?? static fn (mixed $value): bool => $value instanceof \WP_User);
+        $this->proxyHeaders = Closure::fromCallable($proxyHeaders ?? static fn (): array => [
+            'cf_connecting_ip' => is_string($_SERVER['HTTP_CF_CONNECTING_IP'] ?? null)
+                ? \sanitize_text_field(\wp_unslash($_SERVER['HTTP_CF_CONNECTING_IP']))
+                : null,
+            'x_forwarded_for' => is_string($_SERVER['HTTP_X_FORWARDED_FOR'] ?? null)
+                ? \sanitize_text_field(\wp_unslash($_SERVER['HTTP_X_FORWARDED_FOR']))
+                : null,
+        ]);
     }
 
     /** @return array{enabled: bool, generation: int} */
@@ -105,7 +117,67 @@ final class LoginProtectionPolicy
 
     public function peerAvailable(): bool
     {
-        return $this->canonicalAddress() !== null;
+        return $this->clientAddress() !== null;
+    }
+
+    /**
+     * Client identity resolution mode for the current request.
+     *
+     * @return 'direct'|'proxied'|'degraded'
+     */
+    public function identityMode(): string
+    {
+        $peer = $this->canonicalAddress();
+        if ($peer === null || ! $this->isTrustedAddress($peer)) {
+            return 'direct';
+        }
+
+        return $this->proxiedClientAddress() === null ? 'degraded' : 'proxied';
+    }
+
+    /** @return list<string> */
+    public function trustedProxies(): array
+    {
+        $entries = [];
+        foreach ($this->trustedRanges() as $range) {
+            $entries[] = $this->formatRange($range['packed'], $range['prefix']);
+        }
+
+        return $entries;
+    }
+
+    /**
+     * Validates and stores the trusted proxy list, one entry per line.
+     *
+     * @return 'saved'|'invalid_proxies'|'write_failed'
+     */
+    public function setTrustedProxies(string $lines): string
+    {
+        $entries = [];
+        foreach (preg_split('/\r\n|\r|\n/', $lines) ?: [] as $line) {
+            $trimmed = trim($line);
+            if ($trimmed === '') {
+                continue;
+            }
+            $entries[] = $trimmed;
+        }
+        if (count($entries) > self::MAX_TRUSTED_PROXIES) {
+            return 'invalid_proxies';
+        }
+
+        $normalized = [];
+        foreach ($entries as $entry) {
+            $range = $this->parseRange($entry);
+            if ($range === null) {
+                return 'invalid_proxies';
+            }
+            $normalized[] = $this->formatRange($range['packed'], $range['prefix']);
+        }
+
+        $next = $this->rawConfig();
+        $next['trusted_proxies'] = array_values(array_unique($normalized));
+
+        return ($this->writeConfig)($next) ? 'saved' : 'write_failed';
     }
 
     public function setEnabled(bool $enabled): string
@@ -116,10 +188,9 @@ final class LoginProtectionPolicy
             return 'unchanged';
         }
 
-        $next = [
-            'enabled' => $enabled,
-            'generation' => $enabled ? $state['generation'] : $this->nextGeneration($state['generation']),
-        ];
+        $next = $this->rawConfig();
+        $next['enabled'] = $enabled;
+        $next['generation'] = $enabled ? $state['generation'] : $this->nextGeneration($state['generation']);
 
         if (! ($this->writeConfig)($next)) {
             return 'write_failed';
@@ -131,9 +202,11 @@ final class LoginProtectionPolicy
     public function resetBlocks(): string
     {
         $state = $this->state();
-        $state['generation'] = $this->nextGeneration($state['generation']);
+        $next = $this->rawConfig();
+        $next['enabled'] = $state['enabled'];
+        $next['generation'] = $this->nextGeneration($state['generation']);
 
-        return ($this->writeConfig)($state) ? 'reset' : 'write_failed';
+        return ($this->writeConfig)($next) ? 'reset' : 'write_failed';
     }
 
     public function filterAuthentication(mixed $user, string $username, string $password): mixed
@@ -263,7 +336,7 @@ final class LoginProtectionPolicy
 
     private function ipKey(): ?string
     {
-        $address = $this->canonicalAddress();
+        $address = $this->clientAddress();
 
         return $address === null ? null : $this->key('bastion_lpi_', $address);
     }
@@ -275,7 +348,11 @@ final class LoginProtectionPolicy
 
     private function canonicalAddress(): ?string
     {
-        $candidate = ($this->directAddress)();
+        return $this->canonicalIp(($this->directAddress)());
+    }
+
+    private function canonicalIp(mixed $candidate): ?string
+    {
         if (! is_string($candidate) || filter_var($candidate, FILTER_VALIDATE_IP) === false) {
             return null;
         }
@@ -292,6 +369,175 @@ final class LoginProtectionPolicy
         $canonical = @inet_ntop($packed);
 
         return is_string($canonical) ? $canonical : null;
+    }
+
+    /**
+     * The address the IP bucket is derived from, or null when no IP bucket applies.
+     * Forwarded headers are consulted only when the direct peer is a configured trusted proxy.
+     */
+    private function clientAddress(): ?string
+    {
+        $peer = $this->canonicalAddress();
+        if ($peer === null) {
+            return null;
+        }
+
+        if (! $this->isTrustedAddress($peer)) {
+            return $peer;
+        }
+
+        return $this->proxiedClientAddress();
+    }
+
+    private function proxiedClientAddress(): ?string
+    {
+        $headers = ($this->proxyHeaders)();
+        if (! is_array($headers)) {
+            return null;
+        }
+
+        $connecting = $headers['cf_connecting_ip'] ?? null;
+        if (is_string($connecting)) {
+            $canonical = $this->canonicalIp(trim($connecting));
+            if ($canonical !== null) {
+                return $canonical;
+            }
+        }
+
+        $forwarded = $headers['x_forwarded_for'] ?? null;
+        if (! is_string($forwarded)) {
+            return null;
+        }
+
+        $remaining = $forwarded;
+        for ($inspected = 0; $inspected < self::MAX_FORWARDED_ENTRIES; $inspected++) {
+            $comma = strrpos($remaining, ',');
+            $entry = $comma === false ? $remaining : substr($remaining, $comma + 1);
+            $candidate = $this->canonicalIp(trim($entry));
+            if ($candidate !== null && ! $this->isTrustedAddress($candidate)) {
+                return $candidate;
+            }
+            if ($comma === false) {
+                break;
+            }
+            $remaining = substr($remaining, 0, $comma);
+        }
+
+        return null;
+    }
+
+    /** @return array<string, mixed> */
+    private function rawConfig(): array
+    {
+        $value = ($this->readConfig)();
+
+        return is_array($value) ? $value : [];
+    }
+
+    /** @return list<array{packed: string, prefix: int}> */
+    private function trustedRanges(): array
+    {
+        $value = $this->rawConfig()['trusted_proxies'] ?? null;
+        if (! is_array($value) || ! array_is_list($value) || count($value) > self::MAX_TRUSTED_PROXIES) {
+            return [];
+        }
+
+        $ranges = [];
+        foreach ($value as $entry) {
+            if (! is_string($entry)) {
+                return [];
+            }
+            $range = $this->parseRange($entry);
+            if ($range === null) {
+                return [];
+            }
+            $ranges[] = $range;
+        }
+
+        return $ranges;
+    }
+
+    private function isTrustedAddress(string $canonical): bool
+    {
+        $packed = @inet_pton($canonical);
+        if ($packed === false) {
+            return false;
+        }
+
+        foreach ($this->trustedRanges() as $range) {
+            if ($this->rangeContains($range['packed'], $range['prefix'], $packed)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function rangeContains(string $network, int $prefix, string $address): bool
+    {
+        if (strlen($network) !== strlen($address)) {
+            return false;
+        }
+
+        $bytes = intdiv($prefix, 8);
+        $bits = $prefix % 8;
+        if ($bytes > 0 && substr($network, 0, $bytes) !== substr($address, 0, $bytes)) {
+            return false;
+        }
+        if ($bits === 0) {
+            return true;
+        }
+
+        $mask = (0xff << (8 - $bits)) & 0xff;
+
+        return (ord($network[$bytes]) & $mask) === (ord($address[$bytes]) & $mask);
+    }
+
+    /** @return array{packed: string, prefix: int}|null */
+    private function parseRange(string $entry): ?array
+    {
+        $entry = trim($entry);
+        if ($entry === '') {
+            return null;
+        }
+
+        $parts = explode('/', $entry);
+        if (count($parts) > 2) {
+            return null;
+        }
+
+        $address = $this->canonicalIp(trim($parts[0]));
+        if ($address === null) {
+            return null;
+        }
+        $packed = @inet_pton($address);
+        if ($packed === false) {
+            return null;
+        }
+
+        $maxBits = strlen($packed) * 8;
+        if (count($parts) === 1) {
+            return ['packed' => $packed, 'prefix' => $maxBits];
+        }
+
+        $prefixText = trim($parts[1]);
+        if (preg_match('/^(?:0|[1-9][0-9]{0,2})$/', $prefixText) !== 1) {
+            return null;
+        }
+        $prefix = (int) $prefixText;
+        if ($prefix < 0 || $prefix > $maxBits) {
+            return null;
+        }
+
+        return ['packed' => $packed, 'prefix' => $prefix];
+    }
+
+    private function formatRange(string $packed, int $prefix): string
+    {
+        $address = @inet_ntop($packed);
+        $address = is_string($address) ? $address : '';
+
+        return $prefix === strlen($packed) * 8 ? $address : $address . '/' . $prefix;
     }
 
     private function errorCode(mixed $error): ?string

@@ -33,6 +33,7 @@ final class SecurityDashboard
         private readonly ?CriticalSettingsAlertAdmin $criticalSettingsAlertAdmin = null,
         private readonly ?RestExposurePanel $restExposurePanel = null,
         private readonly ?FileIntegrityAdmin $fileIntegrityAdmin = null,
+        private readonly ?CoreIntegrityAdmin $coreIntegrityAdmin = null,
     ) {
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->adminUrl = Closure::fromCallable($adminUrl ?? static fn (string $path): string => \admin_url($path));
@@ -41,12 +42,14 @@ final class SecurityDashboard
 
     public function registerPage(): void
     {
-        $pageHook = \add_management_page(
+        $pageHook = \add_menu_page(
             'Cerrojo Security Toolkit',
             'Cerrojo Security Toolkit',
             self::CAPABILITY,
             FileEditorAdmin::PAGE_SLUG,
             $this->render(...),
+            'dashicons-shield-alt',
+            26,
         );
         \add_action('admin_enqueue_scripts', static function (string $hook) use ($pageHook): void {
             if ($hook !== $pageHook) {
@@ -59,6 +62,7 @@ final class SecurityDashboard
                 [],
                 '1.0.0',
             );
+            \wp_enqueue_style('dashicons');
         });
     }
 
@@ -79,6 +83,7 @@ final class SecurityDashboard
         $administratorAlertNotice = $this->queryToken('bastion_administrator_alert_notice');
         $criticalSettingsAlertNotice = $this->queryToken(CriticalSettingsAlertAdmin::NOTICE_QUERY);
         $fileIntegrityNotice = $this->queryToken(FileIntegrityAdmin::NOTICE_QUERY);
+        $coreIntegrityNotice = $this->queryToken(CoreIntegrityAdmin::NOTICE_QUERY);
 
         echo '<div class="wrap bastion-security-dashboard"><h1>' . \esc_html__('Cerrojo Security Toolkit', 'cerrojo-security-toolkit') . '</h1>';
         $this->renderTabs($tab);
@@ -101,8 +106,9 @@ final class SecurityDashboard
             $this->restRouteControlsAdmin->renderCatalog($restRouteControlsNotice);
             $this->restExposurePanel?->renderToolSection();
         } elseif ($tab === 'integrity') {
-            echo '<p class="bastion-tab-introduction">' . \esc_html__('Watch the selected WordPress code surfaces for additions, removals and changes against a stored baseline; the tripwire section below names which surfaces are watched.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<p class="bastion-tab-introduction">' . \esc_html__('Watch the selected WordPress code surfaces for additions, removals and changes against a stored baseline, and compare WordPress core files against the official checksum manifest; the tripwire section below names which surfaces are watched.', 'cerrojo-security-toolkit') . '</p>';
             $this->fileIntegrityAdmin?->renderToolSection($fileIntegrityNotice);
+            $this->coreIntegrityAdmin?->renderToolSection($coreIntegrityNotice);
         } else {
             $this->renderOverview();
         }
@@ -125,17 +131,30 @@ final class SecurityDashboard
 
     private function renderTabs(string $activeTab): void
     {
-        echo '<nav class="nav-tab-wrapper" aria-label="' . \esc_attr(\esc_html__('Cerrojo Security Toolkit sections', 'cerrojo-security-toolkit')) . '">';
+        echo '<nav class="nav-tab-wrapper bastion-tabs" aria-label="' . \esc_attr(\esc_html__('Cerrojo Security Toolkit sections', 'cerrojo-security-toolkit')) . '">';
         foreach (self::TABS as $tab) {
-            $url = ($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=' . $tab);
+            $url = ($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=' . $tab);
             $class = 'nav-tab' . ($tab === $activeTab ? ' nav-tab-active' : '');
             echo '<a class="' . \esc_attr($class) . '" href="' . \esc_url($url) . '"';
             if ($tab === $activeTab) {
                 echo ' aria-current="page"';
             }
-            echo '>' . \esc_html($this->translatedTabLabel($tab)) . '</a>';
+            echo '>';
+            echo '<span class="dashicons ' . \esc_attr($this->tabIcon($tab)) . ' bastion-tab-icon" aria-hidden="true"></span>';
+            echo \esc_html($this->translatedTabLabel($tab)) . '</a>';
         }
         echo '</nav>';
+    }
+
+    private function tabIcon(string $tab): string
+    {
+        return match ($tab) {
+            'overview' => 'dashicons-dashboard',
+            'hardening' => 'dashicons-shield',
+            'headers' => 'dashicons-lock',
+            'rest-api' => 'dashicons-admin-site-alt3',
+            'integrity' => 'dashicons-media-code',
+        };
     }
 
     private function renderOverview(): void
@@ -146,22 +165,27 @@ final class SecurityDashboard
         $siteHealthUrl = ($this->adminUrl)('site-health.php');
 
         echo '<p class="bastion-tab-introduction">' . \esc_html__('Review Cerrojo’s focused posture checks, then use native WordPress Site Health for the full test suite.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<div class="bastion-summary-cards">';
-        $this->renderSummaryCard(\esc_html__('Total diagnostics', 'cerrojo-security-toolkit'), count($reports));
-        $this->renderSummaryCard(\esc_html__('Good', 'cerrojo-security-toolkit'), $good);
-        $this->renderSummaryCard(\esc_html__('Needs attention', 'cerrojo-security-toolkit'), $needsAttention);
+        echo '<div class="bastion-summary-cards bastion-stats">';
+        $this->renderSummaryCard(\esc_html__('Total diagnostics', 'cerrojo-security-toolkit'), count($reports), 'dashicons-chart-bar', 'neutral');
+        $this->renderSummaryCard(\esc_html__('Good', 'cerrojo-security-toolkit'), $good, 'dashicons-yes-alt', 'good');
+        $this->renderSummaryCard(\esc_html__('Needs attention', 'cerrojo-security-toolkit'), $needsAttention, 'dashicons-warning', 'warn');
         echo '</div>';
         echo '<p><a class="button" href="' . \esc_url($siteHealthUrl) . '">' . \esc_html__('Open WordPress Site Health', 'cerrojo-security-toolkit') . '</a></p>';
-        echo '<h2>' . \esc_html__('Cerrojo diagnostics', 'cerrojo-security-toolkit') . '</h2><div class="bastion-diagnostics">';
+        echo '<div class="bastion-card bastion-diagnostics-card">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-shield-alt"></span></span><h2>' . \esc_html__('Cerrojo diagnostics', 'cerrojo-security-toolkit') . '</h2></div>';
+        echo '<div class="bastion-diagnostics">';
         foreach ($reports as $result) {
             $this->renderDiagnostic($result);
         }
-        echo '</div>';
+        echo '</div></div>';
     }
 
-    private function renderSummaryCard(string $label, int $count): void
+    private function renderSummaryCard(string $label, int $count, string $icon, string $tone): void
     {
-        echo '<div class="bastion-summary-card"><span>' . \esc_html($label) . '</span><strong>' . \esc_html((string) $count) . '</strong></div>';
+        echo '<div class="bastion-summary-card bastion-stat bastion-stat--' . \esc_attr($tone) . ($count === 0 ? ' bastion-stat--zero' : '') . '">'
+            . '<span class="dashicons ' . \esc_attr($icon) . ' bastion-stat-icon" aria-hidden="true"></span>'
+            . '<span>' . \esc_html($label) . '</span>'
+            . '<strong>' . \esc_html((string) $count) . '</strong></div>';
     }
 
     private function translatedTabLabel(string $tab): string

@@ -236,6 +236,13 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('__return_true registered', $view['html']);
             self::assertStringContainsString('__return_false registered', $view['html']);
             self::assertStringContainsString('its authorization behavior is unknown and was not invoked', $view['html']);
+            self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $view['html']);
+            self::assertStringContainsString('<div class="bastion-card-header">', $view['html']);
+            self::assertStringContainsString('<span class="bastion-icon-chip"', $view['html']);
+            self::assertStringContainsString('class="bastion-table-wrap"', $view['html']);
+            self::assertStringContainsString('class="bastion-table bastion-rest-exposure-classes"', $view['html']);
+            self::assertStringContainsString('class="bastion-card bastion-form-card"', $view['html']);
+            self::assertStringContainsString('class="bastion-form-row"', $view['html']);
         }
 
         public function testEmptyDeltaSaysTheSurfaceIsUnchangedAndNeverClaimsSecurity(): void
@@ -409,7 +416,7 @@ namespace BastionSecurityWP\Tests\Unit {
          */
         private function noticeText(string $html, string $severity): string
         {
-            if (preg_match('/<div class="notice notice-' . $severity . '"><p>(.*?)<\/p><\/div>/', $html, $match) === 1) {
+            if (preg_match('/<div class="notice notice-' . $severity . '[^"]*"><p>(.*?)<\/p><\/div>/', $html, $match) === 1) {
                 return (string) htmlspecialchars_decode($match[1]);
             }
 

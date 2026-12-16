@@ -17,6 +17,7 @@ final class UninstallTest extends TestCase
     private const PINNED_OPTIONS = [
         'bastion_security_wp_administrator_account_alert_result',
         'bastion_security_wp_administrator_account_alerts',
+        'bastion_security_wp_core_integrity_state',
         'bastion_security_wp_critical_settings_alert_result',
         'bastion_security_wp_critical_settings_alerts',
         'bastion_security_wp_file_editor_lock',
@@ -32,6 +33,7 @@ final class UninstallTest extends TestCase
         'bastion_security_wp_rest_surface_snapshot',
         'bastion_security_wp_security_header_groups',
         'bastion_security_wp_security_headers',
+        'bastion_security_wp_security_headers_last_verification',
         'bastion_security_wp_xmlrpc_pingback_protection',
     ];
 
@@ -67,7 +69,7 @@ final class UninstallTest extends TestCase
 
         self::assertSame(self::PINNED_OPTIONS, $names);
         self::assertSame(array_values(array_unique($names)), $names, 'Duplicate removal target.');
-        self::assertCount(18, $names);
+        self::assertCount(20, $names);
     }
 
     public function testOptionInventoryExcludesForeignAndUnpersistedIdentifiers(): void

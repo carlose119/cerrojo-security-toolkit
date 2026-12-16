@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace BastionSecurityWP\Admin;
 
+use BastionSecurityWP\Security\HeaderResponseVerifier;
+use BastionSecurityWP\Security\HeaderSnippetExporter;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
 use Closure;
 use Throwable;
@@ -13,8 +15,10 @@ final class SecurityHeadersAdmin
     public const NONCE_ACTION = 'bastion_security_wp_security_headers';
     public const SELECTED_NONCE_ACTION = 'bastion_security_wp_security_headers_selected';
     public const DISABLE_ALL_NONCE_ACTION = 'bastion_security_wp_security_headers_disable_all';
+    public const VERIFY_NONCE_ACTION = 'bastion_security_wp_security_headers_verify';
     public const POST_ACTION = 'bastion_security_wp_security_headers';
     public const NOTICE_QUERY = 'bastion_notice';
+    public const LAST_VERIFICATION_OPTION = 'bastion_security_wp_security_headers_last_verification';
     private const CAPABILITY = 'manage_options';
 
     /** @var list<string> */
@@ -41,6 +45,10 @@ final class SecurityHeadersAdmin
     private Closure $adminUrl;
     private Closure $terminate;
     private Closure $hstsReady;
+    private HeaderResponseVerifier $verifier;
+    private Closure $readLastVerification;
+    private Closure $writeLastVerification;
+    private Closure $formatDate;
 
     public function __construct(
         private readonly SecurityHeadersPolicy $policy,
@@ -50,6 +58,10 @@ final class SecurityHeadersAdmin
         ?callable $adminUrl = null,
         ?callable $terminate = null,
         ?callable $hstsReady = null,
+        ?callable $readLastVerification = null,
+        ?callable $writeLastVerification = null,
+        ?callable $formatDate = null,
+        ?HeaderResponseVerifier $verifier = null,
     ) {
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->verifyNonce = Closure::fromCallable($verifyNonce ?? static fn (string $nonce, string $action): bool => (bool) \wp_verify_nonce($nonce, $action));
@@ -59,6 +71,10 @@ final class SecurityHeadersAdmin
             exit;
         });
         $this->hstsReady = Closure::fromCallable($hstsReady ?? self::observeHstsReadiness(...));
+        $this->verifier = $verifier ?? new HeaderResponseVerifier();
+        $this->readLastVerification = Closure::fromCallable($readLastVerification ?? static fn (): mixed => \get_option(self::LAST_VERIFICATION_OPTION, null));
+        $this->writeLastVerification = Closure::fromCallable($writeLastVerification ?? static fn (array $record): bool => \update_option(self::LAST_VERIFICATION_OPTION, $record));
+        $this->formatDate = Closure::fromCallable($formatDate ?? static fn (int $timestamp): string => (string) \wp_date('Y-m-d H:i', $timestamp));
     }
 
     /** @param array<string, mixed> $post */
@@ -72,8 +88,14 @@ final class SecurityHeadersAdmin
 
         $command = $post['command'] ?? null;
 
-        if (! is_string($command) || ! in_array($command, ['enable', 'disable', 'enable_selected', 'disable_selected', 'disable_all'], true)) {
+        if (! is_string($command) || ! in_array($command, ['enable', 'disable', 'enable_selected', 'disable_selected', 'disable_all', 'verify'], true)) {
             $this->redirect('invalid_command');
+
+            return;
+        }
+
+        if ($command === 'verify') {
+            $this->handleVerify($post);
 
             return;
         }
@@ -166,23 +188,29 @@ final class SecurityHeadersAdmin
         $baselineEnabled = $this->policy->isEnabled();
         $states = $this->policy->groupStates();
 
-        echo '<section id="bastion-header-actions" class="bastion-tools bastion-header-tool"><h2>' . \esc_html__('HTTP security header policies', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-header-actions" class="bastion-tools bastion-header-tool">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-lock"></span></span><h2>' . \esc_html__('HTTP security header policies', 'cerrojo-security-toolkit') . '</h2></div>';
         $this->renderNotice($notice);
-        echo '<p>' . \esc_html__('Choose only the policies you intend to change, review their exact values and risks, then apply one selected action.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<div class="notice notice-warning inline"><p><strong>' . \esc_html__('High-impact policies can break embedding, browser features, resources, transport, or', 'cerrojo-security-toolkit') . ' ' . \esc_html('cross-origin') . ' ' . \esc_html__('workflows.', 'cerrojo-security-toolkit') . '</strong> ' . \esc_html__('Enabling any high-impact selection requires the aggregate acknowledgement below.', 'cerrojo-security-toolkit') . '</p></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Choose only the policies you intend to change, review their exact values and risks, then apply one selected action.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p><strong>' . \esc_html__('High-impact policies can break embedding, browser features, resources, transport, or', 'cerrojo-security-toolkit') . ' ' . \esc_html('cross-origin') . ' ' . \esc_html__('workflows.', 'cerrojo-security-toolkit') . '</strong> ' . \esc_html__('Enabling any high-impact selection requires the aggregate acknowledgement below.', 'cerrojo-security-toolkit') . '</p></div>';
+        echo '</div>';
+        $this->renderServerSnippets();
+        $this->renderVerificationSection();
         $this->renderBatchForm($baselineEnabled, $states);
 
         echo '<h3>' . \esc_html__('Individual controls', 'cerrojo-security-toolkit') . '</h3>';
-        echo '<p>' . \esc_html__('Use these controls when you want to change and verify one policy at a time.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Use these controls when you want to change and verify one policy at a time.', 'cerrojo-security-toolkit') . '</p>';
         $this->renderIndividualBaseline($baselineEnabled);
 
         foreach (SecurityHeadersPolicy::groupDefinitions() as $group => $definition) {
             $this->renderIndividualGroup($group, $definition, $states[$group]);
         }
 
-        echo '<div class="bastion-header-omissions"><h3>' . \esc_html__('Coverage and intentional omissions', 'cerrojo-security-toolkit') . '</h3>';
-        echo '<p>' . \esc_html__('This is a safe-intent policy set, not byte-for-byte parity with the reference plugin. Cerrojo follows safe intent rather than byte parity.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<p>' . \esc_html__('Cerrojo only adds missing header names on eligible front-end responses. Existing names are matched case-insensitively; external spelling, values, and order remain unchanged.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="bastion-card bastion-header-omissions">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-visibility"></span></span><h3>' . \esc_html__('Coverage and intentional omissions', 'cerrojo-security-toolkit') . '</h3></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('This is a safe-intent policy set, not byte-for-byte parity with the reference plugin. Cerrojo follows safe intent rather than byte parity.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo only adds missing header names on eligible front-end responses. Existing names are matched case-insensitively; external spelling, values, and order remain unchanged.', 'cerrojo-security-toolkit') . '</p>';
         echo '<p>' . \esc_html__('Coverage is limited to the', 'cerrojo-security-toolkit') . ' <code>' . \esc_html('wp_headers') . '</code> ' . \esc_html__('path used by standard front-end responses. Verify wp-admin, wp-login, REST, redirects, static files, cache responses, and every CDN or proxy edge separately.', 'cerrojo-security-toolkit') . '</p>';
         echo '<ul>';
         echo '<li>' . \esc_html__('No global', 'cerrojo-security-toolkit') . ' <code>' . \esc_html('Access-Control-Allow-*') . '</code> ' . \esc_html__('headers without an explicit allowed-origin contract.', 'cerrojo-security-toolkit') . '</li>';
@@ -201,8 +229,9 @@ final class SecurityHeadersAdmin
         echo '<form class="bastion-header-batch" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
 
+        echo '<div class="bastion-policy-grid">';
         foreach (self::POLICY_SECTIONS as $legend => $policyIds) {
-            echo '<fieldset><legend>' . \wp_kses_post($this->translatedSectionLegend($legend)) . '</legend>';
+            echo '<fieldset class="bastion-card bastion-policy-card"><legend>' . \wp_kses_post($this->translatedSectionLegend($legend)) . '</legend>';
             foreach ($policyIds as $policyId) {
                 if ($policyId === 'baseline') {
                     $this->renderPolicyCheckbox(
@@ -226,8 +255,9 @@ final class SecurityHeadersAdmin
             }
             echo '</fieldset>';
         }
+        echo '</div>';
 
-        echo '<label class="bastion-header-acknowledgement"><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I acknowledge that selected high-impact policies can break site behavior and I have validated a rollback path.', 'cerrojo-security-toolkit') . '</label>';
+        echo '<label class="bastion-header-acknowledgement bastion-checkbox"><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I acknowledge that selected high-impact policies can break site behavior and I have validated a rollback path.', 'cerrojo-security-toolkit') . '</label>';
         \wp_nonce_field(self::SELECTED_NONCE_ACTION);
         echo '<div class="bastion-header-batch-bar">';
         echo '<button type="submit" class="button button-primary" name="command" value="enable_selected">' . \esc_html__('Enable selected', 'cerrojo-security-toolkit') . '</button> ';
@@ -238,15 +268,16 @@ final class SecurityHeadersAdmin
     private function renderPolicyCheckbox(string $id, string $label, bool $enabled, string $policy, string $risk): void
     {
         echo '<label class="bastion-header-choice"><input type="checkbox" name="groups[]" value="' . \esc_attr($id) . '"> ';
-        echo '<span><strong>' . \wp_kses_post($label) . '</strong> <span class="bastion-header-state">' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span>';
-        echo '<code>' . \wp_kses_post($policy) . '</code><span>' . \wp_kses_post($risk) . '</span></span></label>';
+        echo '<span><strong>' . \wp_kses_post($label) . '</strong> <span class="bastion-header-state bastion-pill bastion-pill--' . ($enabled ? 'good' : 'neutral') . '">' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span>';
+        echo '<code class="bastion-mono">' . \wp_kses_post($policy) . '</code><span>' . \wp_kses_post($risk) . '</span></span></label>';
     }
 
     private function renderIndividualBaseline(bool $enabled): void
     {
-        echo '<div class="bastion-header-group"><h4>' . \esc_html__('Conservative baseline', 'cerrojo-security-toolkit') . '</h4>';
-        echo '<p><code>' . \esc_html('X-Content-Type-Options') . ': ' . \esc_html('nosniff') . '</code><br><code>' . \esc_html('Referrer-Policy') . ': ' . \esc_html('strict-origin-when-cross-origin') . '</code></p>';
-        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> ' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</p>';
+        echo '<div class="bastion-card bastion-header-group">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-shield"></span></span><h4>' . \esc_html__('Conservative baseline', 'cerrojo-security-toolkit') . '</h4></div>';
+        echo '<p><code class="bastion-mono">' . \esc_html('X-Content-Type-Options') . ': ' . \esc_html('nosniff') . '</code><br><code class="bastion-mono">' . \esc_html('Referrer-Policy') . ': ' . \esc_html('strict-origin-when-cross-origin') . '</code></p>';
+        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> <span class="bastion-pill bastion-pill--' . ($enabled ? 'good' : 'neutral') . '">' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></p>';
         $this->renderForm('baseline', null, $enabled ? 'disable' : 'enable', $enabled ? \esc_html__('Disable security header baseline', 'cerrojo-security-toolkit') : \esc_html__('Enable security header baseline', 'cerrojo-security-toolkit'), false);
         echo '</div>';
     }
@@ -254,13 +285,14 @@ final class SecurityHeadersAdmin
     /** @param array{header: string, value: string} $definition */
     private function renderIndividualGroup(string $group, array $definition, bool $enabled): void
     {
-        echo '<div class="bastion-header-group"><h4>' . \wp_kses_post($this->translatedGroupLabel($group)) . '</h4>';
-        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> ' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</p>';
-        echo '<p><code>' . \esc_html($definition['header']) . ': ' . \esc_html($definition['value']) . '</code></p>';
+        echo '<div class="bastion-card bastion-header-group">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-shield"></span></span><h4>' . \wp_kses_post($this->translatedGroupLabel($group)) . '</h4></div>';
+        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> <span class="bastion-pill bastion-pill--' . ($enabled ? 'good' : 'neutral') . '">' . ($enabled ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></p>';
+        echo '<p><code class="bastion-mono">' . \esc_html($definition['header']) . ': ' . \esc_html($definition['value']) . '</code></p>';
         echo '<p>' . \wp_kses_post($this->translatedGroupRisk($group)) . '</p>';
-        echo '<p>' . \esc_html__('Coverage: this group is emitted only on eligible wp_headers front-end responses; verify the final response at every serving edge.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Coverage: this group is emitted only on eligible wp_headers front-end responses; verify the final response at every serving edge.', 'cerrojo-security-toolkit') . '</p>';
         if ($group === 'hsts_trial') {
-            echo '<p>' . \esc_html__('Before enabling, the current request, home URL, and site URL must all use HTTPS. Disabling stops future emission, but browsers may retain the 24-hour policy until it expires.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<p class="bastion-card-subtitle">' . \esc_html__('Before enabling, the current request, home URL, and site URL must all use HTTPS. Disabling stops future emission, but browsers may retain the 24-hour policy until it expires.', 'cerrojo-security-toolkit') . '</p>';
         }
         $this->renderForm('group', $group, $enabled ? 'disable' : 'enable', $this->translatedGroupSubmitLabel($group, $enabled ? 'disable' : 'enable'), ! $enabled && in_array($group, self::HIGH_IMPACT_GROUPS, true));
         echo '</div>';
@@ -268,7 +300,8 @@ final class SecurityHeadersAdmin
 
     private function renderDisableAllForm(): void
     {
-        echo '<div class="bastion-header-danger"><h3>' . \esc_html__('Emergency rollback', 'cerrojo-security-toolkit') . '</h3>';
+        echo '<div class="bastion-card bastion-header-danger">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-warning"></span></span><h3>' . \esc_html__('Emergency rollback', 'cerrojo-security-toolkit') . '</h3></div>';
         echo '<p>' . \esc_html__('Disable every Cerrojo-managed header preference. Optional groups are disabled before the baseline; a two-option write can partially fail, and the resulting state will be shown after redirect.', 'cerrojo-security-toolkit') . '</p>';
         echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
@@ -276,6 +309,261 @@ final class SecurityHeadersAdmin
         \wp_nonce_field(self::DISABLE_ALL_NONCE_ACTION);
         \submit_button(\esc_html__('Disable all Cerrojo headers', 'cerrojo-security-toolkit'));
         echo '</form></div>';
+    }
+
+    private function renderServerSnippets(): void
+    {
+        $snippets = HeaderSnippetExporter::export(
+            $this->policy->isEnabled(),
+            $this->policy->enabledGroupIds(),
+            $this->isHstsReady(),
+        );
+
+        echo '<details class="bastion-header-snippets bastion-details"><summary>' . \esc_html__('Server-level snippets (.htaccess and nginx)', 'cerrojo-security-toolkit') . '</summary>';
+        echo '<p>' . \esc_html__('These server lines cover responses served without PHP, such as a page cache or CDN edge.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p>' . \esc_html__('The PHP policy only adds headers that are absent and never overwrites an existing one.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p>' . \esc_html__('The Apache snippet requires mod_headers to be enabled.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<h4>' . \esc_html__('Apache (.htaccess)', 'cerrojo-security-toolkit') . '</h4>';
+        echo '<pre><code>' . \esc_html($snippets['apache']) . '</code></pre>';
+        echo '<h4>' . \esc_html__('nginx', 'cerrojo-security-toolkit') . '</h4>';
+        echo '<pre><code>' . \esc_html($snippets['nginx']) . '</code></pre>';
+        echo '</details>';
+    }
+
+    private function renderVerificationSection(): void
+    {
+        echo '<div class="bastion-card bastion-header-verify">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-admin-site-alt3"></span></span><h3>' . \esc_html__('Verify what the site actually sends', 'cerrojo-security-toolkit') . '</h3></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo makes one HTTP request from this server to the site home URL and reports which expected headers actually come back.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<ul>';
+        echo '<li>' . \esc_html__('This is one request made by this server, not by a browser.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A page cache or CDN may answer instead of the origin.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('PHP-set headers do not reach HTML served by a page cache, which is what the server snippet above is for.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A header missing here is what a visitor receives unless another edge adds it.', 'cerrojo-security-toolkit') . '</li>';
+        echo '</ul>';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
+        echo '<input type="hidden" name="command" value="verify">';
+        \wp_nonce_field(self::VERIFY_NONCE_ACTION);
+        \submit_button(\esc_html__('Verify headers', 'cerrojo-security-toolkit'));
+        echo '</form>';
+        $this->renderLastVerification();
+        echo '</div>';
+    }
+
+    private function renderLastVerification(): void
+    {
+        $state = $this->lastVerificationState();
+
+        if ($state['status'] === 'none') {
+            echo '<div class="bastion-empty"><span class="dashicons dashicons-admin-site-alt3" aria-hidden="true"></span><p>' . \esc_html__('No verification has been recorded yet.', 'cerrojo-security-toolkit') . '</p></div>';
+
+            return;
+        }
+
+        if ($state['status'] !== 'ok' || $state['record'] === null) {
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('No verification result can be shown: the stored record could not be read or validated.', 'cerrojo-security-toolkit') . '</p></div>';
+
+            return;
+        }
+
+        $record = $state['record'];
+        $checkedAt = ($this->formatDate)($record['checked_at']);
+
+        echo '<h4>' . \esc_html__('Last verification', 'cerrojo-security-toolkit') . '</h4>';
+
+        if ($record['reachable']) {
+            echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(
+                \__('Last verification: reached %1$s with HTTP status %2$d (checked %3$s).', 'cerrojo-security-toolkit'),
+                $record['url'],
+                $record['status'],
+                $checkedAt,
+            )) . '</p>';
+        } else {
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html(\sprintf(
+                \__('Last verification: the request to %1$s did not complete (checked %2$s).', 'cerrojo-security-toolkit'),
+                $record['url'],
+                $checkedAt,
+            )) . '</p>';
+            echo '<p>' . \esc_html(\sprintf(
+                \__('Transport error: %s', 'cerrojo-security-toolkit'),
+                $record['error'],
+            )) . '</p></div>';
+        }
+
+        echo '<div class="bastion-table-wrap"><table class="bastion-table bastion-header-verify-table"><thead><tr>';
+        echo '<th>' . \esc_html__('Header', 'cerrojo-security-toolkit') . '</th>';
+        echo '<th>' . \esc_html__('State', 'cerrojo-security-toolkit') . '</th>';
+        echo '<th>' . \esc_html__('Observed value', 'cerrojo-security-toolkit') . '</th>';
+        echo '</tr></thead><tbody>';
+
+        foreach ($record['headers'] as $name => $entry) {
+            $tone = match ($entry['state']) {
+                HeaderResponseVerifier::MATCHES => 'good',
+                HeaderResponseVerifier::DIFFERENT => 'warn',
+                default => 'critical',
+            };
+            $stateLabel = match ($entry['state']) {
+                HeaderResponseVerifier::MATCHES => \esc_html__('Matches', 'cerrojo-security-toolkit'),
+                HeaderResponseVerifier::DIFFERENT => \esc_html__('Different', 'cerrojo-security-toolkit'),
+                default => \esc_html__('Missing', 'cerrojo-security-toolkit'),
+            };
+            $observed = $entry['observed'] === ''
+                ? \esc_html__('Not sent', 'cerrojo-security-toolkit')
+                : \esc_html($entry['observed']);
+
+            echo '<tr><td><code class="bastion-mono">' . \esc_html($name) . '</code></td><td><span class="bastion-pill bastion-pill--' . $tone . '">' . $stateLabel . '</span></td><td class="bastion-mono">' . $observed . '</td></tr>';
+        }
+
+        echo '</tbody></table></div>';
+    }
+
+    /** @return array{status: string, record: array<string, mixed>|null} */
+    private function lastVerificationState(): array
+    {
+        try {
+            $stored = ($this->readLastVerification)();
+        } catch (Throwable) {
+            return ['status' => 'unreadable', 'record' => null];
+        }
+
+        if ($stored === null) {
+            return ['status' => 'none', 'record' => null];
+        }
+
+        $record = $this->normalizeVerification($stored);
+
+        return $record === null
+            ? ['status' => 'unreadable', 'record' => null]
+            : ['status' => 'ok', 'record' => $record];
+    }
+
+    /** @return array<string, string> */
+    private function expectedHeaders(): array
+    {
+        return SecurityHeadersPolicy::resolveHeaders(
+            $this->policy->isEnabled(),
+            $this->policy->enabledGroupIds(),
+            $this->isHstsReady(),
+        );
+    }
+
+    /** @param array<string, mixed> $post */
+    private function handleVerify(array $post): void
+    {
+        if (! $this->hasValidNonce($post, self::VERIFY_NONCE_ACTION)) {
+            $this->redirect('invalid_nonce');
+
+            return;
+        }
+
+        $expected = $this->expectedHeaders();
+
+        if ($expected === []) {
+            $this->redirect('nothing_to_verify');
+
+            return;
+        }
+
+        $result = $this->verifier->verify($expected);
+
+        if (! $this->recordLastVerification($result)) {
+            $this->redirect('verify_write_failed');
+
+            return;
+        }
+
+        $this->redirect($result['reachable'] ? 'verify_reached' : 'verify_unreachable');
+    }
+
+    /** @param array<string, mixed> $result */
+    private function recordLastVerification(array $result): bool
+    {
+        $record = $this->normalizeVerification($result);
+
+        if ($record === null) {
+            return false;
+        }
+
+        try {
+            return (bool) ($this->writeLastVerification)($record);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Keeps only the bounded fields of a verification result.
+     *
+     * @return array{reachable: bool, status: int, error: string, url: string, checked_at: int, headers: array<string, array{expected: string, observed: string, state: string}>}|null
+     */
+    private function normalizeVerification(mixed $stored): ?array
+    {
+        if (! is_array($stored)) {
+            return null;
+        }
+
+        $keys = array_keys($stored);
+        sort($keys);
+        if ($keys !== ['checked_at', 'error', 'headers', 'reachable', 'status', 'url']) {
+            return null;
+        }
+
+        if (
+            ! is_bool($stored['reachable'])
+            || ! is_int($stored['status'])
+            || $stored['status'] < 0
+            || ! is_string($stored['error'])
+            || ! is_string($stored['url'])
+            || ! is_int($stored['checked_at'])
+            || $stored['checked_at'] <= 0
+            || ! is_array($stored['headers'])
+        ) {
+            return null;
+        }
+
+        $headers = [];
+
+        foreach ($stored['headers'] as $name => $entry) {
+            if (count($headers) >= HeaderResponseVerifier::MAX_HEADER_ENTRIES) {
+                return null;
+            }
+
+            if (! is_string($name) || $name === '' || ! is_array($entry)) {
+                return null;
+            }
+
+            $expected = $entry['expected'] ?? null;
+            $observed = $entry['observed'] ?? null;
+            $state = $entry['state'] ?? null;
+
+            if (! is_string($expected) || ! is_string($observed) || ! is_string($state)) {
+                return null;
+            }
+
+            if (! in_array($state, [
+                HeaderResponseVerifier::MATCHES,
+                HeaderResponseVerifier::DIFFERENT,
+                HeaderResponseVerifier::MISSING,
+            ], true)) {
+                return null;
+            }
+
+            $headers[$name] = [
+                'expected' => $expected,
+                'observed' => $observed,
+                'state' => $state,
+            ];
+        }
+
+        return [
+            'reachable' => $stored['reachable'],
+            'status' => $stored['status'],
+            'error' => $stored['error'],
+            'url' => $stored['url'],
+            'checked_at' => $stored['checked_at'],
+            'headers' => $headers,
+        ];
     }
 
     /** @param array<string, mixed> $post */
@@ -418,7 +706,7 @@ final class SecurityHeadersAdmin
 
     private function renderForm(string $target, ?string $group, string $command, string $label, bool $acknowledgement): void
     {
-        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
         echo '<input type="hidden" name="target" value="' . \esc_attr($target) . '">';
         echo '<input type="hidden" name="command" value="' . \esc_attr($command) . '">';
@@ -426,7 +714,7 @@ final class SecurityHeadersAdmin
             echo '<input type="hidden" name="group" value="' . \esc_attr($group) . '">';
         }
         if ($acknowledgement) {
-            echo '<label><input type="checkbox" name="acknowledgement" value="1" required> ' . \esc_html__('I acknowledge this policy can break site behavior and have validated a rollback path.', 'cerrojo-security-toolkit') . '</label>';
+            echo '<label class="bastion-checkbox"><input type="checkbox" name="acknowledgement" value="1" required> ' . \esc_html__('I acknowledge this policy can break site behavior and have validated a rollback path.', 'cerrojo-security-toolkit') . '</label>';
         }
         \wp_nonce_field($group === null ? self::NONCE_ACTION : self::NONCE_ACTION . ':group:' . $group);
         \submit_button($label);
@@ -447,6 +735,10 @@ final class SecurityHeadersAdmin
             'invalid_selection' => \esc_html__('Select one or more unique supported policies. No change was made.', 'cerrojo-security-toolkit'),
             'acknowledgement_required' => \esc_html__('A risk acknowledgement is required before enabling the selected high-impact policies. No change was made.', 'cerrojo-security-toolkit'),
             'hsts_not_ready' => \esc_html__('Cerrojo could not confirm HSTS readiness, so no selected policy was changed. Use an HTTPS admin request and configure both the WordPress Address and Site Address with HTTPS, then retry.', 'cerrojo-security-toolkit'),
+            'verify_reached' => \esc_html__('The verification request completed and the site answered. Compare the observed values below with the expected headers.', 'cerrojo-security-toolkit'),
+            'verify_unreachable' => \esc_html__('The verification request did not reach the site. The transport error is shown below and no header could be observed.', 'cerrojo-security-toolkit'),
+            'nothing_to_verify' => \esc_html__('No Cerrojo security header is currently emitted for this site, so no request was made and nothing was verified.', 'cerrojo-security-toolkit'),
+            'verify_write_failed' => \esc_html__('The verification request ran, but WordPress could not store the result. No verification result is shown below.', 'cerrojo-security-toolkit'),
             'forbidden' => \esc_html__('You are not allowed to perform this action. No change was made.', 'cerrojo-security-toolkit'),
             default => null,
         };
@@ -457,11 +749,11 @@ final class SecurityHeadersAdmin
 
         $severity = match ($notice) {
             'updated' => 'success',
-            'unchanged' => 'info',
-            'partial_failure', 'acknowledgement_required', 'hsts_not_ready' => 'warning',
+            'unchanged', 'verify_reached', 'nothing_to_verify' => 'info',
+            'partial_failure', 'acknowledgement_required', 'hsts_not_ready', 'verify_unreachable' => 'warning',
             default => 'error',
         };
-        echo '<div class="notice notice-' . \esc_attr($severity) . '"><p>' . \wp_kses_post($message) . '</p></div>';
+        echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \wp_kses_post($message) . '</p></div>';
     }
 
     private function isHstsReady(): bool
@@ -489,7 +781,7 @@ final class SecurityHeadersAdmin
 
     private function redirect(string $notice): void
     {
-        $url = ($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=headers&' . self::NOTICE_QUERY . '=' . rawurlencode($notice) . '#bastion-header-actions');
+        $url = ($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=headers&' . self::NOTICE_QUERY . '=' . rawurlencode($notice) . '#bastion-header-actions');
         ($this->safeRedirect)($url);
         ($this->terminate)();
     }

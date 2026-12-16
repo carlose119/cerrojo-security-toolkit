@@ -149,8 +149,21 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('name="action" value="bastion_security_wp_critical_settings_alerts"', $html);
             self::assertStringContainsString('name="target" value="critical_settings_alerts"', $html);
             self::assertStringContainsString('nonce-for-bastion_security_wp_critical_settings_alerts_save', $html);
+            self::assertStringContainsString('Send test email', $html);
+            self::assertStringContainsString('name="command" value="test"', $html);
+            self::assertStringContainsString('nonce-for-bastion_security_wp_critical_settings_alerts_test', $html);
             self::assertStringContainsString('notice notice-success', $html);
             self::assertStringNotContainsString('<script', $html);
+            self::assertStringContainsString('<div class="bastion-card bastion-card--tool">', $html);
+            self::assertStringContainsString('<div class="bastion-card-header">', $html);
+            self::assertStringContainsString('<span class="bastion-icon-chip"', $html);
+            self::assertStringContainsString('<h2>URL Change Alerts</h2>', $html);
+            self::assertStringContainsString('class="bastion-pill bastion-pill--good">Enabled</span>', $html);
+            self::assertStringNotContainsString('Status:', $html, 'The status sentence is collapsed into the header pill.');
+            self::assertStringContainsString('class="bastion-card-subtitle"', $html);
+            self::assertStringContainsString('class="bastion-card bastion-form-card"', $html);
+            self::assertStringContainsString('class="bastion-form-row"', $html);
+            self::assertStringContainsString('class="bastion-checkbox"', $html);
         }
 
         public function testRedirectAndNoticesAreDedicatedAllowlistedAndAccuratelyClassified(): void
@@ -163,16 +176,19 @@ namespace BastionSecurityWP\Tests\Unit {
                 'recipients' => '',
             ]);
             self::assertSame(
-                'https://example.test/wp-admin/tools.php?page=bastion-security-wp&tab=hardening&bastion_critical_settings_alert_notice=unchanged#bastion-critical-settings-alerts',
+                'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=hardening&bastion_critical_settings_alert_notice=unchanged#bastion-critical-settings-alerts',
                 $harness['redirects'][0],
             );
             self::assertSame(['bastion_security_wp_critical_settings_alerts_save'], $harness['nonceActions']);
             self::assertSame(1, $harness['terminations']);
 
             foreach ([
-                'updated' => 'success', 'unchanged' => 'info', 'invalid_recipients' => 'warning',
-                'recipient_required' => 'warning', 'invalid_request' => 'error', 'invalid_nonce' => 'error',
+                'updated' => 'success', 'unchanged' => 'info', 'accepted' => 'success',
+                'invalid_recipients' => 'warning', 'recipient_required' => 'warning',
+                'not_accepted' => 'warning', 'no_recipients' => 'warning',
+                'invalid_request' => 'error', 'invalid_nonce' => 'error',
                 'invalid_command' => 'error', 'forbidden' => 'error', 'write_failed' => 'error',
+                'error' => 'error',
             ] as $notice => $severity) {
                 ob_start();
                 $harness['admin']->renderToolSection($notice);
@@ -267,6 +283,77 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertSame($record, $harness['resultOption']);
         }
 
+        public function testTestCommandRequiresPostCapabilityTargetAllowlistAndItsOwnNonceWithoutMail(): void
+        {
+            foreach ([
+                ['GET', true, 'critical_settings_alerts', true, 'invalid_request'],
+                ['POST', false, 'critical_settings_alerts', true, 'forbidden'],
+                ['POST', true, 'wrong', true, 'invalid_command'],
+                ['POST', true, 'critical_settings_alerts', false, 'invalid_nonce'],
+            ] as [$method, $authorized, $target, $nonceValid, $notice]) {
+                $harness = $this->admin(
+                    ['schema_version' => 1, 'enabled' => true, 'recipients' => ['alerts@example.test']],
+                    method: $method,
+                    authorized: $authorized,
+                    nonceValid: $nonceValid,
+                );
+                $harness['admin']->handle([
+                    'target' => $target,
+                    'command' => 'test',
+                    '_wpnonce' => 'valid',
+                ]);
+
+                self::assertSame(['schema_version' => 1, 'enabled' => true, 'recipients' => ['alerts@example.test']], $harness['option']);
+                self::assertSame([], $harness['mailCalls']);
+                self::assertStringContainsString('bastion_critical_settings_alert_notice=' . $notice, $harness['redirects'][0]);
+                if ($notice === 'invalid_nonce') {
+                    self::assertSame(['bastion_security_wp_critical_settings_alerts_test'], $harness['nonceActions']);
+                }
+            }
+        }
+
+        public function testTestCommandRedirectsWithHonestOutcomeNoticesAndLeavesStoredOutcomeUntouched(): void
+        {
+            $record = ['schema_version' => 1, 'result' => 'accepted', 'at' => 1704448800, 'accepted' => 1, 'refused' => 0, 'errored' => 0];
+            foreach ([
+                'no_recipients' => [['schema_version' => 1, 'enabled' => false, 'recipients' => []], true],
+                'accepted' => [['schema_version' => 1, 'enabled' => true, 'recipients' => ['one@example.test']], true],
+                'not_accepted' => [['schema_version' => 1, 'enabled' => true, 'recipients' => ['one@example.test']], false],
+                'error' => [['schema_version' => 1, 'enabled' => true, 'recipients' => ['one@example.test']], 'throw'],
+            ] as $notice => [$option, $mailOutcome]) {
+                $harness = $this->admin($option, result: $record, mailOutcome: $mailOutcome);
+                $harness['admin']->handle([
+                    'target' => 'critical_settings_alerts',
+                    'command' => 'test',
+                    '_wpnonce' => 'valid',
+                ]);
+
+                self::assertStringContainsString('bastion_critical_settings_alert_notice=' . $notice, $harness['redirects'][0], $notice);
+                self::assertSame(['bastion_security_wp_critical_settings_alerts_test'], $harness['nonceActions'], $notice);
+                self::assertSame(1, $harness['terminations'], $notice);
+                self::assertSame($notice === 'no_recipients' ? [] : ['one@example.test'], $harness['mailCalls'], $notice);
+                self::assertSame($record, $harness['resultOption'], $notice);
+                self::assertSame([], $harness['resultWrites'], $notice);
+            }
+        }
+
+        public function testTestNoticesStateTheDeliveryLimitAndNoRecipientRefusal(): void
+        {
+            $harness = $this->admin();
+            foreach ([
+                'accepted' => 'Acceptance is not proof that the message reached its destination',
+                'not_accepted' => 'did not accept the message',
+                'error' => 'raised an error',
+                'no_recipients' => 'Add and save at least one valid recipient first',
+            ] as $notice => $fragment) {
+                ob_start();
+                $harness['admin']->renderToolSection($notice);
+                $html = (string) ob_get_clean();
+
+                self::assertStringContainsString($fragment, html_entity_decode($html), $notice);
+            }
+        }
+
         /** @return array<string, mixed> */
         private function &admin(
             ?array $option = null,
@@ -274,6 +361,7 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $authorized = true,
             bool $nonceValid = true,
             ?array $result = null,
+            mixed $mailOutcome = true,
         ): array {
             $state = [
                 'option' => $option ?? ['enabled' => false, 'recipients' => []],
@@ -288,8 +376,14 @@ namespace BastionSecurityWP\Tests\Unit {
                 static function () use (&$state): mixed { return $state['option']; },
                 static function (array $value) use (&$state): bool { $state['option'] = $value; return true; },
                 static fn (string $email): bool => filter_var($email, FILTER_VALIDATE_EMAIL) !== false,
-                static function (string $to, string $subject, string $message, array $headers = []) use (&$state): bool { $state['mailCalls'][] = $to; return true; },
-                null,
+                static function (string $to, string $subject, string $message, array $headers = []) use (&$state, $mailOutcome): bool {
+                    $state['mailCalls'][] = $to;
+                    if ($mailOutcome === 'throw') {
+                        throw new \RuntimeException('transport details');
+                    }
+                    return $mailOutcome === true;
+                },
+                static fn (): string => 'Example Site',
                 null,
                 null,
                 null,

@@ -95,12 +95,16 @@ final class RestExposurePanel
         }
 
         $notice = $this->handleRequest();
-        echo '<section id="bastion-rest-exposure" class="bastion-tools bastion-rest-exposure"><h2>' . \esc_html__('REST Exposure Findings', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-rest-exposure" class="bastion-tools bastion-rest-exposure">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-visibility"></span></span><h2>' . \esc_html__('REST Exposure Findings', 'cerrojo-security-toolkit') . '</h2></div>';
         if ($notice !== '') {
             $this->renderNotice($notice);
         }
         $this->renderCurrentSurface();
-        $this->renderBaseline();
+        $baselineStored = $this->renderBaseline();
+        echo '</div>';
+        $this->renderForms($baselineStored);
         echo '</section>';
     }
 
@@ -134,22 +138,22 @@ final class RestExposurePanel
 
     private function renderCurrentSurface(): void
     {
-        echo '<h3>' . \esc_html__('Current REST surface', 'cerrojo-security-toolkit') . '</h3>';
+        echo '<h4>' . \esc_html__('Current REST surface', 'cerrojo-security-toolkit') . '</h4>';
         $registry = ($this->registry)();
         if (! is_array($registry)) {
-            echo '<p>' . \esc_html__('The REST registry was unavailable, so the current surface could not be summarized.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('The REST registry was unavailable, so the current surface could not be summarized.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
 
         [$total, $counts] = $this->handlerCounts($registry);
         echo '<p>' . \esc_html__('Registered REST route handlers:', 'cerrojo-security-toolkit') . ' <strong>' . \esc_html(($this->formatNumber)($total)) . '</strong></p>';
-        echo '<ul>';
+        echo '<div class="bastion-table-wrap"><table class="bastion-table bastion-rest-exposure-classes"><tbody>';
         foreach (self::CLASS_ORDER as $class) {
-            echo '<li><strong>' . \esc_html(($this->formatNumber)($counts[$class] ?? 0)) . '</strong> <code>' . ($this->escapeAttr)($class) . '</code> — ' . ($this->escapeHtml)(RestExposureClassification::label($class)) . '</li>';
+            echo '<tr><td><strong>' . \esc_html(($this->formatNumber)($counts[$class] ?? 0)) . '</strong></td><td><span class="bastion-pill bastion-pill--code bastion-pill--neutral"><code>' . ($this->escapeAttr)($class) . '</code></span></td><td>' . ($this->escapeHtml)(RestExposureClassification::label($class)) . '</td></tr>';
         }
-        echo '</ul>';
-        echo '<p>' . \esc_html__('Counts are structural, derived from registered values only; permission callbacks were never invoked.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</tbody></table></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Counts are structural, derived from registered values only; permission callbacks were never invoked.', 'cerrojo-security-toolkit') . '</p>';
     }
 
     /** @param array<mixed> $registry @return array{0: int, 1: array<string, int>} */
@@ -176,26 +180,26 @@ final class RestExposurePanel
         return [$total, $counts];
     }
 
-    private function renderBaseline(): void
+    private function renderBaseline(): bool
     {
-        echo '<h3>' . \esc_html__('REST surface baseline', 'cerrojo-security-toolkit') . '</h3>';
+        echo '<h4>' . \esc_html__('REST surface baseline', 'cerrojo-security-toolkit') . '</h4>';
         $snapshot = $this->snapshot->read();
 
         if ($snapshot === null) {
-            echo '<p>' . \esc_html__('No REST surface baseline is stored. Capturing one records the current registered route keys so later visits can show what appeared, disappeared, or changed permission class.', 'cerrojo-security-toolkit') . '</p>';
-            $this->renderForms(false);
+            echo '<div class="bastion-empty"><span class="dashicons dashicons-backup" aria-hidden="true"></span><p>' . \esc_html__('No REST surface baseline is stored. Capturing one records the current registered route keys so later visits can show what appeared, disappeared, or changed permission class.', 'cerrojo-security-toolkit') . '</p></div>';
 
-            return;
+            return false;
         }
 
         echo '<p>' . \esc_html__('Captured:', 'cerrojo-security-toolkit') . ' <strong>' . ($this->escapeHtml)(($this->formatDate)((int) $snapshot['captured_at'])) . '</strong></p>';
         echo '<p>' . \esc_html__('WordPress version recorded:', 'cerrojo-security-toolkit') . ' <strong>' . ($this->escapeHtml)($snapshot['wordpress']) . '</strong></p>';
         echo '<p>' . \esc_html__('Stored route count:', 'cerrojo-security-toolkit') . ' <strong>' . \esc_html(($this->formatNumber)(count($snapshot['routes']))) . '</strong></p>';
         if ($snapshot['truncated']) {
-            echo '<div class="notice notice-warning inline"><p>' . \esc_html__('The baseline was truncated: it stores only the first 500 registered route keys of the measured total, so keys beyond that bound are missing from every comparison. Recorded total:', 'cerrojo-security-toolkit') . ' <strong>' . \esc_html(($this->formatNumber)($snapshot['total'])) . '</strong></p></div>';
+            echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p>' . \esc_html__('The baseline was truncated: it stores only the first 500 registered route keys of the measured total, so keys beyond that bound are missing from every comparison. Recorded total:', 'cerrojo-security-toolkit') . ' <strong>' . \esc_html(($this->formatNumber)($snapshot['total'])) . '</strong></p></div>';
         }
         $this->renderDelta($snapshot);
-        $this->renderForms(true);
+
+        return true;
     }
 
     /**
@@ -206,14 +210,14 @@ final class RestExposurePanel
         echo '<h4>' . \esc_html__('Surface delta since the baseline', 'cerrojo-security-toolkit') . '</h4>';
         $registry = ($this->registry)();
         if (! is_array($registry)) {
-            echo '<p>' . \esc_html__('The current REST registry was unavailable, so the surface delta could not be computed.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('The current REST registry was unavailable, so the surface delta could not be computed.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
 
         $normalized = RestSurfaceSnapshot::normalize($registry);
         if ($normalized['truncated']) {
-            echo '<div class="notice notice-warning inline"><p>' . \esc_html__('The live surface exceeds the 500 route-key bound, so the delta compares only the first 500 registered route keys in sorted order.', 'cerrojo-security-toolkit') . '</p></div>';
+            echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p>' . \esc_html__('The live surface exceeds the 500 route-key bound, so the delta compares only the first 500 registered route keys in sorted order.', 'cerrojo-security-toolkit') . '</p></div>';
         }
 
         $delta = RestSurfaceDelta::compare($snapshot['routes'], $normalized['map']);
@@ -226,7 +230,7 @@ final class RestExposurePanel
         echo '</ul>';
 
         if ($counts === ['added' => 0, 'removed' => 0, 'changed' => 0]) {
-            echo '<p>' . \esc_html__('Since the baseline was captured, the registered route keys are unchanged.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<p class="bastion-card-subtitle">' . \esc_html__('Since the baseline was captured, the registered route keys are unchanged.', 'cerrojo-security-toolkit') . '</p>';
 
             return;
         }
@@ -234,7 +238,7 @@ final class RestExposurePanel
         $this->renderDeltaList(\__('Added route keys', 'cerrojo-security-toolkit'), $delta['added'] ?? [], false, $counts['added']);
         $this->renderDeltaList(\__('Removed route keys', 'cerrojo-security-toolkit'), $delta['removed'] ?? [], false, $counts['removed']);
         $this->renderDeltaList(\__('Permission-class-changed route keys', 'cerrojo-security-toolkit'), $delta['changed'] ?? [], true, $counts['changed']);
-        echo '<p>' . \esc_html__('A structural diff reports registration movement only; it does not describe authorization quality.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('A structural diff reports registration movement only; it does not describe authorization quality.', 'cerrojo-security-toolkit') . '</p>';
     }
 
     /**
@@ -285,20 +289,24 @@ final class RestExposurePanel
 
     private function renderForms(bool $baselineStored): void
     {
-        $action = ($this->escapeUrl)(($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=rest-api#bastion-rest-exposure'));
-        echo '<h3>' . \esc_html__('Capture and clear', 'cerrojo-security-toolkit') . '</h3>';
-        echo '<p>' . \esc_html__('Capturing replaces any stored baseline with the current surface. Clearing removes the stored baseline. Only the baseline option is written or deleted; no route, callback, or permission value is stored or executed.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<form method="post" action="' . $action . '">';
+        $action = ($this->escapeUrl)(($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=rest-api#bastion-rest-exposure'));
+        echo '<div class="bastion-card bastion-form-card">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-backup"></span></span><h3>' . \esc_html__('Capture and clear', 'cerrojo-security-toolkit') . '</h3></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Capturing replaces any stored baseline with the current surface. Clearing removes the stored baseline. Only the baseline option is written or deleted; no route, callback, or permission value is stored or executed.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<form class="bastion-form-row" method="post" action="' . $action . '">';
         $this->hiddenFields('capture');
+        echo '<div class="bastion-form-actions">';
         \submit_button(\esc_html__('Capture REST surface baseline', 'cerrojo-security-toolkit'), 'secondary');
-        echo '</form>';
+        echo '</div></form>';
         if ($baselineStored) {
-            echo '<form method="post" action="' . $action . '">';
+            echo '<form class="bastion-form-row" method="post" action="' . $action . '">';
             $this->hiddenFields('clear');
+            echo '<div class="bastion-form-actions">';
             \submit_button(\esc_html__('Clear REST surface baseline', 'cerrojo-security-toolkit'), 'secondary');
-            echo '</form>';
+            echo '</div></form>';
         }
-        echo '<p>' . \esc_html__('This panel is read-only except for the stored baseline option. It never invokes permission or endpoint callbacks and makes no security or authorization conclusion.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('This panel is read-only except for the stored baseline option. It never invokes permission or endpoint callbacks and makes no security or authorization conclusion.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
     }
 
     private function hiddenFields(string $command): void
@@ -330,6 +338,11 @@ final class RestExposurePanel
         if ($notice === 'invalid_nonce' || $notice === 'invalid_command' || $notice === 'registry_unavailable') {
             $severity = 'error';
         }
-        echo '<div class="notice notice-' . ($this->escapeAttr)($severity) . '"><p>' . \esc_html($message) . '</p></div>';
+        $tone = match ($severity) {
+            'success' => 'good',
+            'error' => 'critical',
+            default => 'warn',
+        };
+        echo '<div class="notice notice-' . ($this->escapeAttr)($severity) . ' bastion-notice bastion-callout bastion-callout--' . ($this->escapeAttr)($tone) . '"><p>' . \esc_html($message) . '</p></div>';
     }
 }

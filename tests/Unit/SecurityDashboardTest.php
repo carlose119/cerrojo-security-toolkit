@@ -69,9 +69,20 @@ namespace {
     if (! function_exists('add_management_page')) {
         function add_management_page(string $pageTitle, string $menuTitle, string $capability, string $menuSlug, callable $callback): string
         {
+            $GLOBALS['bastion_management_page_calls'][] = compact('pageTitle', 'menuTitle', 'capability', 'menuSlug', 'callback');
             $GLOBALS['bastion_admin_page_callbacks'][] = $callback;
 
             return 'tools_page_' . $menuSlug;
+        }
+    }
+
+    if (! function_exists('add_menu_page')) {
+        function add_menu_page(string $pageTitle, string $menuTitle, string $capability, string $menuSlug, ?callable $callback = null, string $iconUrl = '', ?int $position = null): string
+        {
+            $GLOBALS['bastion_menu_page_calls'][] = compact('pageTitle', 'menuTitle', 'capability', 'menuSlug', 'callback', 'iconUrl', 'position');
+            $GLOBALS['bastion_admin_page_callbacks'][] = $callback;
+
+            return 'toplevel_page_' . $menuSlug;
         }
     }
 
@@ -161,7 +172,30 @@ namespace BastionSecurityWP\Tests\Unit {
         protected function tearDown(): void
         {
             unset($_GET['tab'], $_GET['bastion_notice'], $_GET['bastion_login_notice'], $_GET['bastion_xmlrpc_pingback_notice'], $_GET['bastion_rest_route_controls_notice'], $_GET['bastion_plugin_alert_notice'], $_GET['bastion_administrator_alert_notice'], $_GET[CriticalSettingsAlertAdmin::NOTICE_QUERY], $_GET[FileIntegrityAdmin::NOTICE_QUERY]);
-            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles']);
+            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles']);
+        }
+
+        public function testRegisterPageAddsATopLevelMenuEntryInsteadOfAToolsSubmenu(): void
+        {
+            $GLOBALS['bastion_menu_page_calls'] = [];
+            $GLOBALS['bastion_management_page_calls'] = [];
+            $this->dashboard()->registerPage();
+
+            self::assertSame([], $GLOBALS['bastion_management_page_calls'], 'The plugin page must not be registered under Herramientas/Tools.');
+            self::assertCount(1, $GLOBALS['bastion_menu_page_calls']);
+            $call = $GLOBALS['bastion_menu_page_calls'][0];
+            self::assertSame('Cerrojo Security Toolkit', $call['pageTitle']);
+            self::assertSame('Cerrojo Security Toolkit', $call['menuTitle']);
+            self::assertSame('manage_options', $call['capability']);
+            self::assertSame(FileEditorAdmin::PAGE_SLUG, $call['menuSlug']);
+            self::assertSame('dashicons-shield-alt', $call['iconUrl']);
+            self::assertSame(26, $call['position']);
+            self::assertIsCallable($call['callback']);
+
+            ob_start();
+            $call['callback']();
+            $html = (string) ob_get_clean();
+            self::assertStringContainsString('class="wrap bastion-security-dashboard"', $html, 'The menu callback must render the dashboard.');
         }
 
         public function testAdminStylesAreEnqueuedOnlyForThePluginManagementPage(): void
@@ -172,25 +206,29 @@ namespace BastionSecurityWP\Tests\Unit {
 
             self::assertArrayHasKey('admin_enqueue_scripts', $GLOBALS['bastion_admin_hooks']);
             $enqueue = $GLOBALS['bastion_admin_hooks']['admin_enqueue_scripts'][0];
-            $enqueue('tools_page_other-plugin');
+            $enqueue('toplevel_page_other-plugin');
             self::assertSame([], $GLOBALS['bastion_enqueued_styles']);
 
-            $enqueue('tools_page_bastion-security-wp');
+            $enqueue('toplevel_page_bastion-security-wp');
             self::assertSame('bastion-security-wp-admin', $GLOBALS['bastion_enqueued_styles'][0]['handle']);
             self::assertSame('https://example.test/wp-content/plugins/cerrojo-security-toolkit/assets/css/admin.css', $GLOBALS['bastion_enqueued_styles'][0]['src']);
+            self::assertSame(['dashicons'], array_column(array_slice($GLOBALS['bastion_enqueued_styles'], 1), 'handle'), 'The dashicons stylesheet is enqueued alongside the plugin style for the tab and card icons.');
         }
 
         public function testTabsUseNativeMarkupAndOnlyRenderTheActivePanel(): void
         {
             $overview = $this->renderTab('overview');
             self::assertSame(5, substr_count($overview, '<a class="nav-tab'));
-            self::assertStringContainsString('class="nav-tab-wrapper" aria-label="Cerrojo Security Toolkit sections"', $overview);
+            self::assertStringContainsString('class="nav-tab-wrapper bastion-tabs" aria-label="Cerrojo Security Toolkit sections"', $overview);
             self::assertStringContainsString('tab=overview', $overview);
             self::assertStringContainsString('tab=hardening', $overview);
             self::assertStringContainsString('tab=headers', $overview);
             self::assertStringContainsString('tab=rest-api', $overview);
             self::assertStringContainsString('tab=integrity', $overview);
             self::assertMatchesRegularExpression('/<a class="nav-tab nav-tab-active"[^>]+aria-current="page">/', $overview);
+            foreach (['dashicons-dashboard', 'dashicons-shield', 'dashicons-lock', 'dashicons-admin-site-alt3', 'dashicons-media-code'] as $icon) {
+                self::assertStringContainsString('<span class="dashicons ' . $icon . ' bastion-tab-icon" aria-hidden="true"></span>', $overview, 'Every tab carries its decorative dashicon.');
+            }
             self::assertSame(13, substr_count($overview, '<details class="bastion-diagnostic">'));
             self::assertStringNotContainsString('WordPress file editor lock', $overview);
             self::assertStringNotContainsString('URL Change Alerts', $overview);
@@ -319,6 +357,10 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('<span>Total diagnostics</span><strong>13</strong>', $html);
             self::assertStringContainsString('<span>Good</span><strong>4</strong>', $html);
             self::assertStringContainsString('<span>Needs attention</span><strong>9</strong>', $html);
+            self::assertStringContainsString('<div class="bastion-summary-cards bastion-stats">', $html);
+            self::assertStringContainsString('<span class="dashicons dashicons-chart-bar bastion-stat-icon" aria-hidden="true"></span>', $html);
+            self::assertStringContainsString('<span class="dashicons dashicons-yes-alt bastion-stat-icon" aria-hidden="true"></span>', $html);
+            self::assertStringContainsString('<span class="dashicons dashicons-warning bastion-stat-icon" aria-hidden="true"></span>', $html);
             self::assertStringContainsString('site-health.php', $html);
             self::assertStringNotContainsString('Not assessed count', $html);
         }

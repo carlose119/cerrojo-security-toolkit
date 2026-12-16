@@ -49,16 +49,262 @@ final class LoginProtectionPolicyTest extends TestCase
         }
     }
 
-    public function testProductionAddressReaderUsesOnlySanitizedUnslashedRemoteAddr(): void
+    public function testProductionAddressReaderUsesOnlySanitizedUnslashedRemoteAddrAndSanitizedProxyHeaders(): void
     {
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Security/LoginProtectionPolicy.php');
 
         self::assertStringContainsString("\$_SERVER['REMOTE_ADDR']", $source);
         self::assertStringContainsString("is_string(\$_SERVER['REMOTE_ADDR'] ?? null)", $source);
         self::assertStringContainsString("\\sanitize_text_field(\\wp_unslash(\$_SERVER['REMOTE_ADDR']))", $source);
-        self::assertStringNotContainsString('HTTP_X_FORWARDED_FOR', $source);
+        self::assertStringContainsString("is_string(\$_SERVER['HTTP_CF_CONNECTING_IP'] ?? null)", $source);
+        self::assertStringContainsString("\\sanitize_text_field(\\wp_unslash(\$_SERVER['HTTP_CF_CONNECTING_IP']))", $source);
+        self::assertStringContainsString("is_string(\$_SERVER['HTTP_X_FORWARDED_FOR'] ?? null)", $source);
+        self::assertStringContainsString("\\sanitize_text_field(\\wp_unslash(\$_SERVER['HTTP_X_FORWARDED_FOR']))", $source);
         self::assertStringNotContainsString('HTTP_FORWARDED', $source);
-        self::assertStringNotContainsString('X-Forwarded-For', $source);
+    }
+
+    public function testWithoutTrustedProxiesForwardedHeadersAreIgnoredCompletely(): void
+    {
+        $harness = $this->harness(
+            address: '192.0.2.10',
+            forwarded: ['cf_connecting_ip' => '203.0.113.7', 'x_forwarded_for' => '203.0.113.9'],
+        );
+
+        $harness['policy']->recordFailure('admin');
+
+        self::assertArrayHasKey($this->ipKey('192.0.2.10'), $harness['transients']);
+        self::assertSame($this->ipKey('192.0.2.10'), $this->onlyIpKey($harness));
+        self::assertTrue($harness['policy']->peerAvailable());
+        self::assertSame('direct', $harness['policy']->identityMode());
+        self::assertStringNotContainsString('203.0.113', serialize($harness['transients']));
+    }
+
+    public function testUntrustedPeerIgnoresForwardedHeadersEvenWhenTrustedProxiesAreConfigured(): void
+    {
+        $harness = $this->harness(
+            address: '192.0.2.10',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8', '2001:db8::/32']],
+            forwarded: ['cf_connecting_ip' => '203.0.113.7', 'x_forwarded_for' => '203.0.113.9'],
+        );
+
+        $harness['policy']->recordFailure('admin');
+
+        self::assertSame($this->ipKey('192.0.2.10'), $this->onlyIpKey($harness));
+        self::assertSame('direct', $harness['policy']->identityMode());
+        self::assertTrue($harness['policy']->peerAvailable());
+    }
+
+    public function testTrustedExactAndCidrPeersUseRightmostNonProxyForwardedEntry(): void
+    {
+        $cases = [
+            'exact ipv4' => [['10.1.2.3'], '10.1.2.3', '203.0.113.9', '203.0.113.9'],
+            'ipv4 cidr rightmost' => [['10.0.0.0/8'], '10.9.9.9', '198.51.100.1, 203.0.113.9', '203.0.113.9'],
+            'ipv6 cidr skips trusted hop' => [['2001:db8:1::/48'], '2001:db8:1::5', '203.0.113.9, 2001:0db8:0001::7', '203.0.113.9'],
+            'mapped ipv6 client' => [['10.0.0.0/8'], '10.1.1.1', '::ffff:203.0.113.9', '203.0.113.9'],
+            'invalid entries skipped' => [['10.0.0.0/8'], '10.1.1.1', '198.51.100.1, not-an-ip, ', '198.51.100.1'],
+            'exact ipv6 proxy' => [['2001:db8::5'], '2001:0db8:0:0:0:0:0:5', '203.0.113.9', '203.0.113.9'],
+        ];
+
+        foreach ($cases as $label => [$proxies, $peer, $xff, $expected]) {
+            $harness = $this->harness(
+                address: $peer,
+                config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => $proxies],
+                forwarded: ['x_forwarded_for' => $xff],
+            );
+
+            $harness['policy']->recordFailure('admin');
+
+            self::assertSame($this->ipKey($expected), $this->onlyIpKey($harness), $label);
+            self::assertSame('proxied', $harness['policy']->identityMode(), $label);
+            self::assertTrue($harness['policy']->peerAvailable(), $label);
+            self::assertStringNotContainsString($expected, serialize($harness['transients']), $label);
+        }
+    }
+
+    public function testCfConnectingIpIsHonoredOnlyFromTrustedPeersAndFallsBackToForwardedFor(): void
+    {
+        $harness = $this->harness(
+            address: '10.0.0.5',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['cf_connecting_ip' => '203.0.113.7', 'x_forwarded_for' => '198.51.100.1'],
+        );
+        $harness['policy']->recordFailure('admin');
+        self::assertSame($this->ipKey('203.0.113.7'), $this->onlyIpKey($harness));
+
+        $harness = $this->harness(
+            address: '10.0.0.5',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['cf_connecting_ip' => 'garbage', 'x_forwarded_for' => '198.51.100.1'],
+        );
+        $harness['policy']->recordFailure('admin');
+        self::assertSame($this->ipKey('198.51.100.1'), $this->onlyIpKey($harness));
+
+        $harness = $this->harness(
+            address: '192.0.2.10',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['cf_connecting_ip' => '203.0.113.7'],
+        );
+        $harness['policy']->recordFailure('admin');
+        self::assertSame($this->ipKey('192.0.2.10'), $this->onlyIpKey($harness));
+        self::assertSame('direct', $harness['policy']->identityMode());
+    }
+
+    public function testForwardedForScanIsBoundedToTwentyRightmostEntries(): void
+    {
+        $harness = $this->harness(
+            address: '10.0.0.5',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['x_forwarded_for' => implode(', ', array_merge(['203.0.113.5'], array_fill(0, 20, '10.0.0.1')))],
+        );
+
+        $harness['policy']->recordFailure('admin');
+
+        self::assertNull($this->onlyIpKey($harness));
+        self::assertSame('degraded', $harness['policy']->identityMode());
+    }
+
+    public function testTrustedPeerWithoutResolvableClientDegradesToIdentityOnlyThrottling(): void
+    {
+        foreach ([
+            ['x_forwarded_for' => ''],
+            ['x_forwarded_for' => 'garbage, also-bad'],
+            ['cf_connecting_ip' => 'nope', 'x_forwarded_for' => '10.0.0.1'],
+            [],
+        ] as $forwarded) {
+            $harness = $this->harness(
+                address: '10.0.0.5',
+                config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+                forwarded: $forwarded,
+            );
+
+            self::assertSame('degraded', $harness['policy']->identityMode());
+            self::assertFalse($harness['policy']->peerAvailable());
+
+            for ($index = 0; $index < 5; $index++) {
+                $harness['policy']->recordFailure('admin');
+                self::assertSame([], $this->ipKeys($harness), 'degrades without any IP bucket write');
+            }
+
+            $blocked = $harness['policy']->filterAuthentication((object) ['is_user' => true], 'ADMIN', 'correct');
+            self::assertSame('bastion_login_throttled', $blocked->code);
+            self::assertSame([], $this->ipKeys($harness));
+            self::assertSame(1, $harness['metrics']['throttled_attempts']);
+        }
+    }
+
+    public function testTrustedProxySaveValidatesBoundsAndPreservesOtherKeys(): void
+    {
+        $harness = $this->harness(config: ['enabled' => true, 'generation' => 3, 'unknown_key' => 'keep']);
+        $policy = $harness['policy'];
+
+        self::assertSame('saved', $policy->setTrustedProxies(" 10.0.0.0/8 \n\n 2001:db8::/32\r\n192.0.2.5\n192.0.2.5\n"));
+        self::assertSame(['10.0.0.0/8', '2001:db8::/32', '192.0.2.5'], $harness['config']['trusted_proxies']);
+        self::assertSame(['10.0.0.0/8', '2001:db8::/32', '192.0.2.5'], $policy->trustedProxies());
+        self::assertTrue($harness['config']['enabled']);
+        self::assertSame(3, $harness['config']['generation']);
+        self::assertSame('keep', $harness['config']['unknown_key']);
+        self::assertSame(['enabled' => true, 'generation' => 3], $policy->state());
+
+        $before = $harness['config'];
+        foreach ([
+            "garbage",
+            "10.0.0.0/8\nnot-an-ip",
+            "10.0.0.0/33",
+            "999.1.1.1",
+            "10.0.0.1/24/8",
+            "10.0.0.0/",
+            "2001:db8::/129",
+            "2001:db8::/64 additional",
+            implode("\n", array_map(static fn (int $i): string => '10.0.0.' . $i, range(1, 33))),
+        ] as $invalid) {
+            self::assertSame('invalid_proxies', $policy->setTrustedProxies($invalid), $invalid);
+            self::assertSame($before, $harness['config'], 'rejected input stores nothing: ' . $invalid);
+        }
+
+        $max = implode("\n", array_map(static fn (int $i): string => '10.0.1.' . $i, range(1, 32)));
+        self::assertSame('saved', $policy->setTrustedProxies($max));
+        self::assertCount(32, $policy->trustedProxies());
+
+        $readonly = $this->harness(config: ['enabled' => true, 'generation' => 1], writeConfig: false);
+        self::assertSame('write_failed', $readonly['policy']->setTrustedProxies('10.0.0.0/8'));
+        self::assertSame(['enabled' => true, 'generation' => 1], $readonly['config']);
+    }
+
+    public function testInvalidStoredTrustedProxiesAreIgnoredAtReadTimeNeverFatal(): void
+    {
+        foreach ([
+            ['garbage'],
+            ['10.0.0.0/8', 'not-an-ip'],
+            '10.0.0.0/8',
+            ['10.0.0.1' => 'map-shape'],
+            array_map(static fn (int $i): string => '10.0.0.' . $i, range(1, 33)),
+        ] as $stored) {
+            $harness = $this->harness(
+                address: '10.0.0.5',
+                config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => $stored],
+                forwarded: ['x_forwarded_for' => '203.0.113.9'],
+            );
+
+            self::assertSame([], $harness['policy']->trustedProxies());
+            self::assertSame('direct', $harness['policy']->identityMode());
+            $harness['policy']->recordFailure('admin');
+            self::assertSame($this->ipKey('10.0.0.5'), $this->onlyIpKey($harness));
+            self::assertSame(['enabled' => true, 'generation' => 1], $harness['policy']->state());
+        }
+    }
+
+    public function testStateAndConfigWritesPreserveUnknownKeysAndTrustedProxies(): void
+    {
+        $harness = $this->harness(config: [
+            'enabled' => false,
+            'generation' => 4,
+            'trusted_proxies' => ['10.0.0.0/8'],
+            'future_key' => ['kept' => true],
+        ]);
+        $policy = $harness['policy'];
+
+        self::assertSame(['enabled' => false, 'generation' => 4], $policy->state());
+        self::assertSame('enabled', $policy->setEnabled(true));
+        self::assertSame(
+            ['enabled' => true, 'generation' => 4, 'trusted_proxies' => ['10.0.0.0/8'], 'future_key' => ['kept' => true]],
+            $harness['config'],
+        );
+        self::assertSame('reset', $policy->resetBlocks());
+        self::assertSame(
+            ['enabled' => true, 'generation' => 5, 'trusted_proxies' => ['10.0.0.0/8'], 'future_key' => ['kept' => true]],
+            $harness['config'],
+        );
+        self::assertSame('disabled', $policy->setEnabled(false));
+        self::assertSame(
+            ['enabled' => false, 'generation' => 6, 'trusted_proxies' => ['10.0.0.0/8'], 'future_key' => ['kept' => true]],
+            $harness['config'],
+        );
+    }
+
+    public function testIdentityModeAccessorReportsDirectProxiedAndDegraded(): void
+    {
+        $direct = $this->harness(address: '192.0.2.10', forwarded: ['x_forwarded_for' => '203.0.113.9']);
+        self::assertSame('direct', $direct['policy']->identityMode());
+
+        $invalidPeer = $this->harness(address: null);
+        self::assertSame('direct', $invalidPeer['policy']->identityMode());
+        self::assertFalse($invalidPeer['policy']->peerAvailable());
+
+        $proxied = $this->harness(
+            address: '10.0.0.5',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['x_forwarded_for' => '203.0.113.9'],
+        );
+        self::assertSame('proxied', $proxied['policy']->identityMode());
+        self::assertTrue($proxied['policy']->peerAvailable());
+
+        $degraded = $this->harness(
+            address: '10.0.0.5',
+            config: ['enabled' => true, 'generation' => 1, 'trusted_proxies' => ['10.0.0.0/8']],
+            forwarded: ['x_forwarded_for' => 'garbage'],
+        );
+        self::assertSame('degraded', $degraded['policy']->identityMode());
+        self::assertFalse($degraded['policy']->peerAvailable());
     }
 
     public function testIdentityThresholdsApplyExactProgressiveCooldownsAndWindowBoundary(): void
@@ -251,7 +497,7 @@ final class LoginProtectionPolicyTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function &harness(mixed $address = '192.0.2.10', mixed $config = null, mixed $metrics = null, bool $writeConfig = true): array
+    private function &harness(mixed $address = '192.0.2.10', mixed $config = null, mixed $metrics = null, bool $writeConfig = true, mixed $forwarded = null): array
     {
         $state = [
             'now' => 1000,
@@ -290,6 +536,7 @@ final class LoginProtectionPolicyTest extends TestCase
             static fn (string $code, string $message): object => (object) ['code' => $code, 'message' => $message],
             static fn (string $identity): string => trim($identity),
             static fn (mixed $value): bool => is_object($value) && ($value->is_user ?? false) === true,
+            static fn (): array => is_array($forwarded) ? $forwarded : [],
         );
         $state['policy'] = $policy;
         $result = [];
@@ -327,5 +574,25 @@ final class LoginProtectionPolicyTest extends TestCase
     private function ipKey(string $address): string
     {
         return 'bastion_lpi_1_' . hash_hmac('sha256', $address, 'test-auth-secret');
+    }
+
+    /** @param array<string, mixed> $harness */
+    private function onlyIpKey(array $harness): ?string
+    {
+        $keys = $this->ipKeys($harness);
+
+        return $keys === [] ? null : $keys[0];
+    }
+
+    /**
+     * @param array<string, mixed> $harness
+     * @return list<string>
+     */
+    private function ipKeys(array $harness): array
+    {
+        return array_values(array_filter(
+            array_keys($harness['transients']),
+            static fn (string $key): bool => str_starts_with($key, 'bastion_lpi_'),
+        ));
     }
 }

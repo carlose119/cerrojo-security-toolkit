@@ -148,7 +148,7 @@ final class SiteHealthDiagnostics
                 $evidence = 'Evidence: The built-in plugin and theme editor is ' . ($disabled ? 'disabled.' : 'available.');
                 $remediation = $disabled
                     ? 'Remediation: No change is suggested for the file-editor lock.'
-                    : 'Remediation: Open Tools > Cerrojo Security Toolkit to enable the plugin-managed lock, or define DISALLOW_FILE_EDIT externally.';
+                    : 'Remediation: Open Cerrojo Security Toolkit to enable the plugin-managed lock, or define DISALLOW_FILE_EDIT externally.';
             } else {
                 $state = $this->fileEditorPolicy->state();
                 $disabled = $state['effective_disabled'];
@@ -161,10 +161,10 @@ final class SiteHealthDiagnostics
                     $remediation = 'Remediation: Review the external WordPress configuration. Cerrojo will not override or remove that value.';
                 } elseif ($state['plugin_managed']) {
                     $evidence = 'Evidence: The built-in plugin and theme editor is disabled by the Cerrojo-managed lock.';
-                    $remediation = 'Remediation: Open Tools > Cerrojo Security Toolkit to review or disable the Cerrojo preference.';
+                    $remediation = 'Remediation: Open Cerrojo Security Toolkit to review or disable the Cerrojo preference.';
                 } else {
                     $evidence = 'Evidence: The built-in plugin and theme editor is available and Cerrojo does not manage the lock.';
-                    $remediation = 'Remediation: Open Tools > Cerrojo Security Toolkit to enable the plugin-managed lock.';
+                    $remediation = 'Remediation: Open Cerrojo Security Toolkit to enable the plugin-managed lock.';
                 }
             }
 
@@ -191,7 +191,7 @@ final class SiteHealthDiagnostics
                 'Cerrojo: Login Protection',
                 'Evidence: The per-site Login Protection setting is ' . ($enabled ? 'enabled.' : 'disabled.'),
                 'Meaning: A Good result means only that the setting is enabled; it does not guarantee authentication availability or attack prevention. Standard wp-login and flows through wp_authenticate(), including ordinary XML-RPC, are covered. REST Application Passwords are not covered. Only REMOTE_ADDR identifies the direct peer; forwarded headers are not trusted, so shared proxy users can share a bucket. Transient eviction and read-modify-write races can weaken enforcement. This is not WAF or DDoS protection.',
-                'Remediation: Review Tools > Cerrojo Security Toolkit > Hardening, assess shared-address lockout risk, and retain an independent recovery path.',
+                'Remediation: Review Cerrojo Security Toolkit > Hardening, assess shared-address lockout risk, and retain an independent recovery path.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: Login Protection');
@@ -209,7 +209,7 @@ final class SiteHealthDiagnostics
                     'Cerrojo: XML-RPC Pingback Protection',
                     'Evidence: The per-site XML-RPC Pingback Protection setting could not be read.',
                     'Meaning: Not assessed. Cerrojo made no claim about pingback method or header filtering.',
-                    'Remediation: Retry Site Health, investigate the local option read, then review Tools > Cerrojo Security Toolkit > Hardening.',
+                    'Remediation: Retry Site Health, investigate the local option read, then review Cerrojo Security Toolkit > Hardening.',
                 );
             }
 
@@ -219,8 +219,8 @@ final class SiteHealthDiagnostics
                 'Evidence: The readable per-site XML-RPC Pingback Protection setting is ' . ($state['enabled'] ? 'enabled.' : 'disabled.'),
                 'Meaning: A Good result means only that Cerrojo is configured to remove pingback.ping, pingback.extensions.getPingbacks, and WordPress-filtered X-Pingback headers. It is not absolute enforcement: later same-priority filters and direct server, proxy, or CDN headers are outside this result. Other authenticated XML-RPC methods remain available.',
                 $state['enabled']
-                    ? 'Remediation: Verify application compatibility and final headers independently; disable the setting under Tools > Cerrojo Security Toolkit > Hardening if native pingback behavior is required.'
-                    : 'Remediation: Review native pingback compatibility, then enable the per-site setting under Tools > Cerrojo Security Toolkit > Hardening if the removals are appropriate.',
+                    ? 'Remediation: Verify application compatibility and final headers independently; disable the setting under Cerrojo Security Toolkit > Hardening if native pingback behavior is required.'
+                    : 'Remediation: Review native pingback compatibility, then enable the per-site setting under Cerrojo Security Toolkit > Hardening if the removals are appropriate.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: XML-RPC Pingback Protection');
@@ -239,7 +239,7 @@ final class SiteHealthDiagnostics
                     'Cerrojo: REST Route Controls',
                     'Evidence: The per-site REST Route Controls configuration could not be read.',
                     'Meaning: Not assessed. Cerrojo makes no claim about REST route-template blocking.',
-                    'Remediation: Retry Site Health, investigate the local option read, then review Tools > Cerrojo Security Toolkit > REST API.',
+                    'Remediation: Retry Site Health, investigate the local option read, then review Cerrojo Security Toolkit > REST API.',
                 );
             }
 
@@ -250,7 +250,7 @@ final class SiteHealthDiagnostics
                 'Cerrojo: REST Route Controls',
                 sprintf('Evidence: The readable per-site configuration has %d selected REST route template %s.', $count, $count === 1 ? 'rule' : 'rules'),
                 'Meaning: A Good result means only that 1–100 rules are readable. This diagnostic does not load the active catalog, reveal patterns, prove final enforcement, hide routes, or disable all REST.',
-                'Remediation: Review compatibility and selected methods under Tools > Cerrojo Security Toolkit > REST API, then verify required API clients independently.',
+                'Remediation: Review compatibility and selected methods under Cerrojo Security Toolkit > REST API, then verify required API clients independently.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: REST Route Controls');
@@ -274,7 +274,7 @@ final class SiteHealthDiagnostics
                     $recipientCount === 1 ? 'recipient' : 'recipients',
                 ),
                 'Meaning: An enabled result means Cerrojo will attempt sends for observed plugin installations and successful activations; it does not prove delivery.',
-                'Remediation: Review recipients and event limitations under Tools > Cerrojo Security Toolkit > Hardening, and verify the site wp_mail transport independently.',
+                'Remediation: Review recipients and event limitations under Cerrojo Security Toolkit > Hardening, and verify the site wp_mail transport independently.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: Plugin activity email alerts');
@@ -293,7 +293,7 @@ final class SiteHealthDiagnostics
                     'Cerrojo: Administrator account alerts',
                     'Evidence: The per-site Administrator Account Alerts configuration could not be read.',
                     'Meaning: Not assessed. Cerrojo makes no claim about alert configuration, email delivery, or complete administrator-event capture.',
-                    'Remediation: Retry Site Health, investigate the local option read, then review Tools > Cerrojo Security Toolkit > Hardening.',
+                    'Remediation: Retry Site Health, investigate the local option read, then review Cerrojo Security Toolkit > Hardening.',
                 );
             }
 
@@ -309,7 +309,7 @@ final class SiteHealthDiagnostics
                     $recipientCount === 1 ? 'recipient' : 'recipients',
                 ),
                 'Meaning: A Good result means only that the configuration is readable, enabled, and has recipients. It does not prove wp_mail delivery or complete event capture.',
-                'Remediation: Review recipients, privacy, actor context, and event limitations under Tools > Cerrojo Security Toolkit > Hardening, then verify mail transport independently.',
+                'Remediation: Review recipients, privacy, actor context, and event limitations under Cerrojo Security Toolkit > Hardening, then verify mail transport independently.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: Administrator account alerts');
@@ -337,7 +337,7 @@ final class SiteHealthDiagnostics
                     $groupSummary,
                 ),
                 'Meaning: A Good result only means at least one Cerrojo preference is configured; configuration is not end-to-end delivery proof.',
-                'Remediation: Open Tools > Cerrojo Security Toolkit to review the policies, then inspect final response headers at the browser or CDN edge.',
+                'Remediation: Open Cerrojo Security Toolkit to review the policies, then inspect final response headers at the browser or CDN edge.',
             );
         } catch (Throwable) {
             return $this->notAssessed('Cerrojo: Security header preset');

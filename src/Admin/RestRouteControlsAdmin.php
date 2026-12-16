@@ -137,57 +137,69 @@ final class RestRouteControlsAdmin
         }
         $state = $this->policy->state();
         $catalog = $this->catalog->load($state['assessed'] ? $state['rules'] : []);
-        echo '<section id="bastion-rest-route-controls" class="bastion-tools bastion-rest-route-controls"><h2>' . \esc_html__('REST Route Controls', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-rest-route-controls" class="bastion-tools bastion-rest-route-controls">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-networking"></span></span><h2>' . \esc_html__('REST Route Controls', 'cerrojo-security-toolkit') . '</h2></div>';
         $this->renderNotice($notice);
         if (! $catalog['available']) {
-            echo '<div class="notice notice-error inline"><p>' . \esc_html__('The active REST catalog is unavailable. Normal saving is disabled; Clear all remains available for recovery.', 'cerrojo-security-toolkit') . '</p></div>';
+            echo '<div class="notice notice-error inline bastion-notice bastion-callout bastion-callout--critical"><p>' . \esc_html__('The active REST catalog is unavailable. Normal saving is disabled; Clear all remains available for recovery.', 'cerrojo-security-toolkit') . '</p></div>';
+            echo '</div>';
             $this->renderClearForm();
             echo '</section>';
             return;
         }
 
-        echo '<p>' . \esc_html__('Select registered REST route templates and methods to block for ALL users and integrations. Dynamic templates match every concrete URL accepted by WordPress.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<div class="bastion-summary-cards">';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Select registered REST route templates and methods to block for ALL users and integrations. Dynamic templates match every concrete URL accepted by WordPress.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="bastion-stats">';
         foreach (['namespaces', 'templates', 'pairs', 'selected', 'stale'] as $key) {
-            echo '<div class="bastion-summary-card"><span>' . \esc_html($this->summaryLabel($key)) . '</span><strong>' . \esc_html((string) (int) $catalog['counts'][$key]) . '</strong></div>';
+            $count = (int) $catalog['counts'][$key];
+            $tone = '';
+            if ($key === 'selected') {
+                $tone = $count > 0 ? ' bastion-stat--info' : ' bastion-stat--zero';
+            } elseif ($key === 'stale') {
+                $tone = $count > 0 ? ' bastion-stat--warn' : ' bastion-stat--zero';
+            }
+            echo '<div class="bastion-stat' . $tone . '"><span>' . \esc_html($this->summaryLabel($key)) . '</span><strong>' . \esc_html((string) $count) . '</strong></div>';
         }
         echo '</div>';
-        echo '<p>' . \esc_html__('The active REST catalog is loaded only on this tab and while validating a save. Discovery calls rest_get_server()->get_routes(), which initializes the request-local registry, fires rest_api_init/rest_endpoints, and materializes route options. It never invokes endpoint or permission callbacks.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<p>' . \esc_html__('Namespaces are collapsed for scanning; selected groups open automatically. Use browser Find to locate a route. Routes remain discoverable because this policy does not remove or hide them.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('The active REST catalog is loaded only on this tab and while validating a save. Discovery calls rest_get_server()->get_routes(), which initializes the request-local registry, fires rest_api_init/rest_endpoints, and materializes route options. It never invokes endpoint or permission callbacks.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Namespaces are collapsed for scanning; selected groups open automatically. Use browser Find to locate a route. Routes remain discoverable because this policy does not remove or hide them.', 'cerrojo-security-toolkit') . '</p>';
 
-        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         $this->hiddenFields('save');
         foreach ($catalog['groups'] as $group) {
             $label = $group['namespace'] === '' ? 'Root / unknown namespace' : $group['namespace'];
-            echo '<details class="bastion-rest-namespace"' . ($group['selected'] ? ' open' : '') . '><summary>' . \esc_html($label) . ' (' . count($group['routes']) . ')</summary>';
+            echo '<details class="bastion-rest-namespace bastion-details"' . ($group['selected'] ? ' open' : '') . '><summary>' . \esc_html($label) . ' (' . count($group['routes']) . ')</summary>';
             foreach ($group['routes'] as $route) {
-                echo '<fieldset class="bastion-rest-route"><legend><code>' . \esc_html($route['route_pattern']) . '</code></legend>';
+                echo '<fieldset class="bastion-rest-route"><legend><code class="bastion-mono">' . \esc_html($route['route_pattern']) . '</code></legend>';
                 if ($route['pairs'] === []) {
                     echo '<p>' . \esc_html__('No configurable methods (OPTIONS and unknown methods are omitted).', 'cerrojo-security-toolkit') . '</p>';
                 }
                 foreach ($route['pairs'] as $pair) {
                     $id = 'bastion-rest-' . substr(hash('sha256', $pair['token']), 0, 16);
-                    echo '<label for="' . \esc_attr($id) . '"><input id="' . \esc_attr($id) . '" type="checkbox" name="rules[]" value="' . \esc_attr($pair['token']) . '"' . ($pair['selected'] ? ' checked' : '') . '> ' . \esc_html($pair['method']) . ($pair['selected'] ? ' — ' . \esc_html__('Selected', 'cerrojo-security-toolkit') : '') . '</label> ';
+                    echo '<label class="bastion-checkbox" for="' . \esc_attr($id) . '"><input id="' . \esc_attr($id) . '" type="checkbox" name="rules[]" value="' . \esc_attr($pair['token']) . '"' . ($pair['selected'] ? ' checked' : '') . '> ' . \esc_html($pair['method']) . ($pair['selected'] ? ' — ' . '<span class="bastion-pill bastion-pill--info">' . \esc_html__('Selected', 'cerrojo-security-toolkit') . '</span>' : '') . '</label>';
                 }
                 echo '</fieldset>';
             }
             echo '</details>';
         }
         if ($catalog['stale'] !== []) {
-            echo '<details class="bastion-rest-namespace" open><summary>' . \esc_html__('Stale selected rules', 'cerrojo-security-toolkit') . ' (' . count($catalog['stale']) . ')</summary>';
+            echo '<details class="bastion-rest-namespace bastion-details" open><summary>' . \esc_html__('Stale selected rules', 'cerrojo-security-toolkit') . ' (' . count($catalog['stale']) . ')</summary>';
             echo '<p>' . \esc_html__('These saved templates are no longer in the active registry. Keep them checked to retain them or uncheck them to remove them.', 'cerrojo-security-toolkit') . '</p>';
             foreach ($catalog['stale'] as $rule) {
                 $id = 'bastion-rest-' . substr(hash('sha256', $rule['token']), 0, 16);
-                echo '<label for="' . \esc_attr($id) . '"><input id="' . \esc_attr($id) . '" type="checkbox" name="rules[]" value="' . \esc_attr($rule['token']) . '" checked> <code>' . \esc_html($rule['route_pattern']) . '</code> ' . \esc_html($rule['method']) . ' — ' . \esc_html__('Selected (stale)', 'cerrojo-security-toolkit') . '</label>';
+                echo '<label class="bastion-checkbox" for="' . \esc_attr($id) . '"><input id="' . \esc_attr($id) . '" type="checkbox" name="rules[]" value="' . \esc_attr($rule['token']) . '" checked> <code class="bastion-mono">' . \esc_html($rule['route_pattern']) . '</code> ' . \esc_html($rule['method']) . ' — ' . '<span class="bastion-pill bastion-pill--warn">' . \esc_html__('Selected (stale)', 'cerrojo-security-toolkit') . '</span></label>';
             }
             echo '</details>';
         }
-        echo '<div class="notice notice-warning inline"><p><strong>' . \esc_html__('Compatibility warning:', 'cerrojo-security-toolkit') . '</strong> ' . \esc_html__('New selections can break administration, site features, and integrations for every identity. Keep an independent non-REST rollback path.', 'cerrojo-security-toolkit') . '</p></div>';
-        echo '<p><label><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I understand the impact of every newly selected method and route template.', 'cerrojo-security-toolkit') . '</label></p>';
-        echo '<p>' . \esc_html__('A maximum of 100 selected rules is allowed. GET and synthesized HEAD are independent selections. OPTIONS is not configurable. Query strings are outside the matched request route.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<p>' . \esc_html__('Blocking occurs before permission and endpoint callbacks, after earlier authentication/validation work. Earlier rest_pre_dispatch responses, later filters, direct callback invocation, non-REST paths, and edge caches remain outside this control.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p><strong>' . \esc_html__('Compatibility warning:', 'cerrojo-security-toolkit') . '</strong> ' . \esc_html__('New selections can break administration, site features, and integrations for every identity. Keep an independent non-REST rollback path.', 'cerrojo-security-toolkit') . '</p></div>';
+        echo '<label class="bastion-checkbox"><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I understand the impact of every newly selected method and route template.', 'cerrojo-security-toolkit') . '</label>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('A maximum of 100 selected rules is allowed. GET and synthesized HEAD are independent selections. OPTIONS is not configurable. Query strings are outside the matched request route.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Blocking occurs before permission and endpoint callbacks, after earlier authentication/validation work. Earlier rest_pre_dispatch responses, later filters, direct callback invocation, non-REST paths, and edge caches remain outside this control.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="bastion-form-actions">';
         \submit_button(\esc_html__('Save REST Route Controls', 'cerrojo-security-toolkit'));
-        echo '</form>';
+        echo '</div></form>';
+        echo '</div>';
         $this->renderClearForm();
         echo '</section>';
     }
@@ -246,11 +258,14 @@ final class RestRouteControlsAdmin
 
     private function renderClearForm(): void
     {
-        echo '<h3>' . \esc_html__('Emergency rollback', 'cerrojo-security-toolkit') . '</h3><p>' . \esc_html__('Clear all saved REST route rules without loading the catalog. Deactivation also stops enforcement but preserves the option.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<div class="bastion-card bastion-form-card">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-warning"></span></span><h3>' . \esc_html__('Emergency rollback', 'cerrojo-security-toolkit') . '</h3></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Clear all saved REST route rules without loading the catalog. Deactivation also stops enforcement but preserves the option.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         $this->hiddenFields('clear');
+        echo '<div class="bastion-form-actions">';
         \submit_button(\esc_html__('Clear all REST Route Controls', 'cerrojo-security-toolkit'), 'secondary');
-        echo '</form>';
+        echo '</div></form></div>';
     }
 
     private function renderNotice(string $notice): void
@@ -273,13 +288,13 @@ final class RestRouteControlsAdmin
             return;
         }
         $severity = match ($notice) { 'updated' => 'success', 'unchanged' => 'info', 'acknowledgement_required' => 'warning', default => 'error' };
-        echo '<div class="notice notice-' . \esc_attr($severity) . '"><p>' . \esc_html($message) . '</p></div>';
+        echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';
     }
 
     private function redirect(string $notice): void
     {
         try {
-            $url = ($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=rest-api&bastion_rest_route_controls_notice=' . rawurlencode($notice) . '#bastion-rest-route-controls');
+            $url = ($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=rest-api&bastion_rest_route_controls_notice=' . rawurlencode($notice) . '#bastion-rest-route-controls');
             ($this->safeRedirect)($url);
             ($this->terminate)();
         } catch (Throwable) {

@@ -11,10 +11,11 @@ use RecursiveIteratorIterator;
 use RuntimeException;
 
 /**
- * Unit tests for the read-only bounded file integrity scanner over the three
- * executable surfaces (plugins, mu-plugins, themes). Every test builds its
- * own tree under a uniquely named directory in the system temporary area and
- * removes it afterwards; the repository and any live site are never touched.
+ * Unit tests for the read-only bounded file integrity scanner over the four
+ * surfaces (plugins, mu-plugins, themes, uploads), where uploads is filtered
+ * to the same executable extensions. Every test builds its own tree under a
+ * uniquely named directory in the system temporary area and removes it
+ * afterwards; the repository and any live site are never touched.
  */
 final class FileIntegrityScannerTest extends TestCase
 {
@@ -47,23 +48,26 @@ final class FileIntegrityScannerTest extends TestCase
             'plugins/acme/inc/lib-deep.php' => hash('sha256', '<?php deep;'),
             'themes/child/style.php' => hash('sha256', '<?php child;'),
             'themes/parent/functions.php' => hash('sha256', '<?php parent;'),
+            'uploads/junk.php' => hash('sha256', '<?php junk;'),
         ], $result['files']);
-        self::assertSame(5, $result['total']);
-        self::assertSame(5, $result['hashed']);
+        self::assertSame(6, $result['total']);
+        self::assertSame(6, $result['hashed']);
         self::assertSame(0, $result['remaining']);
         self::assertTrue($result['pass_complete']);
-        self::assertSame('themes/parent/functions.php', $result['next_cursor']);
+        self::assertSame('uploads/junk.php', $result['next_cursor']);
         self::assertSame([
             'mu-plugins/dropin.php',
             'plugins/acme/acme.php',
             'plugins/acme/inc/lib-deep.php',
             'themes/child/style.php',
             'themes/parent/functions.php',
+            'uploads/junk.php',
         ], $result['paths'], 'The path enumeration is complete on every cycle, whatever slice hashing covers.');
         self::assertSame([
             'plugins' => ['total' => 2, 'hashed' => 2, 'exists' => true],
             'mu-plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
             'themes' => ['total' => 2, 'hashed' => 2, 'exists' => true],
+            'uploads' => ['total' => 1, 'hashed' => 1, 'exists' => true],
         ], $result['surfaces'], 'The progress reports per-surface presence, so an absent surface never reads as empty-and-watched.');
         self::assertSame([], $result['unreadable']);
         self::assertSame([], $result['skipped']);
@@ -88,7 +92,7 @@ final class FileIntegrityScannerTest extends TestCase
         self::assertIsArray($enumerated);
         self::assertSame(0, $hashed, 'Enumerating must not hash: that is what makes path coverage complete every cycle.');
         self::assertSame(['plugins/a/a.php', 'themes/t/t.php'], array_keys($enumerated['paths']));
-        self::assertSame(['plugins' => ['total' => 1, 'exists' => true], 'mu-plugins' => ['total' => 0, 'exists' => false], 'themes' => ['total' => 1, 'exists' => true]], $enumerated['surfaces'], 'Presence is reported per surface even when enumeration hashes nothing.');
+        self::assertSame(['plugins' => ['total' => 1, 'exists' => true], 'mu-plugins' => ['total' => 0, 'exists' => false], 'themes' => ['total' => 1, 'exists' => true], 'uploads' => ['total' => 0, 'exists' => false]], $enumerated['surfaces'], 'Presence is reported per surface even when enumeration hashes nothing.');
     }
 
     public function testScanIgnoresFilesWhoseExtensionIsNotExecutable(): void
@@ -182,7 +186,7 @@ final class FileIntegrityScannerTest extends TestCase
         $result = $scanner->scan();
 
         self::assertArrayHasKey('plugins/acme/acme.php', $result['files'], 'A POSIX absolute root must keep its leading slash.');
-        self::assertSame(3, count($result['files']));
+        self::assertSame(4, count($result['files']), 'One candidate per surface, uploads included.');
     }
 
     public function testIdenticalContentHashesStablyAndOneChangedByteHashesDifferently(): void
@@ -453,7 +457,7 @@ final class FileIntegrityScannerTest extends TestCase
         $root = $this->tempTree();
         $this->write($root, 'plugins/x/vanish.php', 'vanish');
         $this->write($root, 'plugins/x/stay.php', 'stay');
-        $this->write($root, 'uploads/untouched.php', 'untouched');
+        $this->write($root, 'outside/untouched.php', 'untouched');
 
         $result = $this->makeScanner($root, exists: static fn (string $path): bool => basename($path) !== 'vanish.php')->scan();
 
@@ -468,7 +472,7 @@ final class FileIntegrityScannerTest extends TestCase
 
         $result = $this->makeScanner($root)->scan();
 
-        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
+        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
     }
 
     public function testDefaultContentDirectoryResolverYieldsAnEmptyResultWhenWpContentDirIsNotDefined(): void
@@ -477,7 +481,7 @@ final class FileIntegrityScannerTest extends TestCase
 
         $result = (new FileIntegrityScanner())->scan();
 
-        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
+        self::assertSame(['files' => [], 'paths' => [], 'total' => 0, 'hashed' => 0, 'remaining' => 0, 'pass_complete' => true, 'next_cursor' => null, 'bytes' => 0, 'unreadable' => [], 'skipped' => [], 'failed_surfaces' => [], 'surfaces' => ['plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false], 'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false]]], $result);
     }
 
     public function testAnUnreadableContentDirectoryReturnsAnEmptyResultWithoutThrowing(): void
@@ -555,6 +559,7 @@ final class FileIntegrityScannerTest extends TestCase
             'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
             'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false],
             'themes' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+            'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
         ], $scan['surfaces'], 'The progress must distinguish an absent surface from one that exists and yielded no watched file.');
 
         $enumerated = $this->makeScanner($root)->enumerate();
@@ -563,6 +568,7 @@ final class FileIntegrityScannerTest extends TestCase
             'plugins' => ['total' => 1, 'exists' => true],
             'mu-plugins' => ['total' => 0, 'exists' => false],
             'themes' => ['total' => 1, 'exists' => true],
+            'uploads' => ['total' => 0, 'exists' => false],
         ], $enumerated['surfaces']);
     }
 
@@ -620,7 +626,7 @@ final class FileIntegrityScannerTest extends TestCase
         $root = $this->tempTree();
         $this->write($root, 'plugins/a.php', '<?php a;');
 
-        foreach ([[], ['uploads']] as $selection) {
+        foreach ([[], ['bogus']] as $selection) {
             $result = $this->makeScanner($root)->scan(null, $selection);
             self::assertSame(0, $result['total']);
             self::assertSame([], $result['paths']);
@@ -631,12 +637,139 @@ final class FileIntegrityScannerTest extends TestCase
 
     public function testNormalizeSurfacesDropsUnknownNamesAndOrdersCanonically(): void
     {
-        self::assertSame(['plugins', 'themes'], FileIntegrityScanner::normalizeSurfaces(['themes', 'plugins', 'uploads']));
+        self::assertSame(['plugins', 'themes', 'uploads'], FileIntegrityScanner::normalizeSurfaces(['themes', 'plugins', 'uploads']));
         self::assertSame(['plugins'], FileIntegrityScanner::normalizeSurfaces(['plugins', 'plugins']));
         self::assertSame(['mu-plugins'], FileIntegrityScanner::normalizeSurfaces(['mu-plugins']));
+        self::assertSame(['uploads'], FileIntegrityScanner::normalizeSurfaces(['uploads', 5]), 'uploads is a valid selectable surface.');
         self::assertNull(FileIntegrityScanner::normalizeSurfaces(null), 'An absent selection yields null so the caller decides the default.');
         self::assertNull(FileIntegrityScanner::normalizeSurfaces([]));
-        self::assertNull(FileIntegrityScanner::normalizeSurfaces(['uploads', 5]));
+        self::assertNull(FileIntegrityScanner::normalizeSurfaces([5]));
+    }
+
+    public function testUploadsSurfaceEnumeratesAndHashesOnlyExecutableFilesWhenSelected(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'uploads/shell.php', '<?php shell;');
+        $this->write($root, 'uploads/deep/payload.phtml', '<?php payload;');
+        $this->write($root, 'uploads/deep/evil.phar', 'phar payload');
+        $this->write($root, 'uploads/shell.htaccess', 'php_value auto_prepend_file /tmp/x');
+        $this->write($root, 'uploads/shell.user.ini', 'auto_prepend_file=/tmp/x');
+        $this->write($root, 'uploads/photo.jpg', 'jpeg');
+        $this->write($root, 'uploads/notes.txt', 'txt');
+        $this->write($root, 'uploads/archive.zip', 'zip');
+        $this->write($root, 'uploads/README', 'no extension');
+        $this->write($root, 'plugins/a/a.php', '<?php a;');
+
+        $touched = [];
+        $scanner = new FileIntegrityScanner(
+            contentDir: static fn (): string => $root,
+            hasher: static function (string $path) use (&$touched): string|false {
+                $touched[] = basename($path);
+
+                return hash_file('sha256', $path);
+            },
+            sizeOf: static function (string $path) use (&$touched): int|false {
+                $touched[] = basename($path);
+
+                return is_int($size = filesize($path)) ? $size : false;
+            },
+        );
+
+        $result = $scanner->scan(null, ['uploads']);
+
+        $expected = [
+            'uploads/deep/evil.phar',
+            'uploads/deep/payload.phtml',
+            'uploads/shell.htaccess',
+            'uploads/shell.php',
+            'uploads/shell.user.ini',
+        ];
+        self::assertSame($expected, $result['paths'], 'Only executable-extension files inside uploads are candidates.');
+        self::assertSame($expected, array_keys($result['files']));
+        self::assertSame(5, $result['total']);
+        self::assertSame(5, $result['hashed']);
+        self::assertSame(0, $result['remaining']);
+        self::assertTrue($result['pass_complete']);
+        self::assertSame('uploads/shell.user.ini', $result['next_cursor']);
+        self::assertSame(['uploads' => ['total' => 5, 'hashed' => 5, 'exists' => true]], $result['surfaces']);
+        self::assertSame(
+            [],
+            array_values(array_diff($touched, ['shell.php', 'payload.phtml', 'evil.phar', 'shell.htaccess', 'shell.user.ini'])),
+            'A non-executable upload is never probed for size and never hashed.',
+        );
+        self::assertNotSame([], $touched, 'The executable uploads files were hashed this cycle.');
+
+        $onlyPlugins = $scanner->scan(null, ['plugins']);
+        self::assertSame(['plugins/a/a.php'], array_keys($onlyPlugins['files']), 'A selection without uploads keeps watching exactly its surfaces.');
+        self::assertSame(['plugins/a/a.php'], $onlyPlugins['paths'], 'A surface that is not selected is never enumerated.');
+    }
+
+    public function testTheDefaultSelectionWatchesUploadsExecutablesToo(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'uploads/shell.php', '<?php shell;');
+        $this->write($root, 'uploads/photo.jpg', 'jpeg');
+
+        $result = (new FileIntegrityScanner(contentDir: static fn (): string => $root))->scan();
+
+        self::assertSame(['uploads/shell.php' => hash('sha256', '<?php shell;')], $result['files'], 'No stored selection keeps the default over all four surfaces, uploads included.');
+        self::assertSame(1, $result['total'], 'Non-executable uploads stay out of the enumeration.');
+        self::assertSame([
+            'plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            'mu-plugins' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            'themes' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            'uploads' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+        ], $result['surfaces'], 'The default selection still reports every surface, uploads included.');
+    }
+
+    public function testAnAbsentSelectedUploadsSurfaceIsReportedAbsentAndContributesNothing(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'plugins/a/a.php', '<?php a;');
+        self::assertDirectoryDoesNotExist($root . '/uploads');
+
+        $result = $this->makeScanner($root)->scan(null, ['uploads']);
+
+        self::assertSame([], $result['files']);
+        self::assertSame([], $result['paths']);
+        self::assertSame(0, $result['total']);
+        self::assertSame([], $result['failed_surfaces']);
+        self::assertSame(['uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false]], $result['surfaces'], 'An absent uploads directory is reported absent, exactly like an absent themes or plugins directory.');
+
+        $enumerated = $this->makeScanner($root)->enumerate(['uploads']);
+
+        self::assertSame([], $enumerated['paths']);
+        self::assertSame(['uploads' => ['total' => 0, 'exists' => false]], $enumerated['surfaces']);
+    }
+
+    public function testTheDefaultWalkerFiltersExtensionsDuringEnumerationAndStillWalksHiddenUploadDirectories(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'uploads/photo.jpg', 'jpeg');
+        $this->write($root, 'uploads/notes.txt', 'txt');
+        $this->write($root, 'uploads/archive.zip', 'zip');
+        $this->write($root, 'uploads/shell.php', '<?php shell;');
+        $this->write($root, 'uploads/deep/.cache/payload.phtml', '<?php payload;');
+        $this->write($root, 'uploads/.build/staged.phar', 'phar');
+        $this->write($root, 'uploads/.git/HEAD', "ref: refs/heads/master\n");
+        $this->write($root, 'uploads/.git/objects/snapshot.php', '<?php snapshot;');
+        $this->write($root, 'uploads/.hg/shell.php', '<?php hidden;');
+
+        $method = new \ReflectionMethod(FileIntegrityScanner::class, 'walk');
+        $method->setAccessible(true);
+        $walked = $method->invoke(null, $root . '/uploads');
+
+        self::assertIsArray($walked);
+        $base = str_replace('\\', '/', $root . '/uploads') . '/';
+        $relative = array_map(
+            static fn (string $path): string => substr(str_replace('\\', '/', $path), strlen($base)),
+            $walked,
+        );
+        self::assertSame(
+            ['.build/staged.phar', '.hg/shell.php', 'deep/.cache/payload.phtml', 'shell.php'],
+            $relative,
+            'The walker applies the executable-extension filter while enumerating, so a photo or document never becomes a candidate; hidden directories are still walked, and only a directory carrying the version-control marker is skipped.',
+        );
     }
 
     private function makeScanner(

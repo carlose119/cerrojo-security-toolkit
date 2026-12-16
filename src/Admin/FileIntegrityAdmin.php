@@ -13,8 +13,8 @@ use Closure;
  * Admin panel section of the file change tripwire on the integrity tab.
  *
  * Rendering is read-only: it reads only `state()` and `lastResult()`, never
- * scans, and never writes or deletes an option. The five commands (save,
- * check, baseline, acknowledge, forget) are capability gated and verified
+ * scans, and never writes or deletes an option. The six commands (save,
+ * check, baseline, acknowledge, forget, test) are capability gated and verified
  * against a command-bound nonce before any mutation, then follow the
  * admin-post and redirect shape of the other mutating panels.
  *
@@ -29,10 +29,11 @@ final class FileIntegrityAdmin
     public const TARGET = 'file_integrity';
     public const CRON_HOOK = 'bastion_security_wp_file_integrity_check';
     public const NOTICE_QUERY = 'bastion_file_integrity_notice';
+    public const OVERDUE_AFTER = 129600;
     private const CAPABILITY = 'manage_options';
 
     /** @var list<string> */
-    private const COMMANDS = ['save', 'check', 'baseline', 'acknowledge', 'forget'];
+    private const COMMANDS = ['save', 'check', 'baseline', 'acknowledge', 'forget', 'test'];
 
     private Closure $scan;
     private Closure $currentUserCan;
@@ -44,6 +45,7 @@ final class FileIntegrityAdmin
     private Closure $cronClear;
     private Closure $requestMethod;
     private Closure $formatDate;
+    private Closure $now;
 
     public function __construct(
         private readonly FileIntegrityAlertPolicy $policy,
@@ -58,6 +60,7 @@ final class FileIntegrityAdmin
         ?callable $terminate = null,
         ?callable $cronClear = null,
         ?callable $formatDate = null,
+        ?callable $now = null,
     ) {
         $this->scan = Closure::fromCallable($scan ?? fn (?string $cursor = null, ?array $surfaces = null): array => (new FileIntegrityScanner())->scan($cursor, $surfaces ?? $this->policy->surfaces()));
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
@@ -71,6 +74,7 @@ final class FileIntegrityAdmin
         $this->terminate = Closure::fromCallable($terminate ?? static function (): never { exit; });
         $this->cronClear = Closure::fromCallable($cronClear ?? static fn (string $hook): mixed => \function_exists('wp_clear_scheduled_hook') ? \wp_clear_scheduled_hook($hook) : false);
         $this->formatDate = Closure::fromCallable($formatDate ?? static fn (int $timestamp): string => (string) \wp_date('Y-m-d H:i', $timestamp));
+        $this->now = Closure::fromCallable($now ?? static fn (): int => \time());
     }
 
     public static function nonceAction(string $command): string
@@ -109,6 +113,12 @@ final class FileIntegrityAdmin
         $nonce = $post['_wpnonce'] ?? null;
         if (! is_string($nonce) || ! ($this->verifyNonce)($nonce, self::nonceAction($command))) {
             $this->redirect('invalid_nonce');
+
+            return;
+        }
+
+        if ($command === 'test') {
+            $this->redirect($this->policy->sendTestEmail());
 
             return;
         }
@@ -162,12 +172,16 @@ final class FileIntegrityAdmin
         $result = $this->policy->lastResult();
         $surfaces = $this->policy->surfaces();
 
-        echo '<section id="bastion-file-integrity" class="bastion-tools bastion-file-integrity"><h2>' . \esc_html__('File change tripwire', 'cerrojo-security-toolkit') . '</h2>';
+        echo '<section id="bastion-file-integrity" class="bastion-tools bastion-file-integrity">';
+        echo '<div class="bastion-card bastion-card--tool">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-media-code"></span></span><h2>' . \esc_html__('File change tripwire', 'cerrojo-security-toolkit') . '</h2><span class="bastion-pill bastion-pill--' . ($state['enabled'] ? 'good' : 'neutral') . '">' . ($state['enabled'] ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></div>';
         $this->renderNotice($notice);
-        echo '<p>' . \esc_html(\sprintf(\__('Cerrojo scans the watched code files under %1$s, keeps that list as a baseline, and reports files that are added, changed or removed since the baseline. One alert is attempted per change until the change is acknowledged. Cerrojo never writes, moves, deletes or repairs a watched file, and it never uploads content.', 'cerrojo-security-toolkit'), \implode(', ', $surfaces))) . '</p>';
-        echo '<p>' . \esc_html__('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads, WordPress core files, and files outside the watched extensions are not watched, and a bounded scan can leave coverage incomplete.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(\__('Cerrojo scans the watched code files under %1$s, keeps that list as a baseline, and reports files that are added, changed or removed since the baseline. One alert is attempted per change until the change is acknowledged. Cerrojo never writes, moves, deletes or repairs a watched file, and it never uploads content.', 'cerrojo-security-toolkit'), \implode(', ', $surfaces))) . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads is watched only when its surface is checked, and then only for files with a watched executable extension: non-executable uploads files are not watched. WordPress core files are not watched by this tripwire, and a bounded scan can leave coverage incomplete.', 'cerrojo-security-toolkit') . '</p>';
         $this->renderStatus($state);
+        echo '</div>';
         $this->renderLastCycle($result);
+        $this->renderScheduleWarning($state['enabled'], $result);
         $this->renderForms($state, $surfaces);
         echo '</section>';
     }
@@ -266,7 +280,6 @@ final class FileIntegrityAdmin
     /** @param array{enabled: bool, recipients: list<string>, known: int} $state */
     private function renderStatus(array $state): void
     {
-        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> ' . ($state['enabled'] ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</p>';
         if ($state['recipients'] === []) {
             echo '<p>' . \esc_html__('No recipient is configured. Enabling requires at least one valid recipient; a cycle without a recipient cannot send any alert.', 'cerrojo-security-toolkit') . '</p>';
 
@@ -280,7 +293,8 @@ final class FileIntegrityAdmin
     /** @param array<string, mixed>|null $result */
     private function renderLastCycle(?array $result): void
     {
-        echo '<h3>' . \esc_html__('Last check cycle', 'cerrojo-security-toolkit') . '</h3>';
+        echo '<div class="bastion-card bastion-card--cycle">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-update"></span></span><h3>' . \esc_html__('Last check cycle', 'cerrojo-security-toolkit') . '</h3></div>';
 
         // The age of the stored baseline is not a property of the last cycle: it
         // is the only visible trace of a manifest that was deleted and re-seeded
@@ -288,24 +302,95 @@ final class FileIntegrityAdmin
         $this->renderBaselineAge();
 
         if ($result === null) {
-            echo '<p>' . \esc_html__('No check cycle has run yet, so there is no comparison to show. That does not mean the site is clean.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-empty"><span class="dashicons dashicons-clock" aria-hidden="true"></span><p>' . \esc_html__('No check cycle has run yet, so there is no comparison to show. That does not mean the site is clean.', 'cerrojo-security-toolkit') . '</p></div>';
+            echo '</div>';
 
             return;
         }
 
         $at = $result['checked_at'];
-        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> <code>' . \esc_html((string) $result['status']) . '</code>' . (is_int($at) && $at > 0 ? ' — ' . \esc_html(\__('recorded', 'cerrojo-security-toolkit')) . ' ' . \esc_html(($this->formatDate)($at)) : '') . '</p>';
-        echo '<ul class="bastion-file-integrity-counts">';
-        echo '<li>' . \esc_html__('Added', 'cerrojo-security-toolkit') . ': ' . \esc_html((string) $result['added']) . '</li>';
-        echo '<li>' . \esc_html__('Changed', 'cerrojo-security-toolkit') . ': ' . \esc_html((string) $result['changed']) . '</li>';
-        echo '<li>' . \esc_html__('Removed', 'cerrojo-security-toolkit') . ': ' . \esc_html((string) $result['removed']) . '</li>';
-        echo '<li>' . \esc_html__('Alerted about', 'cerrojo-security-toolkit') . ': ' . \esc_html((string) $result['notified']) . '</li>';
-        echo '<li>' . \esc_html__('Suppressed', 'cerrojo-security-toolkit') . ': ' . \esc_html((string) $result['suppressed']) . '</li>';
-        echo '</ul>';
+        $status = is_string($result['status'] ?? null) ? $result['status'] : '';
+        echo '<p><strong>' . \esc_html__('Status:', 'cerrojo-security-toolkit') . '</strong> <span class="bastion-pill bastion-pill--code bastion-pill--' . \esc_attr($this->statusTone($status)) . '">' . \esc_html((string) $result['status']) . '</span>' . (is_int($at) && $at > 0 ? ' — ' . \esc_html(\__('recorded', 'cerrojo-security-toolkit')) . ' ' . \esc_html(($this->formatDate)($at)) : '') . '</p>';
+        echo '<div class="bastion-stats">';
+        $this->renderStatTile(\esc_html__('Added', 'cerrojo-security-toolkit'), (int) $result['added'], 'warn');
+        $this->renderStatTile(\esc_html__('Changed', 'cerrojo-security-toolkit'), (int) $result['changed'], 'warn');
+        $this->renderStatTile(\esc_html__('Removed', 'cerrojo-security-toolkit'), (int) $result['removed'], 'critical');
+        $this->renderStatTile(\esc_html__('Alerted about', 'cerrojo-security-toolkit'), (int) $result['notified'], 'info');
+        $this->renderStatTile(\esc_html__('Suppressed', 'cerrojo-security-toolkit'), (int) $result['suppressed'], 'neutral');
+        echo '</div>';
         $this->renderCycleStatus($result);
         $this->renderCoverage($result);
         $this->renderPassProgress($result);
         $this->renderFindings($result);
+        echo '</div>';
+    }
+
+    private function renderStatTile(string $label, int $value, string $tone): void
+    {
+        echo '<div class="bastion-stat bastion-stat--' . \esc_attr($tone) . ($value === 0 ? ' bastion-stat--zero' : '') . '"><span>' . \esc_html($label) . '</span><strong>' . \esc_html((string) $value) . '</strong></div>';
+    }
+
+    /**
+     * Tone of a stored cycle status for the status pill and its callout: a
+     * completed comparison is good, a refused or failed cycle is a warning or
+     * a critical refusal, and the remaining states are informational.
+     */
+    private function statusTone(string $status): string
+    {
+        return match ($status) {
+            'checked' => 'good',
+            'baseline_created' => 'info',
+            'baseline_unsigned', 'mail_failed', 'no_recipients' => 'warn',
+            'baseline_tampered', 'baseline_unavailable', 'scan_unavailable' => 'critical',
+            default => 'neutral',
+        };
+    }
+
+    /**
+     * State the scheduling honesty limit where the last cycle is shown: the
+     * daily check is scheduled through WP-Cron, which only runs on site
+     * traffic unless a real cron is configured. The warning names the hook and
+     * the two ways to run a cycle now; it never claims the site is unprotected.
+     * A disabled tripwire has no schedule to describe, and a stored result with
+     * no usable timestamp has no age to state.
+     *
+     * @param array<string, mixed>|null $result
+     */
+    private function renderScheduleWarning(bool $enabled, ?array $result): void
+    {
+        if (! $enabled) {
+            return;
+        }
+
+        if ($result === null) {
+            echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p>' . \esc_html(\sprintf(
+                \__('No check cycle has been recorded yet. The daily schedule depends on WP-Cron, which only runs when the site receives traffic unless a real cron is configured. A real cron can run the hook %1$s, the command "wp cron event run %1$s" runs it on demand, and the "%2$s" button runs a cycle immediately.', 'cerrojo-security-toolkit'),
+                self::CRON_HOOK,
+                \__('Run a check now', 'cerrojo-security-toolkit'),
+            )) . '</p></div>';
+
+            return;
+        }
+
+        $at = $result['checked_at'];
+        if (! is_int($at) || $at < 1) {
+            return;
+        }
+
+        $age = ($this->now)() - $at;
+        // "Older than 36 hours": a cycle recorded exactly 36 hours ago is not
+        // overdue yet.
+        if ($age <= self::OVERDUE_AFTER) {
+            return;
+        }
+
+        echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p>' . \esc_html(\sprintf(
+            \__('The last recorded check cycle happened %1$d hour(s) ago, recorded on %2$s. The daily schedule depends on WP-Cron, which only runs when the site receives traffic unless a real cron is configured. A real cron can run the hook %3$s, the command "wp cron event run %3$s" runs it on demand, and the "%4$s" button runs a cycle immediately.', 'cerrojo-security-toolkit'),
+            intdiv($age, 3600),
+            ($this->formatDate)($at),
+            self::CRON_HOOK,
+            \__('Run a check now', 'cerrojo-security-toolkit'),
+        )) . '</p></div>';
     }
 
     /**
@@ -334,7 +419,7 @@ final class FileIntegrityAdmin
             return;
         }
 
-        echo '<p>' . \esc_html(\sprintf(
+        echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(
             \__('Baseline captured on %s, holding %d watched path(s).', 'cerrojo-security-toolkit'),
             ($this->formatDate)($capturedAt),
             count($manifest['files']),
@@ -364,7 +449,8 @@ final class FileIntegrityAdmin
             return;
         }
 
-        echo '<p>' . \esc_html($message) . '</p>';
+        $tone = $this->statusTone(is_string($status) ? $status : '');
+        echo '<div class="bastion-callout bastion-callout--' . \esc_attr($tone === 'neutral' ? 'info' : $tone) . '"><p>' . \esc_html($message) . '</p></div>';
     }
 
     /**
@@ -399,12 +485,12 @@ final class FileIntegrityAdmin
         $watched = $hashed + $remaining + $unreadable + $skipped;
 
         if ($complete) {
-            echo '<p>' . \esc_html(\sprintf(\__('Hashing pass: this cycle hashed %1$d of %2$d watched files and completed a full pass.', 'cerrojo-security-toolkit'), $hashed, $watched)) . '</p>';
+            echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(\__('Hashing pass: this cycle hashed %1$d of %2$d watched files and completed a full pass.', 'cerrojo-security-toolkit'), $hashed, $watched)) . '</p>';
 
             return;
         }
 
-        echo '<p>' . \esc_html(\sprintf(\__('Hashing pass: this cycle hashed %1$d of %2$d watched files; %3$d remain before every watched file has had a turn. Paths that appear or vanish are reported on the cycle they change. A watched file\'s content change is detected when that file\'s turn comes and the stored baseline already holds its content hash; the turn that records a file\'s first hash only records it, and comparisons for that file start from the following turn.', 'cerrojo-security-toolkit'), $hashed, $watched, $remaining)) . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(\__('Hashing pass: this cycle hashed %1$d of %2$d watched files; %3$d remain before every watched file has had a turn. Paths that appear or vanish are reported on the cycle they change. A watched file\'s content change is detected when that file\'s turn comes and the stored baseline already holds its content hash; the turn that records a file\'s first hash only records it, and comparisons for that file start from the following turn.', 'cerrojo-security-toolkit'), $hashed, $watched, $remaining)) . '</p>';
     }
 
     /**
@@ -423,13 +509,13 @@ final class FileIntegrityAdmin
         // comparison to describe. Claiming complete coverage here would be the exact
         // lie this feature exists to avoid.
         if ($status === 'scan_unavailable' || $status === 'baseline_unavailable') {
-            echo '<p>' . \esc_html__('Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
 
         if ($status === 'baseline_unsigned' || $status === 'baseline_tampered') {
-            echo '<p>' . \esc_html__('Coverage: unknown for this cycle — the stored baseline did not verify, so nothing was compared and nothing was overwritten.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('Coverage: unknown for this cycle — the stored baseline did not verify, so nothing was compared and nothing was overwritten.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
@@ -439,10 +525,11 @@ final class FileIntegrityAdmin
         $removed = is_int($result['removed'] ?? null) ? $result['removed'] : 0;
 
         if ($status === 'baseline_created') {
-            echo '<p>' . \esc_html__('Coverage: this cycle stored the first baseline; no comparison was made yet.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--info"><p>' . \esc_html__('Coverage: this cycle stored the first baseline; no comparison was made yet.', 'cerrojo-security-toolkit') . '</p>';
             if ($untracked > 0) {
                 echo '<p>' . \esc_html(\sprintf(\__('%1$d watched path(s) cannot be tracked at the stored footprint bound, so movements of those paths are not compared.', 'cerrojo-security-toolkit'), $untracked)) . '</p>';
             }
+            echo '</div>';
 
             return;
         }
@@ -460,9 +547,9 @@ final class FileIntegrityAdmin
             && ($result['pass_complete'] ?? null) === true;
 
         if ($wiped) {
-            echo '<p>' . \esc_html__('Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--warn"><p>' . \esc_html__('Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported.', 'cerrojo-security-toolkit') . '</p></div>';
         } elseif (! $truncated && $unreadable === 0 && $skipped === 0) {
-            echo '<p>' . \esc_html__('Coverage: complete for the watched surfaces in this capture.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-callout bastion-callout--good"><p>' . \esc_html__('Coverage: complete for the watched surfaces in this capture.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
@@ -489,7 +576,7 @@ final class FileIntegrityAdmin
         // A genuine wipe has nothing incomplete to report, so the warning box only
         // renders when there is something to say.
         if ($parts !== []) {
-            echo '<div class="notice notice-warning inline"><p>' . \esc_html__('Coverage was incomplete:', 'cerrojo-security-toolkit') . ' ' . \esc_html(implode('; ', $parts)) . '</p></div>';
+            echo '<div class="notice notice-warning inline bastion-notice bastion-callout bastion-callout--warn"><p>' . \esc_html__('Coverage was incomplete:', 'cerrojo-security-toolkit') . ' ' . \esc_html(implode('; ', $parts)) . '</p></div>';
         }
     }
 
@@ -501,12 +588,12 @@ final class FileIntegrityAdmin
         $total = is_int($result['findings_total']) ? $result['findings_total'] : count($findings);
 
         if ($total === 0) {
-            echo '<p>' . \esc_html__('This cycle reported no individual findings against the baseline.', 'cerrojo-security-toolkit') . '</p>';
+            echo '<div class="bastion-empty"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span><p>' . \esc_html__('This cycle reported no individual findings against the baseline.', 'cerrojo-security-toolkit') . '</p></div>';
 
             return;
         }
 
-        echo '<ul class="bastion-file-integrity-findings">';
+        echo '<div class="bastion-table-wrap"><table class="bastion-table bastion-file-integrity-findings"><tbody>';
         foreach ($findings as $finding) {
             if (! is_array($finding) || ! is_string($finding['path'] ?? null) || ! is_string($finding['change'] ?? null) || ! is_string($finding['hash'] ?? null)) {
                 continue;
@@ -523,13 +610,22 @@ final class FileIntegrityAdmin
                 : ($known
                     ? \__('already known (reported earlier or acknowledged); it will not alert again until the acknowledgements are cleared.', 'cerrojo-security-toolkit')
                     : \__('not known yet; it alerts again on the next cycle until it is acknowledged.', 'cerrojo-security-toolkit'));
-            echo '<li><code>' . \esc_html($finding['path']) . '</code> — ' . \esc_html($this->changeLabel($finding['change'])) . ' — ' . \esc_html($state) . '</li>';
+            echo '<tr><td class="bastion-mono">' . \esc_html($finding['path']) . '</td><td><span class="bastion-pill bastion-pill--' . \esc_attr($this->changeTone($finding['change'])) . '">' . \esc_html($this->changeLabel($finding['change'])) . '</span></td><td>' . \esc_html($state) . '</td></tr>';
         }
-        echo '</ul>';
+        echo '</tbody></table></div>';
         if ($total > count($findings)) {
-            echo '<p>' . \esc_html(\sprintf(\__('Showing %1$d of %2$d findings; the remainder is omitted for length.', 'cerrojo-security-toolkit'), count($findings), $total)) . '</p>';
+            echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(\__('Showing %1$d of %2$d findings; the remainder is omitted for length.', 'cerrojo-security-toolkit'), count($findings), $total)) . '</p>';
         }
-        echo '<p>' . \esc_html__('A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be.', 'cerrojo-security-toolkit') . '</p>';
+    }
+
+    private function changeTone(string $change): string
+    {
+        return match ($change) {
+            'added' => 'warn',
+            'removed' => 'critical',
+            default => 'warn',
+        };
     }
 
     private function changeLabel(string $change): string
@@ -546,51 +642,71 @@ final class FileIntegrityAdmin
      */
     private function renderForms(array $state, array $surfaces): void
     {
-        echo '<h3>' . \esc_html__('Commands', 'cerrojo-security-toolkit') . '</h3>';
-
         $action = \esc_url(($this->adminUrl)('admin-post.php'));
-        echo '<form method="post" action="' . $action . '">';
+        echo '<div class="bastion-card bastion-form-card">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-admin-generic"></span></span><h3>' . \esc_html__('Commands', 'cerrojo-security-toolkit') . '</h3></div>';
+
+        echo '<form method="post" action="' . $action . '" class="bastion-form-row">';
         $this->hiddenFields('save');
         echo '<fieldset><legend class="screen-reader-text">' . \esc_html__('File change tripwire settings', 'cerrojo-security-toolkit') . '</legend>';
-        echo '<label><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Enable file change email alerts', 'cerrojo-security-toolkit') . '</label>';
+        echo '<label class="bastion-checkbox"><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Enable file change email alerts', 'cerrojo-security-toolkit') . '</label>';
         echo '<p><label for="bastion-file-integrity-recipients"><strong>' . \esc_html__('Recipients', 'cerrojo-security-toolkit') . '</strong></label></p>';
         echo '<textarea id="bastion-file-integrity-recipients" name="recipients" rows="5" class="large-text" aria-describedby="bastion-file-integrity-recipients-help">' . \esc_textarea(implode("\n", $state['recipients'])) . '</textarea>';
         echo '<p id="bastion-file-integrity-recipients-help" class="description">' . \esc_html__('Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient. Disabling preserves the configured recipient list and clears the scheduled daily check.', 'cerrojo-security-toolkit') . '</p>';
         echo '<p><strong>' . \esc_html__('Watched surfaces', 'cerrojo-security-toolkit') . '</strong></p>';
+        echo '<div class="bastion-checkbox-group">';
         foreach (FileIntegrityScanner::SURFACES as $surface) {
-            echo '<label><input type="checkbox" name="surfaces[]" value="' . \esc_attr($surface) . '"' . (in_array($surface, $surfaces, true) ? ' checked' : '') . '> ' . \esc_html($surface) . '</label>';
+            echo '<label class="bastion-checkbox"><input type="checkbox" name="surfaces[]" value="' . \esc_attr($surface) . '"' . (in_array($surface, $surfaces, true) ? ' checked' : '') . '> ' . \esc_html($surface) . '</label>';
         }
+        echo '</div>';
         echo '<p class="description">' . \esc_html__('Only the selected surfaces are enumerated, hashed and compared. A deselected surface is not watched: its changes are not detected until it is selected again. Its stored hashes are kept, so a change made while it was deselected is reported when it is turned back on. At least one surface must stay selected.', 'cerrojo-security-toolkit') . '</p>';
         \submit_button(\esc_html__('Save file change tripwire settings', 'cerrojo-security-toolkit'));
         echo '</fieldset></form>';
 
+        echo '<div class="bastion-form-row">';
+        echo '<form method="post" action="' . $action . '">';
+        $this->hiddenFields('test');
+        \submit_button(\esc_html__('Send test email', 'cerrojo-security-toolkit'), 'secondary');
+        echo '</form>';
+        echo '<p class="description">' . \esc_html__('Sends one test email to the saved recipients. It does not change the stored alert result, and acceptance by the mail transport is not proof of delivery.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
+
+        echo '<div class="bastion-form-row">';
         echo '<form method="post" action="' . $action . '">';
         $this->hiddenFields('check');
         \submit_button(\esc_html__('Run a check now', 'cerrojo-security-toolkit'), 'secondary');
         echo '</form>';
-        echo '<p>' . \esc_html__('Runs one bounded capture and compares it with the stored baseline. If no baseline exists, the cycle creates one and alerts nobody.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="description">' . \esc_html__('Runs one bounded capture and compares it with the stored baseline. If no baseline exists, the cycle creates one and alerts nobody.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
 
+        echo '<div class="bastion-form-row">';
         echo '<form method="post" action="' . $action . '">';
         $this->hiddenFields('baseline');
         \submit_button(\esc_html__('Capture a new baseline', 'cerrojo-security-toolkit'), 'secondary');
         echo '</form>';
-        echo '<p>' . \esc_html__('Capturing replaces the stored baseline with the current enumeration and the next rotation slice of hashes, continuing where the last cycle\'s hashing stopped: the other watched paths are carried forward without re-hashing, so the baseline is not a freshly verified copy of every watched file. Finding reports against the replaced baseline stop. Capture deliberately, for example after you reviewed and accepted the current files.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="description">' . \esc_html__('Capturing replaces the stored baseline with the current enumeration and the next rotation slice of hashes, continuing where the last cycle\'s hashing stopped: the other watched paths are carried forward without re-hashing, so the baseline is not a freshly verified copy of every watched file. Finding reports against the replaced baseline stop. Capture deliberately, for example after you reviewed and accepted the current files.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
 
+        echo '<div class="bastion-form-row">';
         echo '<form method="post" action="' . $action . '">';
         $this->hiddenFields('acknowledge');
         \submit_button(\esc_html__('Acknowledge reported changes', 'cerrojo-security-toolkit'), 'secondary');
         echo '</form>';
-        echo '<p>' . \esc_html__('Marks every finding listed above as known, so it stops alerting until the acknowledgements are cleared. Acknowledging states that you reviewed a change and consider it expected; it is not a statement that the file is safe.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="description">' . \esc_html__('Marks every finding listed above as known, so it stops alerting until the acknowledgements are cleared. Acknowledging states that you reviewed a change and consider it expected; it is not a statement that the file is safe.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
 
         // Promise change, not a behaviour change: clearing never resurrected a
         // change the rolling reference had already absorbed; the old copy
         // promised re-alerts for every current change, which was never true.
-        echo '<p>' . \esc_html__('Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<div class="bastion-form-row">';
+        echo '<p class="description">' . \esc_html__('Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported.', 'cerrojo-security-toolkit') . '</p>';
 
         echo '<form method="post" action="' . $action . '">';
         $this->hiddenFields('forget');
         \submit_button(\esc_html__('Forget acknowledgements', 'cerrojo-security-toolkit'), 'secondary');
         echo '</form>';
+        echo '</div>';
+        echo '</div>';
     }
 
     private function hiddenFields(string $command): void
@@ -624,6 +740,10 @@ final class FileIntegrityAdmin
             'invalid_nonce' => \__('The request could not be verified. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_command' => \__('The requested file integrity command is not supported. No change was made.', 'cerrojo-security-toolkit'),
             'forbidden' => \__('You are not allowed to perform this action. No change was made.', 'cerrojo-security-toolkit'),
+            'accepted' => \__('Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination.', 'cerrojo-security-toolkit'),
+            'not_accepted' => \__('Test email: the mail transport did not accept the message. Check the site\'s mail configuration.', 'cerrojo-security-toolkit'),
+            'error' => \__('Test email: the mail transport raised an error while sending the message.', 'cerrojo-security-toolkit'),
+            'no_recipients' => \__('No recipient is saved, so no test email was sent. Add and save at least one valid recipient first.', 'cerrojo-security-toolkit'),
             default => null,
         };
         if ($message === null) {
@@ -631,18 +751,18 @@ final class FileIntegrityAdmin
         }
 
         $severity = match ($notice) {
-            'enabled', 'disabled', 'check_recorded', 'baseline_captured', 'acknowledged', 'cleared', 'surfaces_saved' => 'success',
+            'enabled', 'disabled', 'check_recorded', 'baseline_captured', 'acknowledged', 'cleared', 'surfaces_saved', 'accepted' => 'success',
             'unchanged' => 'info',
-            'invalid_recipients', 'recipients_required', 'surfaces_required', 'nothing_to_acknowledge', 'baseline_failed', 'scan_unavailable' => 'warning',
+            'invalid_recipients', 'recipients_required', 'surfaces_required', 'nothing_to_acknowledge', 'baseline_failed', 'scan_unavailable', 'not_accepted', 'no_recipients' => 'warning',
             default => 'error',
         };
-        echo '<div class="notice notice-' . \esc_attr($severity) . '"><p>' . \esc_html($message) . '</p></div>';
+        echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';
     }
 
     /** @param string $notice */
     private function redirect(string $notice): void
     {
-        $url = ($this->adminUrl)('tools.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=integrity&' . self::NOTICE_QUERY . '=' . rawurlencode($notice) . '#bastion-file-integrity');
+        $url = ($this->adminUrl)('admin.php?page=' . FileEditorAdmin::PAGE_SLUG . '&tab=integrity&' . self::NOTICE_QUERY . '=' . rawurlencode($notice) . '#bastion-file-integrity');
         ($this->safeRedirect)($url);
         ($this->terminate)();
     }
