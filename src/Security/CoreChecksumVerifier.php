@@ -62,6 +62,8 @@ final class CoreChecksumVerifier
     public const STATUS_CHECKED = 'checked';
     public const STATUS_MANIFEST_UNAVAILABLE = 'manifest_unavailable';
     public const STATUS_MANIFEST_INVALID = 'manifest_invalid';
+    /** WordPress.org answered but publishes no checksum manifest for this exact version and locale (`checksums: false`). */
+    public const STATUS_MANIFEST_NOT_SERVED = 'manifest_not_served';
     /** Returned when another run holds the lock; never stored. */
     public const STATUS_BUSY = 'busy';
     /** Returned when the lock could not be taken while the lock option reads back empty; never stored. */
@@ -85,7 +87,7 @@ final class CoreChecksumVerifier
     ];
     private const RECORD_KEYS = ['total', 'items'];
     private const CHANGED_ITEM_KEYS = ['path', 'expected', 'actual'];
-    private const STATUSES = [self::STATUS_CHECKED, self::STATUS_MANIFEST_UNAVAILABLE, self::STATUS_MANIFEST_INVALID];
+    private const STATUSES = [self::STATUS_CHECKED, self::STATUS_MANIFEST_UNAVAILABLE, self::STATUS_MANIFEST_INVALID, self::STATUS_MANIFEST_NOT_SERVED];
     private const HTTP_TIMEOUT = 15;
     private const USER_AGENT_NAME = 'Cerrojo Security Toolkit';
 
@@ -463,6 +465,12 @@ final class CoreChecksumVerifier
         }
 
         $checksums = $decoded['checksums'] ?? null;
+        if ($checksums === false) {
+            // WordPress.org answers HTTP 200 with `checksums: false` when it
+            // publishes no manifest for this exact version and locale.
+            return ['status' => self::STATUS_MANIFEST_NOT_SERVED, 'checksums' => []];
+        }
+
         if (! is_array($checksums) || $checksums === []) {
             return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
         }

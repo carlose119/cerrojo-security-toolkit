@@ -125,6 +125,7 @@ final class CoreIntegrityAdmin
             CoreChecksumVerifier::STATUS_CHECKED => 'verified',
             CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE => 'manifest_unavailable',
             CoreChecksumVerifier::STATUS_MANIFEST_INVALID => 'manifest_invalid',
+            CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED => 'manifest_not_served',
             CoreChecksumVerifier::STATUS_BUSY => 'busy',
             default => 'verify_failed',
         });
@@ -267,6 +268,7 @@ final class CoreIntegrityAdmin
             CoreChecksumVerifier::STATUS_CHECKED => \__('The run compared a slice of the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE => \__('The checksum manifest was unreachable at api.wordpress.org, so no comparison happened on this run. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_INVALID => \__('The response from api.wordpress.org was not a usable checksum manifest, so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
+            CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED => \__('WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             default => '',
         };
 
