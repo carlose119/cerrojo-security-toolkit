@@ -461,6 +461,21 @@ namespace BastionSecurityWP\Tests\Unit {
             );
         }
 
+        public function testThePanelStatesTheTotalTimeBudgetLimit(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'A run stops querying after a total of 20 seconds; items not queried within that budget are reported as unknown, never as up to date.',
+                $decoded,
+                'The panel states the total time budget of a run.'
+            );
+        }
+
         /**
          * @param array<string, mixed>|null $stored
          * @return array<string, mixed>

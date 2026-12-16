@@ -21,8 +21,9 @@ use Throwable;
  * The copy states every limit the verifier has: only manifest files for the
  * exact version and locale are compared, a full pass spans several bounded
  * runs, the manifest is fetched on every run with no cache, a network failure
- * leaves the previous progress untouched and is reported as unreachable, and
- * nothing is ever repaired, quarantined or deleted.
+ * leaves the previous progress untouched and is reported as unreachable, a
+ * transient lock stops overlapping runs, and nothing is ever repaired,
+ * quarantined or deleted.
  */
 final class CoreIntegrityAdmin
 {
@@ -124,6 +125,7 @@ final class CoreIntegrityAdmin
             CoreChecksumVerifier::STATUS_CHECKED => 'verified',
             CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE => 'manifest_unavailable',
             CoreChecksumVerifier::STATUS_MANIFEST_INVALID => 'manifest_invalid',
+            CoreChecksumVerifier::STATUS_BUSY => 'busy',
             default => 'verify_failed',
         });
     }
@@ -167,6 +169,7 @@ final class CoreIntegrityAdmin
         echo '<li>' . \esc_html__('Only files listed in the official WordPress.org checksum manifest for the exact version and locale are compared; files that are not in the manifest are not reported.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A full pass covers the manifest over several runs, because each run hashes a bounded slice of at most 150 files and 8 MiB and then stops at that boundary.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A transient lock prevents two overlapping verification runs; a run that finds the lock taken stops without fetching or probing anything.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A changed, missing or unreadable file is reported and never repaired, quarantined or deleted.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A file larger than 8 MiB is skipped as unverifiable, never as a match, and a file whose md5 cannot be computed is unreadable, also never a match.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Results accumulate during a pass and reset when a new pass starts.', 'cerrojo-security-toolkit') . '</li>';
@@ -353,6 +356,7 @@ final class CoreIntegrityAdmin
             'verified' => \__('The verification run completed and its outcome is recorded below.', 'cerrojo-security-toolkit'),
             'manifest_unavailable' => \__('The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'manifest_invalid' => \__('The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
+            'busy' => \__('Another core verification run is already in progress. No change was made.', 'cerrojo-security-toolkit'),
             'verify_failed' => \__('The verification run did not complete and nothing was recorded. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_request' => \__('The request was malformed or did not use POST. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_nonce' => \__('The request could not be verified. No change was made.', 'cerrojo-security-toolkit'),
@@ -367,7 +371,7 @@ final class CoreIntegrityAdmin
 
         $severity = match ($notice) {
             'verified' => 'success',
-            'manifest_unavailable', 'manifest_invalid' => 'warning',
+            'manifest_unavailable', 'manifest_invalid', 'busy' => 'warning',
             default => 'error',
         };
         echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';

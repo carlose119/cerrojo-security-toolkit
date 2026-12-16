@@ -255,7 +255,7 @@ Enter at most eight channels, one per line, as `type | target | credential`; bla
 
 Configured endpoints and tokens are counted per type and are never displayed in the panel, in notices or in stored display text.
 
-The four alert tools call webhooks after the email attempt, delivered or not, on real alert events, so a mail outage does not silence the channels either. A throwing webhook sink never changes the stored alert result, the acknowledgement bookkeeping, the pending retries or the email path. Each alert makes one `https` POST attempt per channel with a 10-second timeout, no retries, redirection not followed and TLS verification on; the message is bounded, and payloads carry the event summary and may include file paths, so configure only channels you would trust with that. A 2xx answer means the endpoint accepted the request, not that a person read it. Nothing is sent while the tool is disabled.
+The four alert tools call webhooks after the email attempt, delivered or not, on real alert events, so a mail outage does not silence the channels either. A throwing webhook sink never changes the stored alert result, the acknowledgement bookkeeping, the pending retries or the email path. Each alert makes one `https` POST attempt per channel with a 10-second timeout, no retries, redirection not followed and TLS verification on; the message is bounded, and payloads carry the event summary and may include file paths, so configure only channels you would trust with that. A 2xx answer means the endpoint accepted the request, not that a person read it. Nothing is sent while the tool is disabled. A single webhook run shares a 15-second total time budget across its channels: a channel that cannot start with at least one second left makes no request and is counted as failed. The panel shows the most recent automatic delivery outcome (recorded date, outcome, sent and failed counts); it is what this server observed at that time, nothing is retried, and Send test leaves that record untouched.
 
 **Send test** sends one `event=test` message to every saved channel and reports whether every channel accepted, some accepted, or none did. It saves nothing, and nothing is sent while the tool is disabled.
 
@@ -270,7 +270,7 @@ The outdated software report is on-demand only, under **Cerrojo Security Toolkit
 - The age in days comes from the last-updated date the API returns and is unknown when that date is absent or does not parse.
 - The result is a snapshot stored in the option `bastion_security_wp_outdated_software_report` until the next run. Nothing is installed, updated or deleted, and the only write is that snapshot.
 
-This is not a vulnerability feed and it does not say whether a vulnerability exists. A plugin or theme that is not listed as outdated is not proof that it is safe, and a run with no findings is not proof that everything is up to date.
+This is not a vulnerability feed and it does not say whether a vulnerability exists. A run stops querying after a total of 20 seconds; items not queried within that budget are reported as unknown, never as up to date. A plugin or theme that is not listed as outdated is not proof that it is safe, and a run with no findings is not proof that everything is up to date.
 
 ### WordPress core checksum verification
 
@@ -282,7 +282,7 @@ WordPress core checksum verification also lives under **Cerrojo Security Toolkit
 - Each visited entry is classified once: changed (expected and found md5 shown), missing, unreadable (the size or md5 probe failed), skipped (larger than 8 MiB, and therefore unverifiable — never a match), or hashed, which is a match when its md5 equals the manifest's. The panel lists changed, missing, unreadable and skipped findings; each list keeps its real total but shows at most 50 entries and states the remainder. A skipped or unreadable file is never counted as a match.
 - Findings accumulate during a pass and reset when a new pass starts. A change of core version, locale, or manifest size restarts the pass, because the stored cursor would no longer name the same entry; so does a completed pass, which is why the run after a completed pass starts a fresh one.
 - Nothing is repaired, quarantined, deleted, or restored. This is a comparison, not a repair and not an integrity guarantee.
-- The only stored state is the pass cursor and the findings accumulated in the current pass, in the option `bastion_security_wp_core_integrity_state`. A stored value that does not validate completely reads as absent and starts a fresh pass instead of being trusted, and the panel states that no verification run has been recorded yet, which is not proof that the core files are unmodified.
+- The only stored state is the pass cursor and the findings accumulated in the current pass, in the option `bastion_security_wp_core_integrity_state`. A transient lock of 120 seconds prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything and reports that another run is in progress; the lock is always released when the run ends. A stored value that does not validate completely reads as absent and starts a fresh pass instead of being trusted, and the panel states that no verification run has been recorded yet, which is not proof that the core files are unmodified.
 
 ### HTTP security-header policies
 

@@ -414,6 +414,57 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('Showing 50 of 55 missing file(s)', $decoded);
         }
 
+        public function testTheBusyOutcomeRedirectsWithItsOwnNoticeAndNeverStoresBusy(): void
+        {
+            $h = $this->admin(locked: true);
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+
+            $h['admin']->handle($this->payload('verify'));
+
+            self::assertStringContainsString(
+                '&' . CoreIntegrityAdmin::NOTICE_QUERY . '=busy#bastion-core-integrity',
+                $h['redirects'][0]
+            );
+            self::assertSame(0, $h['calls']['http'], 'A busy run fetches no manifest.');
+            self::assertSame(0, $h['calls']['exists'], 'A busy run probes no file.');
+            self::assertSame([], $this->store, 'Busy is never stored.');
+
+            ob_start();
+            $h['admin']->renderToolSection('busy');
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('notice notice-warning bastion-notice', $decoded, 'The busy notice is a warning.');
+            self::assertStringContainsString('Another core verification run is already in progress. No change was made.', $decoded);
+            self::assertStringContainsString('No verification run has been recorded yet', $decoded, 'Nothing was stored by the busy run.');
+        }
+
+        public function testAStoredBusyStatusIsNeverShownAsARunOutcome(): void
+        {
+            $h = $this->admin(stored: ['status' => CoreChecksumVerifier::STATUS_BUSY]);
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('No verification run has been recorded yet', $decoded, 'Busy is not a stored state, so a stored busy reads as absent.');
+            self::assertStringNotContainsString('Another core verification run is already in progress', $decoded);
+            self::assertStringNotContainsString('>busy</span>', $decoded);
+        }
+
+        public function testThePanelStatesTheConcurrencyLockLimit(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'A transient lock prevents two overlapping verification runs; a run that finds the lock taken stops without fetching or probing anything.',
+                $decoded
+            );
+        }
+
         /**
          * @param array<string, mixed> $stored
          * @return array<string, mixed>
@@ -423,6 +474,7 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $nonceValid = true,
             string $method = 'POST',
             array $stored = [],
+            bool $locked = false,
         ): array {
             $this->store = [];
             if ($stored !== []) {
@@ -430,6 +482,10 @@ namespace BastionSecurityWP\Tests\Unit {
             }
 
             $store = &$this->store;
+            $locks = [];
+            if ($locked) {
+                $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = '1';
+            }
             $control = (object) [
                 'http' => static fn (string $url, array $args): mixed => null,
                 'version' => '6.8.1',
@@ -472,6 +528,19 @@ namespace BastionSecurityWP\Tests\Unit {
                     return true;
                 },
                 pluginVersion: static fn (): string => '0.6.1',
+                lockGet: static function () use (&$locks): mixed {
+                    return $locks[CoreChecksumVerifier::LOCK_TRANSIENT] ?? false;
+                },
+                lockSet: static function (mixed $value, int $ttl) use (&$locks): bool {
+                    $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = $value;
+
+                    return true;
+                },
+                lockDelete: static function () use (&$locks): bool {
+                    unset($locks[CoreChecksumVerifier::LOCK_TRANSIENT]);
+
+                    return true;
+                },
             );
 
             $admin = new CoreIntegrityAdmin(

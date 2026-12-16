@@ -15,6 +15,10 @@ use Throwable;
  * status means the endpoint accepted the request, not that a person read it.
  * Errors are sanitized before they leave this class: they are bounded and
  * never carry the channel target or its credential. Nothing here throws.
+ *
+ * The attempts of one run share a MAX_TOTAL_SECONDS wall-time budget: the
+ * request timeout is clipped to the time left and a channel with less than a
+ * second left makes no request at all.
  */
 final class WebhookSender
 {
@@ -27,6 +31,10 @@ final class WebhookSender
     public const MAX_URL_LENGTH = 500;
     public const MAX_CREDENTIAL_LENGTH = 128;
     public const TIMEOUT = 10;
+    /** One delivery run shares this total wall-time budget across its channels. */
+    public const MAX_TOTAL_SECONDS = 15;
+    /** Internal code of a channel that was not attempted because the run budget was spent. */
+    public const BUDGET_EXHAUSTED = 'budget_exhausted';
 
     private const TELEGRAM_CHAT_PATTERN = '/^(-?\d{1,20}|@[A-Za-z0-9_]{1,64})$/D';
     private const TELEGRAM_TOKEN_PATTERN = '/^\d{1,15}:[A-Za-z0-9_-]{20,100}$/D';
@@ -43,16 +51,34 @@ final class WebhookSender
     /** @var Closure(): string */
     private Closure $pluginVersion;
 
+    /** @var Closure(): float */
+    private Closure $clock;
+
+    /** Start of the current delivery run, set at the first request attempted. */
+    private ?float $budgetStartedAt = null;
+
     public function __construct(
         ?callable $httpPost = null,
         ?callable $siteUrl = null,
         ?callable $timestamp = null,
         ?callable $pluginVersion = null,
+        ?callable $clock = null,
     ) {
         $this->httpPost = Closure::fromCallable($httpPost ?? static fn (string $url, array $args): mixed => \wp_remote_post($url, $args));
         $this->siteUrl = Closure::fromCallable($siteUrl ?? static fn (): string => (string) \home_url('/'));
         $this->timestamp = Closure::fromCallable($timestamp ?? static fn (): int => \time());
         $this->pluginVersion = Closure::fromCallable($pluginVersion ?? static fn (): string => self::readPluginVersion());
+        $this->clock = Closure::fromCallable($clock ?? static fn (): float => \microtime(true));
+    }
+
+    /**
+     * Start a fresh total-time budget for the next delivery run over the
+     * channels of one event. Without it a long-lived sender keeps the window
+     * opened by its first request.
+     */
+    public function resetBudget(): void
+    {
+        $this->budgetStartedAt = null;
     }
 
     /**
@@ -92,8 +118,13 @@ final class WebhookSender
     /**
      * Make one delivery attempt for one channel.
      *
+     * Every attempt of one run shares a MAX_TOTAL_SECONDS budget measured from
+     * the first request: the request timeout is clipped to the remaining
+     * budget (never above TIMEOUT), and a channel with less than one second
+     * left makes no request and fails with the internal code budget_exhausted.
+     *
      * @param array{type: string, target: string, credential: string} $channel
-     * @return array{outcome: string, error: string}
+     * @return array{outcome: string, error: string, code?: string}
      */
     public function send(array $channel, string $event, string $message): array
     {
@@ -111,12 +142,46 @@ final class WebhookSender
                 return $this->failure(__('The webhook channel could not build a request.', 'cerrojo-security-toolkit'), $credential, $target);
             }
 
+            $remaining = $this->remainingSeconds();
+            if ($remaining < 1.0) {
+                return [
+                    'outcome' => self::FAILED,
+                    'error' => self::sanitizeError(
+                        __('Webhook delivery time budget exhausted before this channel was attempted.', 'cerrojo-security-toolkit'),
+                        $credential,
+                        $target,
+                    ),
+                    'code' => self::BUDGET_EXHAUSTED,
+                ];
+            }
+
+            $request['args']['timeout'] = min(self::TIMEOUT, (int) max(1, (int) floor($remaining)));
             $response = ($this->httpPost)($request['url'], $request['args']);
 
             return $this->interpret($response, $credential, $target);
         } catch (Throwable $error) {
             return $this->failure($error->getMessage(), $credential, $target);
         }
+    }
+
+    /**
+     * Seconds left in the run budget after opening the window on the first
+     * request. A broken clock leaves the full budget so no attempt is refused
+     * on a guess.
+     */
+    private function remainingSeconds(): float
+    {
+        try {
+            $now = (float) ($this->clock)();
+        } catch (Throwable) {
+            return (float) self::MAX_TOTAL_SECONDS;
+        }
+
+        if ($this->budgetStartedAt === null) {
+            $this->budgetStartedAt = $now;
+        }
+
+        return self::MAX_TOTAL_SECONDS - ($now - $this->budgetStartedAt);
     }
 
     /**

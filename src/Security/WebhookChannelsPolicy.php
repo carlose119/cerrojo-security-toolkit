@@ -16,6 +16,12 @@ use Throwable;
  * enabled flag and keeps the stored channel list untouched. Stored targets
  * and credentials are counted per type for the panel and are never returned
  * as display text.
+ *
+ * The last automatic delivery outcome is kept inside the same option under
+ * an optional bounded `last` key: notify() writes it best-effort, sendTest()
+ * never does, enable/disable toggles keep it and replacing or clearing the
+ * channel list drops it. A malformed or absent record reads as null and never
+ * breaks state().
  */
 final class WebhookChannelsPolicy
 {
@@ -23,6 +29,10 @@ final class WebhookChannelsPolicy
     public const SCHEMA_VERSION = 1;
     public const MAX_CHANNELS = 8;
     public const TYPES = ['slack', 'discord', 'telegram', 'json'];
+
+    /** The stored outcome values of one automatic delivery run, in order. */
+    private const LAST_KEYS = ['at', 'outcome', 'sent', 'failed'];
+    private const OUTCOMES = ['sent', 'partial', 'failed'];
 
     /** @var Closure(): mixed */
     private Closure $readOption;
@@ -50,19 +60,28 @@ final class WebhookChannelsPolicy
         $this->writeOption = Closure::fromCallable($writeOption ?? static fn (array $value): bool => (bool) \update_option(self::OPTION_NAME, $value));
         $this->clock = Closure::fromCallable($clock ?? static fn (): int => \time());
         $this->siteName = Closure::fromCallable($siteName ?? static fn (): string => (string) \wp_specialchars_decode((string) \get_bloginfo('name'), ENT_QUOTES));
-        $this->sender = new WebhookSender(httpPost: $httpPost, siteUrl: $siteUrl, timestamp: $this->clock);
+        $this->sender = new WebhookSender(
+            httpPost: $httpPost,
+            siteUrl: $siteUrl,
+            timestamp: $this->clock,
+            clock: fn (): float => (float) ($this->clock)(),
+        );
     }
 
     /** @return array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>} */
     public function state(): array
     {
-        try {
-            $stored = ($this->readOption)();
+        $configuration = $this->readConfiguration();
 
-            return $this->normalizeStoredConfiguration($stored) ?? $this->defaultState();
-        } catch (Throwable) {
-            return $this->defaultState();
-        }
+        return $configuration === null ? $this->defaultState() : $configuration['state'];
+    }
+
+    /** @return array{at: int, outcome: string, sent: int, failed: int}|null */
+    public function lastDelivery(): ?array
+    {
+        $configuration = $this->readConfiguration();
+
+        return $configuration === null ? null : $configuration['last'];
     }
 
     public function isEnabled(): bool
@@ -112,7 +131,8 @@ final class WebhookChannelsPolicy
      */
     public function setEnabled(bool $enabled): string
     {
-        $current = $this->state();
+        $configuration = $this->readConfiguration();
+        $current = $configuration === null ? $this->defaultState() : $configuration['state'];
         $next = [
             'schema' => self::SCHEMA_VERSION,
             'enabled' => $enabled,
@@ -121,6 +141,10 @@ final class WebhookChannelsPolicy
 
         if ($next === $current) {
             return 'unchanged';
+        }
+
+        if ($configuration !== null && $configuration['last'] !== null) {
+            $next['last'] = $configuration['last'];
         }
 
         try {
@@ -155,34 +179,7 @@ final class WebhookChannelsPolicy
      */
     public function notify(string $event, string $message): string
     {
-        $state = $this->state();
-        if (! $state['enabled']) {
-            return 'disabled';
-        }
-        if ($state['channels'] === []) {
-            return 'no_channels';
-        }
-
-        $accepted = 0;
-        $failed = 0;
-        foreach ($state['channels'] as $channel) {
-            try {
-                $result = $this->sender->send($channel, $event, $message);
-                if (($result['outcome'] ?? '') === WebhookSender::ACCEPTED) {
-                    $accepted++;
-                } else {
-                    $failed++;
-                }
-            } catch (Throwable) {
-                $failed++;
-            }
-        }
-
-        if ($accepted === 0) {
-            return 'failed';
-        }
-
-        return $failed > 0 ? 'partial' : 'sent';
+        return $this->deliver($event, $message, true);
     }
 
     /** @return string disabled|no_channels|sent|partial|failed */
@@ -204,7 +201,88 @@ final class WebhookChannelsPolicy
             $date,
         );
 
-        return $this->notify('test', $message);
+        return $this->deliver('test', $message, false);
+    }
+
+    /**
+     * Run one attempt per configured channel under a fresh time budget and
+     * return the outcome. The last delivery record is written once after the
+     * run when requested; a failing record write never changes the outcome.
+     *
+     * @return string disabled|no_channels|sent|partial|failed
+     */
+    private function deliver(string $event, string $message, bool $recordLast): string
+    {
+        $configuration = $this->readConfiguration();
+        $state = $configuration === null ? $this->defaultState() : $configuration['state'];
+        if (! $state['enabled']) {
+            return 'disabled';
+        }
+        if ($state['channels'] === []) {
+            return 'no_channels';
+        }
+
+        $this->sender->resetBudget();
+
+        $accepted = 0;
+        $failed = 0;
+        foreach ($state['channels'] as $channel) {
+            try {
+                $result = $this->sender->send($channel, $event, $message);
+                if (($result['outcome'] ?? '') === WebhookSender::ACCEPTED) {
+                    $accepted++;
+                } else {
+                    $failed++;
+                }
+            } catch (Throwable) {
+                $failed++;
+            }
+        }
+
+        $outcome = $accepted === 0 ? 'failed' : ($failed > 0 ? 'partial' : 'sent');
+        if ($recordLast) {
+            $this->recordLastDelivery($configuration, $state, $outcome, $accepted, $failed);
+        }
+
+        return $outcome;
+    }
+
+    /**
+     * Best-effort write of the bounded last automatic delivery record into
+     * the existing option. It never writes over a configuration that does not
+     * read back and never throws.
+     *
+     * @param array{state: array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>}, last: array{at: int, outcome: string, sent: int, failed: int}|null}|null $configuration
+     * @param array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>} $state
+     */
+    private function recordLastDelivery(?array $configuration, array $state, string $outcome, int $sent, int $failed): void
+    {
+        if ($configuration === null) {
+            return;
+        }
+
+        try {
+            $at = (int) ($this->clock)();
+        } catch (Throwable) {
+            return;
+        }
+        if ($at < 1) {
+            return;
+        }
+
+        $next = $state;
+        $next['last'] = [
+            'at' => $at,
+            'outcome' => $outcome,
+            'sent' => $sent,
+            'failed' => $failed,
+        ];
+
+        try {
+            ($this->writeOption)($next);
+        } catch (Throwable) {
+            // The record is best effort: a failing write never changes the outcome.
+        }
     }
 
     /** @return list<array{type: string, target: string, credential: string}>|null */
@@ -245,12 +323,68 @@ final class WebhookChannelsPolicy
         return $channels;
     }
 
+    /**
+     * Read and validate the stored option once, returning the base state and
+     * the optional last delivery record. A malformed record reads as absent
+     * without invalidating the configuration; a malformed or unreadable
+     * configuration reads as absent entirely.
+     *
+     * @return array{state: array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>}, last: array{at: int, outcome: string, sent: int, failed: int}|null}|null
+     */
+    private function readConfiguration(): ?array
+    {
+        try {
+            $stored = ($this->readOption)();
+        } catch (Throwable) {
+            return null;
+        }
+
+        $state = $this->normalizeStoredConfiguration($stored);
+        if ($state === null) {
+            return null;
+        }
+
+        return ['state' => $state, 'last' => self::normalizeLast($stored)];
+    }
+
+    /** @return array{at: int, outcome: string, sent: int, failed: int}|null */
+    private static function normalizeLast(mixed $stored): ?array
+    {
+        if (! is_array($stored) || ! isset($stored['last'])) {
+            return null;
+        }
+
+        $last = $stored['last'];
+        if (! is_array($last) || array_keys($last) !== self::LAST_KEYS) {
+            return null;
+        }
+
+        $at = $last['at'];
+        $outcome = $last['outcome'];
+        $sent = $last['sent'];
+        $failed = $last['failed'];
+        if (! is_int($at) || $at < 1 || ! is_string($outcome) || ! in_array($outcome, self::OUTCOMES, true)) {
+            return null;
+        }
+        if (! is_int($sent) || $sent < 0 || ! is_int($failed) || $failed < 0) {
+            return null;
+        }
+
+        return ['at' => $at, 'outcome' => $outcome, 'sent' => $sent, 'failed' => $failed];
+    }
+
     /** @return array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>}|null */
     private function normalizeStoredConfiguration(mixed $value): ?array
     {
-        if (! is_array($value) || array_keys($value) !== ['schema', 'enabled', 'channels']) {
+        if (! is_array($value)) {
             return null;
         }
+
+        $keys = array_keys($value);
+        if ($keys !== ['schema', 'enabled', 'channels'] && $keys !== ['schema', 'enabled', 'channels', 'last']) {
+            return null;
+        }
+
         if ($value['schema'] !== self::SCHEMA_VERSION || ! is_bool($value['enabled'])) {
             return null;
         }

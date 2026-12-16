@@ -584,6 +584,103 @@ final class OutdatedSoftwareReportTest extends TestCase
         self::assertLessThanOrEqual(50, strlen($report['items'][0]['latest']), 'The published version is bounded before it is stored.');
     }
 
+    public function testTheTotalTimeBudgetClipsTheTimeoutOfLaterRequestsAndStopsQuerying(): void
+    {
+        self::assertSame(20, OutdatedSoftwareReport::MAX_TOTAL_SECONDS);
+
+        $h = $this->make();
+        $control = $h['control'];
+        $h['control']->plugins = [
+            'first' => ['name' => 'First', 'version' => '1.0'],
+            'second' => ['name' => 'Second', 'version' => '1.0'],
+            'third' => ['name' => 'Third', 'version' => '1.0'],
+        ];
+        $h['control']->http = static function (string $url, array $args) use ($control): mixed {
+            if (str_starts_with($url, 'https://api.wordpress.org/core/')) {
+                $control->now += 11;
+
+                return ['response' => ['code' => 200], 'body' => '{"offers":[{"current":"6.8.1"}]}'];
+            }
+            if (str_ends_with($url, '/first.json')) {
+                $control->now += 9;
+
+                return ['response' => ['code' => 200], 'body' => '{"version":"1.5"}'];
+            }
+
+            return ['response' => ['code' => 200], 'body' => '{"version":"1.5"}'];
+        };
+
+        $status = $h['report']->run();
+        $report = $h['report']->lastReport();
+
+        self::assertSame(OutdatedSoftwareReport::STATUS_PARTIAL, $status);
+        self::assertCount(2, $h['calls']['http'], 'Core and one plugin were queried; the rest made no request.');
+        self::assertSame(10, $h['calls']['http'][0]['args']['timeout'], 'The core request keeps the per-request timeout while the budget is ample.');
+        self::assertSame(9, $h['calls']['http'][1]['args']['timeout'], 'The remaining budget clips the per-request timeout.');
+        self::assertSame(
+            [
+                'https://api.wordpress.org/core/version-check/1.7/',
+                self::PLUGIN_ENDPOINT . 'first.json',
+            ],
+            array_column($h['calls']['http'], 'url')
+        );
+
+        self::assertNotNull($report);
+        $bySlug = [];
+        foreach ($report['items'] as $item) {
+            $bySlug[$item['slug']] = $item;
+        }
+        self::assertFalse($bySlug['first']['unknown']);
+        self::assertTrue($bySlug['first']['outdated']);
+        foreach (['second', 'third'] as $slug) {
+            self::assertTrue($bySlug[$slug]['unknown'], $slug . ' was not queried and must be unknown, never up to date.');
+            self::assertFalse($bySlug[$slug]['outdated']);
+            self::assertSame('', $bySlug[$slug]['latest']);
+            self::assertNull($bySlug[$slug]['age_days']);
+        }
+        self::assertSame(2, $report['unknown_count']);
+        self::assertSame(1, $report['outdated_count']);
+        self::assertSame(
+            ['schema', 'checked_at', 'status', 'core', 'items', 'outdated_count', 'unknown_count', 'skipped'],
+            array_keys($this->store[OutdatedSoftwareReport::REPORT_OPTION_NAME]),
+            'The stored record shape is unchanged.'
+        );
+    }
+
+    public function testABudgetSpentBeforeAnyItemMakesNoItemRequestAndClassifiesTheRemainderUnknown(): void
+    {
+        $h = $this->make();
+        $control = $h['control'];
+        $h['control']->plugins = [
+            'akismet' => ['name' => 'Akismet', 'version' => '5.0'],
+            'hello' => ['name' => 'Hello', 'version' => '1.0'],
+        ];
+        $h['control']->http = static function (string $url, array $args) use ($control): mixed {
+            if (str_starts_with($url, 'https://api.wordpress.org/core/')) {
+                $control->now += 20;
+
+                return ['response' => ['code' => 200], 'body' => '{"offers":[{"current":"6.8.1"}]}'];
+            }
+
+            return ['response' => ['code' => 200], 'body' => '{"version":"5.1"}'];
+        };
+
+        $status = $h['report']->run();
+        $report = $h['report']->lastReport();
+
+        self::assertSame(OutdatedSoftwareReport::STATUS_UNAVAILABLE, $status);
+        self::assertCount(1, $h['calls']['http'], 'Once the budget is spent no further request is made.');
+        self::assertNotNull($report);
+        self::assertCount(2, $report['items']);
+        foreach ($report['items'] as $item) {
+            self::assertTrue($item['unknown'], $item['slug'] . ' was not queried and must be unknown.');
+            self::assertFalse($item['outdated']);
+            self::assertSame('', $item['latest']);
+        }
+        self::assertSame(2, $report['unknown_count']);
+        self::assertSame(0, $report['outdated_count']);
+    }
+
     /**
      * @param array<string, mixed> $config
      * @return array<string, mixed>

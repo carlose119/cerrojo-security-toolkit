@@ -13,8 +13,8 @@ use Closure;
  * Three commands (save, test, clear), capability gated and verified against a
  * command-bound nonce before any mutation, following the same admin-post and
  * PRG shape as the other tools. Rendering is read-only and never echoes a
- * stored target or credential: only per-type counts and honest limits are
- * shown.
+ * stored target or credential: only per-type counts, the bounded last
+ * delivery record and honest limits are shown.
  */
 final class WebhookChannelsAdmin
 {
@@ -33,6 +33,7 @@ final class WebhookChannelsAdmin
     private Closure $requestMethod;
     private Closure $safeRedirect;
     private Closure $terminate;
+    private Closure $formatDate;
 
     public function __construct(
         private readonly WebhookChannelsPolicy $policy,
@@ -43,6 +44,7 @@ final class WebhookChannelsAdmin
         ?callable $requestMethod = null,
         ?callable $safeRedirect = null,
         ?callable $terminate = null,
+        ?callable $formatDate = null,
     ) {
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->verifyNonce = Closure::fromCallable($verifyNonce ?? static fn (string $nonce, string $action): bool => (bool) \wp_verify_nonce($nonce, $action));
@@ -55,6 +57,9 @@ final class WebhookChannelsAdmin
         $this->terminate = Closure::fromCallable($terminate ?? static function (): never {
             exit;
         });
+        $this->formatDate = Closure::fromCallable($formatDate ?? static fn (int $timestamp): string => \function_exists('wp_date')
+            ? (string) \wp_date('Y-m-d H:i', $timestamp)
+            : \gmdate('Y-m-d H:i', $timestamp));
     }
 
     public static function nonceAction(string $command): string
@@ -155,6 +160,7 @@ final class WebhookChannelsAdmin
 
         $state = $this->policy->state();
         $counts = $this->policy->describe();
+        $last = $this->policy->lastDelivery();
         $action = \esc_url(($this->adminUrl)('admin-post.php'));
 
         echo '<section id="bastion-webhook-channels" class="bastion-tools bastion-webhook-channels">';
@@ -163,6 +169,7 @@ final class WebhookChannelsAdmin
         $this->renderNotice($notice);
         echo '<p class="bastion-card-subtitle">' . \esc_html__('This opt-in, per-site tool delivers alert-tool events and tripwire findings to Slack, Discord, Telegram and a generic JSON endpoint you configure. No endpoint or credential is preconfigured.', 'cerrojo-security-toolkit') . '</p>';
         echo '<p class="bastion-card-subtitle">' . \esc_html__('Each alert makes one POST attempt per channel with a 10 s timeout and no retries. A 2xx answer means the endpoint accepted the request, not that a person read it. Payloads carry the event summary and may include file paths. Endpoints and tokens are counted per type and are never displayed. Nothing is sent while disabled.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('A single webhook run shares a 15 s total time budget across its channels: a channel that cannot start with at least one second left makes no request and is counted as failed. The recorded outcome is what this server observed at that time; nothing is retried; a 2xx answer is acceptance, not reading.', 'cerrojo-security-toolkit') . '</p>';
         echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(
             \__('Configured channels: Slack: %1$d, Discord: %2$d, Telegram: %3$d, JSON: %4$d. Endpoints and tokens are counted but never displayed.', 'cerrojo-security-toolkit'),
             $counts['slack'],
@@ -170,6 +177,17 @@ final class WebhookChannelsAdmin
             $counts['telegram'],
             $counts['json'],
         )) . '</p>';
+        if ($last !== null) {
+            echo '<p class="bastion-card-subtitle bastion-webhook-channels-last-delivery">' . \esc_html(\sprintf(
+                \__('Last automatic webhook delivery: %1$s — outcome %2$s, sent %3$d, failed %4$d.', 'cerrojo-security-toolkit'),
+                (string) ($this->formatDate)($last['at']),
+                $last['outcome'],
+                $last['sent'],
+                $last['failed'],
+            )) . '</p>';
+        } else {
+            echo '<p class="bastion-card-subtitle bastion-webhook-channels-last-delivery">' . \esc_html__('No automatic webhook delivery has been recorded yet.', 'cerrojo-security-toolkit') . '</p>';
+        }
         echo '</div>';
 
         echo '<div class="bastion-card bastion-form-card">';

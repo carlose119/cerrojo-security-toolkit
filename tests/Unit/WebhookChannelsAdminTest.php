@@ -533,6 +533,76 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('bastion_webhook_channels_notice=forbidden', $harness['redirects'][0]);
         }
 
+        public function testThePanelRendersTheLastAutomaticDeliveryRecordEscaped(): void
+        {
+            $last = ['at' => 1738500006, 'outcome' => 'partial', 'sent' => 1, 'failed' => 1];
+            $option = [
+                'schema' => 1,
+                'enabled' => true,
+                'channels' => [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']],
+                'last' => $last,
+            ];
+            $harness = $this->admin($option, formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'Last automatic webhook delivery: DATE-1738500006 — outcome partial, sent 1, failed 1.',
+                $decoded,
+                'The panel states the recorded date, outcome and counts.'
+            );
+            self::assertStringContainsString('The recorded outcome is what this server observed at that time; nothing is retried; a 2xx answer is acceptance, not reading.', $decoded);
+            self::assertStringContainsString('nothing is retried', $decoded);
+            self::assertStringContainsString('2xx answer is acceptance, not reading', $decoded);
+            self::assertSame(0, $harness['writes']);
+            self::assertSame([], $harness['requests']);
+
+            $escaped = $this->admin($option, formatDate: static fn (int $timestamp): string => '<script>alert("d")</script>');
+
+            ob_start();
+            $escaped['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringNotContainsString('<script>alert', $html, 'The recorded date is escaped.');
+            self::assertStringContainsString('&lt;script&gt;alert(&quot;d&quot;)&lt;/script&gt;', $html);
+        }
+
+        public function testThePanelStatesWhenNoAutomaticDeliveryWasRecorded(): void
+        {
+            $harness = $this->admin();
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('No automatic webhook delivery has been recorded yet.', $decoded);
+            self::assertStringContainsString('The recorded outcome is what this server observed at that time; nothing is retried; a 2xx answer is acceptance, not reading.', $decoded);
+        }
+
+        public function testSendTestLeavesTheStoredLastDeliveryRecordUntouched(): void
+        {
+            $last = ['at' => 1738500001, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0];
+            $option = [
+                'schema' => 1,
+                'enabled' => true,
+                'channels' => [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']],
+                'last' => $last,
+            ];
+            $harness = $this->admin($option);
+
+            $harness['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'test',
+                '_wpnonce' => 'valid',
+            ]);
+
+            self::assertSame($option, $harness['option'], 'Send test leaves the stored last record untouched.');
+            self::assertSame(0, $harness['writes']);
+            self::assertStringContainsString('bastion_webhook_channels_notice=sent', $harness['redirects'][0]);
+        }
+
         /** @return array<string, mixed> */
         private function &admin(
             ?array $option = null,
@@ -542,6 +612,7 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $writeSucceeds = true,
             ?callable $responder = null,
             ?array $validNonceActions = null,
+            ?callable $formatDate = null,
         ): array {
             $state = [
                 'option' => $option ?? ['schema' => 1, 'enabled' => false, 'channels' => []],
@@ -591,6 +662,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 static function () use (&$state): void {
                     $state['terminations']++;
                 },
+                $formatDate,
             );
             $state['policy'] = $policy;
             $state['admin'] = $admin;
