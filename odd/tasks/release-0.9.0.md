@@ -19,6 +19,7 @@ Risk: item 5 (delivery and release) — tag, GitHub release and WordPress.org SV
 
 ## Progress and evidence
 
+- T3: PR #14 merged into `master` as `f39af05`; master CI run 49876427455 green; annotated tag `v0.9.0` on `f39af05` pushed; GitHub release `v0.9.0` created from the run's artifact: `cerrojo-security-toolkit.zip`, 319,053 bytes, `sha256:bc599aa3e5a7d71b29144157a110023836cef359b59527decefc55d518f2a4b0`, 73 files, header `Version: 0.9.0`; not a draft, not a prerelease. WordPress.org SVN executed by the agent: `trunk` r3873638 and `tags/0.9.0` r3873639, verified with `svn cat` showing `Version: 0.9.0` and `Stable tag: 0.9.0`.
 - T1: header, `Stable tag`, changelog, metadata test pins and `.pot`/`.po` headers moved to 0.9.0; template regenerated and `.mo` recompiled with `msgfmt --check`. Full suite: 864 tests / 10,968 assertions green.
 
 ## Log
