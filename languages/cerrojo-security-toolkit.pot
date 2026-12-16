@@ -55,7 +55,7 @@ msgstr ""
 msgid "; the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:170
+#: src/Admin/CoreIntegrityAdmin.php:173
 msgid "A changed, missing or unreadable file is reported and never repaired, quarantined or deleted."
 msgstr ""
 
@@ -63,7 +63,7 @@ msgstr ""
 msgid "A compatibility acknowledgement is required before adding route rules."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:171
+#: src/Admin/CoreIntegrityAdmin.php:174
 msgid "A file larger than 8 MiB is skipped as unverifiable, never as a match, and a file whose md5 cannot be computed is unreadable, also never a match."
 msgstr ""
 
@@ -71,7 +71,7 @@ msgstr ""
 msgid "A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:168
+#: src/Admin/CoreIntegrityAdmin.php:170
 msgid "A full pass covers the manifest over several runs, because each run hashes a bounded slice of at most 150 files and 8 MiB and then stops at that boundary."
 msgstr ""
 
@@ -99,12 +99,20 @@ msgstr ""
 msgid "A page cache or CDN may answer instead of the origin."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:323
+#: src/Admin/OutdatedSoftwareAdmin.php:324
 msgid "A plugin or theme that is not found or whose answer is unusable is reported as unknown, never as up to date."
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:736
 msgid "A risk acknowledgement is required before enabling the selected high-impact policies. No change was made."
+msgstr ""
+
+#: src/Admin/OutdatedSoftwareAdmin.php:327
+msgid "A run stops querying after a total of 20 seconds; items not queried within that budget are reported as unknown, never as up to date."
+msgstr ""
+
+#: src/Admin/WebhookChannelsAdmin.php:172
+msgid "A single webhook run shares a 15 s total time budget across its channels: a channel that cannot start with at least one second left makes no request and is counted as failed. The recorded outcome is what this server observed at that time; nothing is retried; a 2xx answer is acceptance, not reading."
 msgstr ""
 
 #: src/Admin/FileEditorAdmin.php:99
@@ -113,6 +121,10 @@ msgstr ""
 
 #: src/Admin/RestExposurePanel.php:241
 msgid "A structural diff reports registration movement only; it does not describe authorization quality."
+msgstr ""
+
+#: src/Admin/CoreIntegrityAdmin.php:172
+msgid "A transient lock prevents two overlapping verification runs; a run that finds the lock taken stops without fetching or probing anything."
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:717
@@ -171,7 +183,7 @@ msgstr ""
 msgid "Administrator role removed"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:247
+#: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Age in days"
 msgstr ""
 
@@ -191,6 +203,10 @@ msgstr ""
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
+#: src/Admin/CoreIntegrityAdmin.php:359
+msgid "Another core verification run is already in progress. No change was made."
+msgstr ""
+
 #: src/Admin/SecurityHeadersAdmin.php:326
 msgid "Apache (.htaccess)"
 msgstr ""
@@ -199,7 +215,7 @@ msgstr ""
 msgid "Apply suggested safe configuration"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:324
+#: src/Admin/OutdatedSoftwareAdmin.php:325
 msgid "At most 25 plugins and 10 themes are queried per run and the rest are counted as skipped."
 msgstr ""
 
@@ -307,11 +323,11 @@ msgstr ""
 msgid "Cerrojo compared the watched code files (%s) with the stored baseline."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:154
+#: src/Admin/CoreIntegrityAdmin.php:156
 msgid "Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and locale."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:159
+#: src/Admin/OutdatedSoftwareAdmin.php:160
 msgid "Cerrojo compares the installed WordPress core, plugins and themes against the latest versions published on WordPress.org and reports what is outdated with its age."
 msgstr ""
 
@@ -365,11 +381,11 @@ msgstr ""
 msgid "Cerrojo: the stored file-integrity baseline predates signing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:221 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:660
+#: src/Admin/CoreIntegrityAdmin.php:224 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:660
 msgid "Changed"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:286
+#: src/Admin/CoreIntegrityAdmin.php:289
 msgid "Changed files"
 msgstr ""
 
@@ -377,15 +393,15 @@ msgstr ""
 msgid "Changed: %d"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:176
+#: src/Admin/WebhookChannelsAdmin.php:194
 msgid "Channel settings"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:181
+#: src/Admin/WebhookChannelsAdmin.php:199
 msgid "Channels"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:311
+#: src/Admin/OutdatedSoftwareAdmin.php:312
 msgid "Check now"
 msgstr ""
 
@@ -405,11 +421,11 @@ msgstr ""
 msgid "Clear all saved REST route rules without loading the catalog. Deactivation also stops enforcement but preserves the option."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:199 src/Admin/WebhookChannelsAdmin.php:205
+#: src/Admin/WebhookChannelsAdmin.php:217 src/Admin/WebhookChannelsAdmin.php:223
 msgid "Clear stored webhook channels"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:200
+#: src/Admin/WebhookChannelsAdmin.php:218
 msgid "Clearing removes every stored channel and disables webhook delivery. Stored endpoints and tokens are not displayed and cannot be recovered after clearing."
 msgstr ""
 
@@ -417,11 +433,11 @@ msgstr ""
 msgid "Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:338 src/Admin/FileIntegrityAdmin.php:671 src/Admin/OutdatedSoftwareAdmin.php:305
+#: src/Admin/CoreIntegrityAdmin.php:341 src/Admin/FileIntegrityAdmin.php:671 src/Admin/OutdatedSoftwareAdmin.php:306
 msgid "Commands"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:322
+#: src/Admin/OutdatedSoftwareAdmin.php:323
 msgid "Compares installed versions against the latest published on WordPress.org only. It is not a vulnerability feed and does not say whether a vulnerability exists."
 msgstr ""
 
@@ -433,7 +449,7 @@ msgstr ""
 msgid "Compatibility warning:"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:167
+#: src/Admin/WebhookChannelsAdmin.php:174
 msgid "Configured channels: Slack: %1$d, Discord: %2$d, Telegram: %3$d, JSON: %4$d. Endpoints and tokens are counted but never displayed."
 msgstr ""
 
@@ -441,7 +457,7 @@ msgstr ""
 msgid "Configured trusted proxy entries:"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:242
+#: src/Admin/WebhookChannelsAdmin.php:260
 msgid "Confirm the acknowledgement before clearing the webhook channels. No change was made."
 msgstr ""
 
@@ -605,7 +621,7 @@ msgstr ""
 msgid "Disable selected"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:162 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Disabled"
 msgstr ""
 
@@ -629,11 +645,11 @@ msgstr ""
 msgid "Disabling preserves the configured recipient list for a later re-enable. Delete the saved option to remove the configuration completely."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:165
+#: src/Admin/WebhookChannelsAdmin.php:171
 msgid "Each alert makes one POST attempt per channel with a 10 s timeout and no retries. A 2xx answer means the endpoint accepted the request, not that a person read it. Payloads carry the event summary and may include file paths. Endpoints and tokens are counted per type and are never displayed. Nothing is sent while disabled."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:325
+#: src/Admin/OutdatedSoftwareAdmin.php:326
 msgid "Each item is one HTTPS request from this server, so a run makes one request for core plus one per queried plugin and theme."
 msgstr ""
 
@@ -701,11 +717,11 @@ msgstr ""
 msgid "Enable selected"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:180
+#: src/Admin/WebhookChannelsAdmin.php:198
 msgid "Enable webhook channels"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:162 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Enabled"
 msgstr ""
 
@@ -741,7 +757,7 @@ msgstr ""
 msgid "Every recipient must be a valid email address. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:169
+#: src/Admin/CoreIntegrityAdmin.php:171
 msgid "Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable."
 msgstr ""
 
@@ -749,7 +765,7 @@ msgstr ""
 msgid "Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:243
+#: src/Admin/WebhookChannelsAdmin.php:261
 msgid "Every webhook channel line must be valid (type | target | credential). No change was made."
 msgstr ""
 
@@ -793,7 +809,7 @@ msgstr ""
 msgid "Files reported now (showing up to %d of %d):"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:219
+#: src/Admin/CoreIntegrityAdmin.php:222
 msgid "Findings accumulated in this pass"
 msgstr ""
 
@@ -817,7 +833,7 @@ msgstr ""
 msgid "HSTS 24-hour trial"
 msgstr ""
 
-#: src/Security/WebhookSender.php:208
+#: src/Security/WebhookSender.php:273
 msgid "HTTP %s"
 msgstr ""
 
@@ -865,7 +881,7 @@ msgstr ""
 msgid "I acknowledge this policy can break site behavior and have validated a rollback path."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:203
+#: src/Admin/WebhookChannelsAdmin.php:221
 msgid "I understand that clearing removes every stored webhook channel and disables webhook delivery."
 msgstr ""
 
@@ -885,7 +901,7 @@ msgstr ""
 msgid "Individual controls"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:247
+#: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Installed"
 msgstr ""
 
@@ -893,23 +909,27 @@ msgstr ""
 msgid "Invalidate all current Login Protection buckets while preserving the enabled state and aggregate metrics."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:247
+#: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Kind"
+msgstr ""
+
+#: src/Admin/WebhookChannelsAdmin.php:182
+msgid "Last automatic webhook delivery: %1$s — outcome %2$s, sent %3$d, failed %4$d."
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:297
 msgid "Last check cycle"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:171
+#: src/Admin/OutdatedSoftwareAdmin.php:172
 msgid "Last run summary"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:193
+#: src/Admin/CoreIntegrityAdmin.php:196
 msgid "Last run: %1$s — core version %2$s, locale %3$s."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:182
+#: src/Admin/OutdatedSoftwareAdmin.php:183
 msgid "Last run: %s."
 msgstr ""
 
@@ -917,7 +937,7 @@ msgstr ""
 msgid "Last verification"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:180
+#: src/Admin/CoreIntegrityAdmin.php:183
 msgid "Last verification run"
 msgstr ""
 
@@ -929,7 +949,7 @@ msgstr ""
 msgid "Last verification: the request to %1$s did not complete (checked %2$s)."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:247
+#: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Latest"
 msgstr ""
 
@@ -977,11 +997,11 @@ msgstr ""
 msgid "Messages contain the target user ID and bounded login, the administrator role where applicable, contextual current user ID and login, site name and URL, and WordPress-local timestamp. They exclude email addresses, display names, IP addresses, user agents, passwords, capability lists, deletion reassignment, and arbitrary metadata."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:222 src/Admin/SecurityHeadersAdmin.php:409
+#: src/Admin/CoreIntegrityAdmin.php:225 src/Admin/SecurityHeadersAdmin.php:409
 msgid "Missing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:229
+#: src/Admin/CoreIntegrityAdmin.php:232
 msgid "Missing files"
 msgstr ""
 
@@ -1017,7 +1037,7 @@ msgstr ""
 msgid "Most recent alert attempt: the mail transport raised an error (recorded %s)."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:247
+#: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Name"
 msgstr ""
 
@@ -1077,6 +1097,10 @@ msgstr ""
 msgid "No REST surface baseline is stored. Capturing one records the current registered route keys so later visits can show what appeared, disappeared, or changed permission class."
 msgstr ""
 
+#: src/Admin/WebhookChannelsAdmin.php:189
+msgid "No automatic webhook delivery has been recorded yet."
+msgstr ""
+
 #: src/Admin/FileIntegrityAdmin.php:441
 msgid "No baseline existed, so this cycle created one from the current scan. No files were compared and nothing was concluded."
 msgstr ""
@@ -1109,7 +1133,7 @@ msgstr ""
 msgid "No recipient is saved, so no test email was sent. Add and save at least one valid recipient first."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:174
+#: src/Admin/OutdatedSoftwareAdmin.php:175
 msgid "No run recorded yet, which is not proof everything is updated."
 msgstr ""
 
@@ -1121,11 +1145,11 @@ msgstr ""
 msgid "No verification result can be shown: the stored record could not be read or validated."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:183
+#: src/Admin/CoreIntegrityAdmin.php:186
 msgid "No verification run has been recorded yet, so there is nothing to show. That is not proof that the core files are unmodified."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:246
+#: src/Admin/WebhookChannelsAdmin.php:264
 msgid "No webhook channel is saved, so no test message was sent. Add and save at least one valid channel first."
 msgstr ""
 
@@ -1141,11 +1165,11 @@ msgstr ""
 msgid "Not sent"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:327
+#: src/Admin/OutdatedSoftwareAdmin.php:329
 msgid "Nothing is installed, updated or deleted."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:240
+#: src/Admin/OutdatedSoftwareAdmin.php:241
 msgid "Nothing outdated found in this run, which is not proof everything is up to date."
 msgstr ""
 
@@ -1161,11 +1185,11 @@ msgstr ""
 msgid "One IPv4 address, IPv6 address, or CIDR range per line. Blank lines are ignored and at most 32 entries are accepted. Forwarded headers are honored only when the direct peer address is one of these entries; from any other peer they are ignored completely. Saved entries are counted but not displayed."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:183
+#: src/Admin/WebhookChannelsAdmin.php:201
 msgid "One channel per line: type | target | credential. Types: slack, discord, telegram, json. The credential is the Telegram bot token and is empty for the other types. Channel targets must use https. At most 8 channels; blank lines are ignored and fields are trimmed. Saving with at least one channel line replaces the whole list; leaving it empty keeps the stored channels and only applies the enable checkbox. Use the clear form to erase stored channels. Saved endpoints and tokens are never displayed here."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:167
+#: src/Admin/CoreIntegrityAdmin.php:169
 msgid "Only files listed in the official WordPress.org checksum manifest for the exact version and locale are compared; files that are not in the manifest are not reported."
 msgstr ""
 
@@ -1197,11 +1221,11 @@ msgstr ""
 msgid "Optional HTTP security header groups"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:189
+#: src/Admin/OutdatedSoftwareAdmin.php:190
 msgid "Outdated"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:153
+#: src/Admin/OutdatedSoftwareAdmin.php:154
 msgid "Outdated software report"
 msgstr ""
 
@@ -1213,7 +1237,7 @@ msgstr ""
 msgid "PHP-set headers do not reach HTML served by a page cache, which is what the server snippet above is for."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:203
+#: src/Admin/CoreIntegrityAdmin.php:206
 msgid "Pass progress: %1$d of %2$d manifest entries visited; this run hashed %3$d file(s)."
 msgstr ""
 
@@ -1225,7 +1249,7 @@ msgstr ""
 msgid "Permission-class-changed route keys"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:251
+#: src/Admin/OutdatedSoftwareAdmin.php:252
 msgid "Plugin"
 msgstr ""
 
@@ -1269,7 +1293,7 @@ msgstr ""
 msgid "Proxy and shared-address warning:"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:313
+#: src/Admin/OutdatedSoftwareAdmin.php:314
 msgid "Queries WordPress.org for the latest published versions of the installed core, plugins and themes and stores one snapshot. Nothing is installed, updated or deleted."
 msgstr ""
 
@@ -1353,11 +1377,11 @@ msgstr ""
 msgid "Resolved client address"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:172
+#: src/Admin/CoreIntegrityAdmin.php:175
 msgid "Results accumulate during a pass and reset when a new pass starts."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:326
+#: src/Admin/OutdatedSoftwareAdmin.php:328
 msgid "Results are a snapshot at the stored date and are not refreshed until the next run."
 msgstr ""
 
@@ -1401,7 +1425,7 @@ msgstr ""
 msgid "Runs one bounded capture and compares it with the stored baseline. If no baseline exists, the cycle creates one and alerts nobody."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:346
+#: src/Admin/CoreIntegrityAdmin.php:349
 msgid "Runs one bounded slice of the comparison against a freshly fetched manifest. When the pass completes, the next run starts a new pass and clears the findings above."
 msgstr ""
 
@@ -1437,7 +1461,7 @@ msgstr ""
 msgid "Save trusted proxies"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:185
+#: src/Admin/WebhookChannelsAdmin.php:203
 msgid "Save webhook channel settings"
 msgstr ""
 
@@ -1469,7 +1493,7 @@ msgstr ""
 msgid "Selected (stale)"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:192
+#: src/Admin/WebhookChannelsAdmin.php:210
 msgid "Send test"
 msgstr ""
 
@@ -1481,7 +1505,7 @@ msgstr ""
 msgid "Sends one test email to the saved recipients. It does not change the stored alert result, and acceptance by the mail transport is not proof of delivery."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:194
+#: src/Admin/WebhookChannelsAdmin.php:212
 msgid "Sends one test message (event test) to every saved channel and reports the outcome. It saves nothing, and nothing is sent while disabled."
 msgstr ""
 
@@ -1497,7 +1521,7 @@ msgstr ""
 msgid "Showing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:300
+#: src/Admin/CoreIntegrityAdmin.php:303
 msgid "Showing %1$d of %2$d changed file(s); the remainder is omitted for length."
 msgstr ""
 
@@ -1505,19 +1529,19 @@ msgstr ""
 msgid "Showing %1$d of %2$d findings; the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:231
+#: src/Admin/CoreIntegrityAdmin.php:234
 msgid "Showing %1$d of %2$d missing file(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:264
+#: src/Admin/OutdatedSoftwareAdmin.php:265
 msgid "Showing %1$d of %2$d outdated item(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:241
+#: src/Admin/CoreIntegrityAdmin.php:244
 msgid "Showing %1$d of %2$d skipped file(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:236
+#: src/Admin/CoreIntegrityAdmin.php:239
 msgid "Showing %1$d of %2$d unreadable file(s); the remainder is omitted for length."
 msgstr ""
 
@@ -1537,15 +1561,15 @@ msgstr ""
 msgid "Site: %s"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:224 src/Admin/OutdatedSoftwareAdmin.php:191
+#: src/Admin/CoreIntegrityAdmin.php:227 src/Admin/OutdatedSoftwareAdmin.php:192
 msgid "Skipped"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:239
+#: src/Admin/CoreIntegrityAdmin.php:242
 msgid "Skipped files"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:290
+#: src/Admin/OutdatedSoftwareAdmin.php:291
 msgid "Some installed items could not be classified because their WordPress.org answer was unreachable or unusable, so they are reported as unknown and never as up to date."
 msgstr ""
 
@@ -1565,7 +1589,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:190 src/Admin/FileIntegrityAdmin.php:313 src/Admin/OutdatedSoftwareAdmin.php:157 src/Admin/SecurityDashboard.php:224 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290
+#: src/Admin/CoreIntegrityAdmin.php:193 src/Admin/FileIntegrityAdmin.php:313 src/Admin/OutdatedSoftwareAdmin.php:158 src/Admin/SecurityDashboard.php:224 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290
 msgid "Status:"
 msgstr ""
 
@@ -1621,19 +1645,19 @@ msgstr ""
 msgid "Test email: the mail transport raised an error while sending the message."
 msgstr ""
 
-#: src/Security/WebhookChannelsPolicy.php:202
+#: src/Security/WebhookChannelsPolicy.php:199
 msgid "Test webhook message from Cerrojo Security Toolkit on %1$s at %2$s. A 2xx answer means the endpoint accepted the request, not that a person read it."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:247
+#: src/Admin/WebhookChannelsAdmin.php:265
 msgid "Test webhook: every configured channel answered with a 2xx status. A 2xx answer means the endpoint accepted the request, not that a person read it."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:249
+#: src/Admin/WebhookChannelsAdmin.php:267
 msgid "Test webhook: no configured channel answered with a 2xx status. The request was not accepted; no retry is attempted."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:248
+#: src/Admin/WebhookChannelsAdmin.php:266
 msgid "Test webhook: some configured channels answered with a 2xx status and others failed. A 2xx answer means the endpoint accepted the request, not that a person read it."
 msgstr ""
 
@@ -1701,31 +1725,31 @@ msgstr ""
 msgid "The baseline was truncated: it stores only the first 500 registered route keys of the measured total, so keys beyond that bound are missing from every comparison. Recorded total:"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:334
+#: src/Admin/OutdatedSoftwareAdmin.php:336
 msgid "The check completed and its outcome is recorded below."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:336
+#: src/Admin/OutdatedSoftwareAdmin.php:338
 msgid "The check could not classify the core version or any installed item. Nothing is reported as up to date."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:337
+#: src/Admin/OutdatedSoftwareAdmin.php:339
 msgid "The check did not complete and nothing was recorded. No change was made."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:335
+#: src/Admin/OutdatedSoftwareAdmin.php:337
 msgid "The check ran but some items could not be classified and are reported as unknown."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:355
+#: src/Admin/CoreIntegrityAdmin.php:358
 msgid "The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:265
+#: src/Admin/CoreIntegrityAdmin.php:268
 msgid "The checksum manifest was unreachable at api.wordpress.org, so no comparison happened on this run. The previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:354
+#: src/Admin/CoreIntegrityAdmin.php:357
 msgid "The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched."
 msgstr ""
 
@@ -1777,15 +1801,15 @@ msgstr ""
 msgid "The mail transport accepted one alert for the changes reported here. Acceptance is not proof that the message reached its destination."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:216
+#: src/Admin/CoreIntegrityAdmin.php:219
 msgid "The pass is complete. The next run starts a new pass and clears these findings."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:217
+#: src/Admin/CoreIntegrityAdmin.php:220
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:358 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:345 src/Admin/OutdatedSoftwareAdmin.php:339 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:251 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:362 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:345 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -1793,7 +1817,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:357 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:344 src/Admin/OutdatedSoftwareAdmin.php:338 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:250
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:361 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:344 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -1825,7 +1849,7 @@ msgstr ""
 msgid "The requested command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:359
+#: src/Admin/CoreIntegrityAdmin.php:363
 msgid "The requested core integrity command is not supported. No change was made."
 msgstr ""
 
@@ -1837,7 +1861,7 @@ msgstr ""
 msgid "The requested onboarding command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:340
+#: src/Admin/OutdatedSoftwareAdmin.php:342
 msgid "The requested outdated software command is not supported. No change was made."
 msgstr ""
 
@@ -1853,23 +1877,23 @@ msgstr ""
 msgid "The requested security-header target is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:252
+#: src/Admin/WebhookChannelsAdmin.php:270
 msgid "The requested webhook channel target or command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:266
+#: src/Admin/CoreIntegrityAdmin.php:269
 msgid "The response from api.wordpress.org was not a usable checksum manifest, so no comparison happened on this run and the previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:264
+#: src/Admin/CoreIntegrityAdmin.php:267
 msgid "The run compared a slice of the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:289
+#: src/Admin/OutdatedSoftwareAdmin.php:290
 msgid "The run compared the installed core, plugins and themes with the latest versions published on WordPress.org. A plugin or theme that is not outdated here is not proof that it is safe: this is not a vulnerability feed."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:291
+#: src/Admin/OutdatedSoftwareAdmin.php:292
 msgid "The run could not classify the site: the WordPress.org core version check failed or no installed item could be classified. Nothing is reported as up to date on this run."
 msgstr ""
 
@@ -1945,11 +1969,11 @@ msgstr ""
 msgid "The verification request returned an unusable result."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:353
+#: src/Admin/CoreIntegrityAdmin.php:356
 msgid "The verification run completed and its outcome is recorded below."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:356
+#: src/Admin/CoreIntegrityAdmin.php:360
 msgid "The verification run did not complete and nothing was recorded. No change was made."
 msgstr ""
 
@@ -1957,15 +1981,15 @@ msgstr ""
 msgid "The watched surfaces were saved. From the next cycle on, only the selected surfaces are enumerated, hashed and compared."
 msgstr ""
 
-#: src/Security/WebhookSender.php:105
+#: src/Security/WebhookSender.php:136
 msgid "The webhook channel configuration is invalid."
 msgstr ""
 
-#: src/Security/WebhookSender.php:111
+#: src/Security/WebhookSender.php:142
 msgid "The webhook channel could not build a request."
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:250
+#: src/Admin/OutdatedSoftwareAdmin.php:251
 msgid "Theme"
 msgstr ""
 
@@ -2013,7 +2037,7 @@ msgstr ""
 msgid "This is one request made by this server, not by a browser."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:164
+#: src/Admin/WebhookChannelsAdmin.php:170
 msgid "This opt-in, per-site tool delivers alert-tool events and tripwire findings to Slack, Discord, Telegram and a generic JSON endpoint you configure. No endpoint or credential is preconfigured."
 msgstr ""
 
@@ -2105,7 +2129,7 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:190
+#: src/Admin/OutdatedSoftwareAdmin.php:191
 msgid "Unknown"
 msgstr ""
 
@@ -2113,15 +2137,15 @@ msgstr ""
 msgid "Unnamed plugin"
 msgstr ""
 
-#: src/Security/AlertTestMailSender.php:69 src/Security/AlertTestMailSender.php:74 src/Security/PluginActivityAlertPolicy.php:231 src/Security/WebhookChannelsPolicy.php:289 src/Security/WebhookChannelsPolicy.php:294
+#: src/Security/AlertTestMailSender.php:69 src/Security/AlertTestMailSender.php:74 src/Security/PluginActivityAlertPolicy.php:231 src/Security/WebhookChannelsPolicy.php:423 src/Security/WebhookChannelsPolicy.php:428
 msgid "Unnamed site"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:223
+#: src/Admin/CoreIntegrityAdmin.php:226
 msgid "Unreadable"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:234
+#: src/Admin/CoreIntegrityAdmin.php:237
 msgid "Unreadable files"
 msgstr ""
 
@@ -2129,7 +2153,7 @@ msgstr ""
 msgid "Use these controls when you want to change and verify one policy at a time."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:344
+#: src/Admin/CoreIntegrityAdmin.php:347
 msgid "Verify core files now"
 msgstr ""
 
@@ -2153,47 +2177,51 @@ msgstr ""
 msgid "Watched surfaces"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:179
+#: src/Admin/WebhookChannelsAdmin.php:197
 msgid "Webhook channel settings"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:241
+#: src/Admin/WebhookChannelsAdmin.php:259
 msgid "Webhook channel settings were already in the requested state."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:238
+#: src/Admin/WebhookChannelsAdmin.php:256
 msgid "Webhook channel settings were saved. The stored channel list was replaced; configured endpoints and tokens are counted per type and are never displayed."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:239
+#: src/Admin/WebhookChannelsAdmin.php:257
 msgid "Webhook channel settings were updated. The stored channel list was kept because the channels textarea was empty."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:373 src/Admin/WebhookChannelsAdmin.php:162
+#: src/Admin/OnboardingAdmin.php:373 src/Admin/WebhookChannelsAdmin.php:168
 msgid "Webhook channels"
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:245
+#: src/Admin/WebhookChannelsAdmin.php:263
 msgid "Webhook channels are disabled, so no test message was sent. Nothing is sent while disabled."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:240
+#: src/Admin/WebhookChannelsAdmin.php:258
 msgid "Webhook channels were cleared and delivery was disabled. No stored endpoint or token remains."
 msgstr ""
 
-#: src/Security/WebhookSender.php:236
+#: src/Security/WebhookSender.php:150
+msgid "Webhook delivery time budget exhausted before this channel was attempted."
+msgstr ""
+
+#: src/Security/WebhookSender.php:301
 msgid "Webhook request failed."
 msgstr ""
 
-#: src/Security/WebhookSender.php:183 src/Security/WebhookSender.php:193 src/Security/WebhookSender.php:201
+#: src/Security/WebhookSender.php:248 src/Security/WebhookSender.php:258 src/Security/WebhookSender.php:266
 msgid "Webhook transport error."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:165
+#: src/Admin/CoreIntegrityAdmin.php:167
 msgid "What this comparison covers and what it does not"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:320
+#: src/Admin/OutdatedSoftwareAdmin.php:321
 msgid "What this report covers and what it does not"
 msgstr ""
 
@@ -2201,11 +2229,11 @@ msgstr ""
 msgid "When enabled, native pingback consumers stop working. Trackbacks, outbound pings, REST, and Application Passwords are not changed."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:152
+#: src/Admin/CoreIntegrityAdmin.php:154
 msgid "WordPress core checksum verification"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:216
+#: src/Admin/OutdatedSoftwareAdmin.php:217
 msgid "WordPress core:"
 msgstr ""
 
@@ -2245,7 +2273,7 @@ msgstr ""
 msgid "WordPress could not save the plugin activity email alert settings. The prior state may remain."
 msgstr ""
 
-#: src/Admin/WebhookChannelsAdmin.php:244
+#: src/Admin/WebhookChannelsAdmin.php:262
 msgid "WordPress could not save the webhook channel settings. The prior state may remain."
 msgstr ""
 
@@ -2285,7 +2313,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:360 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:347 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:253 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:347 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 
@@ -2325,7 +2353,7 @@ msgstr ""
 msgid "eval()"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:294
+#: src/Admin/CoreIntegrityAdmin.php:297
 msgid "expected %1$s, found %2$s"
 msgstr ""
 
@@ -2385,7 +2413,7 @@ msgstr ""
 msgid "or CORP"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:211
+#: src/Admin/OutdatedSoftwareAdmin.php:212
 msgid "outdated"
 msgstr ""
 
@@ -2425,7 +2453,7 @@ msgstr ""
 msgid "unavailable"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:203 src/Admin/OutdatedSoftwareAdmin.php:206 src/Admin/OutdatedSoftwareAdmin.php:209 src/Admin/OutdatedSoftwareAdmin.php:252 src/Cli/CerrojoCli.php:229
+#: src/Admin/OutdatedSoftwareAdmin.php:204 src/Admin/OutdatedSoftwareAdmin.php:207 src/Admin/OutdatedSoftwareAdmin.php:210 src/Admin/OutdatedSoftwareAdmin.php:253 src/Cli/CerrojoCli.php:229
 msgid "unknown"
 msgstr ""
 
@@ -2433,7 +2461,7 @@ msgstr ""
 msgid "unknown transport error"
 msgstr ""
 
-#: src/Admin/OutdatedSoftwareAdmin.php:213
+#: src/Admin/OutdatedSoftwareAdmin.php:214
 msgid "up to date"
 msgstr ""
 
