@@ -610,13 +610,37 @@ final class FileIntegrityAdmin
                 : ($known
                     ? \__('already known (reported earlier or acknowledged); it will not alert again until the acknowledgements are cleared.', 'cerrojo-security-toolkit')
                     : \__('not known yet; it alerts again on the next cycle until it is acknowledged.', 'cerrojo-security-toolkit'));
-            echo '<tr><td class="bastion-mono">' . \esc_html($finding['path']) . '</td><td><span class="bastion-pill bastion-pill--' . \esc_attr($this->changeTone($finding['change'])) . '">' . \esc_html($this->changeLabel($finding['change'])) . '</span></td><td>' . \esc_html($state) . '</td></tr>';
+            echo '<tr><td class="bastion-mono">' . \esc_html($finding['path']) . '</td><td><span class="bastion-pill bastion-pill--' . \esc_attr($this->changeTone($finding['change'])) . '">' . \esc_html($this->changeLabel($finding['change'])) . '</span></td><td>' . \esc_html($state) . $this->signalLabels($finding) . '</td></tr>';
         }
         echo '</tbody></table></div>';
         if ($total > count($findings)) {
             echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(\__('Showing %1$d of %2$d findings; the remainder is omitted for length.', 'cerrojo-security-toolkit'), count($findings), $total)) . '</p>';
         }
         echo '<p class="bastion-card-subtitle">' . \esc_html__('A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Suspicious-code signals come from a bounded heuristic over a changed file\'s content: a signal is a reason to review the file, not malware detection and not proof of a compromise. When a changed file cannot be read or is larger than the size bound, its content was not verified and the finding says so instead of reading as clean.', 'cerrojo-security-toolkit') . '</p>';
+    }
+
+    /**
+     * The signal labels of one finding, rendered as pills inside its existing
+     * row. A finding with no signals renders nothing, so its row is exactly
+     * what it was before the heuristic existed.
+     *
+     * @param array<string, mixed> $finding
+     */
+    private function signalLabels(array $finding): string
+    {
+        $signals = is_array($finding['signals'] ?? null) ? $finding['signals'] : [];
+        $pills = [];
+        foreach ($signals as $code) {
+            if (! is_string($code)) {
+                continue;
+            }
+
+            $tone = $code === FileIntegrityAlertPolicy::SIGNAL_CONTENT_UNVERIFIED ? 'warn' : 'info';
+            $pills[] = '<span class="bastion-pill bastion-pill--code bastion-pill--' . \esc_attr($tone) . '">' . \esc_html(FileIntegrityAlertPolicy::signalLabel($code)) . '</span>';
+        }
+
+        return $pills === [] ? '' : ' ' . implode(' ', $pills);
     }
 
     private function changeTone(string $change): string

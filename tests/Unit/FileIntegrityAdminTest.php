@@ -1224,6 +1224,89 @@ namespace BastionSecurityWP\Tests\Unit {
             ];
         }
 
+        public function testAFindingWithSignalsRendersReadableLabelsAndTheHonestHeuristicNote(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResultWithSignals(['base64_decode', 'eval']);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('plugins/a.php', $decoded);
+            self::assertStringContainsString('base64_decode()', $decoded, 'A signal renders as a readable label.');
+            self::assertStringContainsString('eval()', $decoded);
+            self::assertStringContainsString('bastion-pill--code', $decoded, 'The signal labels use the existing pill styling.');
+            self::assertStringNotContainsString('content not verified', $decoded, 'A scanned finding carries no unverified marker.');
+            self::assertStringContainsString('not malware detection', $decoded, 'The panel states the heuristic is a signal, not malware detection.');
+            self::assertStringContainsString('content was not verified', $decoded, 'The panel states that an unreadable or oversized changed file content was not verified.');
+        }
+
+        public function testTheUnverifiedContentMarkerRendersAsItsOwnReadableLabel(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResultWithSignals(['content-unverified']);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('content not verified', $decoded, 'The unverified marker renders as a readable label.');
+            self::assertStringNotContainsString('content-unverified', $decoded, 'The raw machine code is never what the row shows.');
+        }
+
+        public function testAFindingWithoutSignalsRendersItsRowExactlyAsBefore(): void
+        {
+            $harness = $this->admin();
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $this->storedResultWithSignals([]);
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString(
+                '<td>not known yet; it alerts again on the next cycle until it is acknowledged.</td></tr>',
+                $html,
+                'A finding with no signals renders the same row, with no signal label.',
+            );
+
+            $decoded = html_entity_decode($html);
+            self::assertStringContainsString('plugins/a.php', $decoded);
+            self::assertStringNotContainsString('content not verified', $decoded, 'A finding without signals carries no unverified marker.');
+        }
+
+        /** @return array<string, mixed> */
+        private function storedResultWithSignals(array $signals): array
+        {
+            return [
+                'schema' => FileIntegrityAlertPolicy::RESULT_SCHEMA_VERSION,
+                'status' => 'checked',
+                'checked_at' => 1_700_000_000,
+                'baseline_files' => 1,
+                'added' => 0,
+                'removed' => 0,
+                'changed' => 1,
+                'notified' => 1,
+                'suppressed' => 0,
+                'hashed' => 1,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'truncated' => false,
+                'unreadable' => 0,
+                'skipped' => 0,
+                'findings' => [[
+                    'path' => 'plugins/a.php',
+                    'change' => 'changed',
+                    'hash' => self::HASH_A,
+                    'signals' => $signals,
+                ]],
+                'findings_total' => 1,
+                'pending' => [],
+                'untracked' => 0,
+                'enumerated' => 1,
+            ];
+        }
+
         /**
          * @param array<string, string> $extra
          * @return array<string, string>

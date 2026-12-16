@@ -18,6 +18,7 @@ namespace BastionSecurityWP\Tests\Unit {
 use BastionSecurityWP\FileIntegrityBaseline;
 use BastionSecurityWP\FileIntegrityScanner;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
+use BastionSecurityWP\Security\SuspiciousCodeHeuristic;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -328,7 +329,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
         self::assertIsArray($stored);
-        self::assertSame(3, $stored['schema'], 'The stored schema moved to 3 with the pending and footprint keys.');
+        self::assertSame(4, $stored['schema'], 'The stored schema moved to 4 with the signals list on each finding.');
 
         $tampered = $stored;
         $tampered['hashed'] = -1;
@@ -905,7 +906,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         $result = $policy->check();
         self::assertSame(1, $result['removed'], 'A path watched with a null hash must still be reported as removed.');
-        self::assertSame(['path' => 'plugins/new.php', 'change' => 'removed', 'hash' => ''], $result['findings'][0]);
+        self::assertSame(['path' => 'plugins/new.php', 'change' => 'removed', 'hash' => '', 'signals' => []], $result['findings'][0]);
         self::assertNotNull($policy->lastResult(), 'A removal without a hash must still read back from storage.');
     }
 
@@ -973,8 +974,8 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(0, $result['added']);
         self::assertSame(2, $result['findings_total']);
         self::assertSame([
-            ['path' => 'plugins/a.php', 'change' => 'removed', 'hash' => self::HASH_A],
-            ['path' => 'plugins/never-hash.php', 'change' => 'removed', 'hash' => ''],
+            ['path' => 'plugins/a.php', 'change' => 'removed', 'hash' => self::HASH_A, 'signals' => []],
+            ['path' => 'plugins/never-hash.php', 'change' => 'removed', 'hash' => '', 'signals' => []],
         ], $result['findings'], 'Never-hashed content keeps the existing empty placeholder.');
         self::assertSame(0, $result['enumerated'], 'The count of enumerated watched paths is available to the panel.');
         self::assertSame([], $this->storedBaseline()['files'], 'The wipe is stored: the manifest matches what the enumeration proved.');
@@ -1486,6 +1487,9 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         ?callable $dispatch = null,
         bool $mailThrows = false,
         ?callable $siteName = null,
+        ?callable $contentDir = null,
+        ?callable $readContent = null,
+        ?callable $heuristic = null,
     ): FileIntegrityAlertPolicy {
         if ($baselineFiles !== null) {
             $this->seedManifest($baselineFiles);
@@ -1570,6 +1574,9 @@ final class FileIntegrityAlertPolicyTest extends TestCase
                 $dispatched[] = ['hook' => $hook, 'payload' => $payload];
             },
             siteName: $siteName ?? static fn (): string => 'Example Site',
+            contentDir: $contentDir,
+            readContent: $readContent,
+            heuristic: $heuristic,
         );
     }
 
@@ -1693,8 +1700,9 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(0, $result['removed']);
         self::assertSame(1, $result['changed'], 'A change made while the surface was deselected surfaces as a change at the first re-selected cycle.');
         self::assertSame(
-            ['path' => 'themes/t.php', 'change' => 'changed', 'hash' => self::HASH_B],
+            ['path' => 'themes/t.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => ['content-unverified']],
             $result['findings'][0],
+            'The test environment has no content directory, so the changed file content reads as unverified, never as clean.',
         );
     }
 
@@ -1769,7 +1777,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame(0, $result['removed']);
         self::assertSame(0, $result['changed']);
         self::assertSame(
-            ['path' => 'uploads/shell.php', 'change' => 'added', 'hash' => self::HASH_B],
+            ['path' => 'uploads/shell.php', 'change' => 'added', 'hash' => self::HASH_B, 'signals' => []],
             $result['findings'][0],
         );
         self::assertStringContainsString('uploads/shell.php', $mails[0]['message']);
@@ -1962,6 +1970,404 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         self::assertSame('checked', $result['status'], 'The refusal is scoped to the entries of the absent surface.');
         self::assertSame(1, $result['removed'], 'A removal under a present surface is still reported.');
+    }
+
+    public function testAChangedFindingCarriesTheSignalsOfTheInjectedHeuristicOverTheInjectedContent(): void
+    {
+        $mails = [];
+        $read = [];
+        $heuristicInput = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static function (string $path) use (&$read): ?string {
+                $read[] = $path;
+
+                return '<?php eval($_POST[1]);';
+            },
+            heuristic: static function (string $content) use (&$heuristicInput): array {
+                $heuristicInput[] = $content;
+
+                return ['eval'];
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame(['/content/plugins/a.php'], $read, 'The resolved absolute path of the changed file is read.');
+        self::assertSame(['<?php eval($_POST[1]);'], $heuristicInput, 'The heuristic scans the content the seam returned.');
+        self::assertSame(
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => ['eval']]],
+            $result['findings'],
+            'A changed finding carries exactly path, change, hash and its signals.',
+        );
+        self::assertSame($result, $this->storedResult(), 'The stored result carries the signals the panel renders.');
+        self::assertSame($result, $policy->lastResult(), 'A schema-4 result with signals validates.');
+    }
+
+    public function testAddedAndRemovedFindingsCarryNoSignalsAndNeverReadContent(): void
+    {
+        $mails = [];
+        $reads = 0;
+        $policy = $this->policy(
+            ['plugins/new.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/gone.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static function (string $path) use (&$reads): ?string {
+                ++$reads;
+
+                return '<?php eval($_POST[1]);';
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame(0, $reads, 'An addition or a removal has no content to scan.');
+        self::assertSame([
+            ['path' => 'plugins/new.php', 'change' => 'added', 'hash' => self::HASH_B, 'signals' => []],
+            ['path' => 'plugins/gone.php', 'change' => 'removed', 'hash' => self::HASH_A, 'signals' => []],
+        ], $result['findings']);
+    }
+
+    public function testAnUnreadableChangedFileIsMarkedContentUnverifiedInsteadOfClean(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => null,
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'An unreadable content read never aborts the cycle.');
+        self::assertSame(['content-unverified'], $result['findings'][0]['signals'], 'An unreadable file is unverified, never a clean scan.');
+        self::assertCount(1, $mails, 'The change still alerts.');
+    }
+
+    public function testAChangedFileBeyondTheHeuristicBoundIsMarkedContentUnverifiedWithoutScanning(): void
+    {
+        $mails = [];
+        $heuristicCalls = 0;
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => str_repeat('a', SuspiciousCodeHeuristic::HEURISTIC_BYTES + 1),
+            heuristic: static function (string $content) use (&$heuristicCalls): array {
+                ++$heuristicCalls;
+
+                return ['eval'];
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame(0, $heuristicCalls, 'An oversized file is never scanned.');
+        self::assertSame(['content-unverified'], $result['findings'][0]['signals']);
+    }
+
+    public function testAChangedFileWhoseContentReadsCleanCarriesNoSignal(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php echo 1;',
+            heuristic: static fn (string $content): array => [],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame([], $result['findings'][0]['signals'], 'A scanned clean file carries no signal and no unverified marker.');
+    }
+
+    public function testAHeuristicSeamThatThrowsMarksOnlyThatFileUnverifiedAndKeepsTheCycleGoing(): void
+    {
+        $mails = [];
+        $calls = 0;
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B, 'plugins/b.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A, 'plugins/b.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static function (string $content) use (&$calls): array {
+                ++$calls;
+                if ($calls === 1) {
+                    throw new \RuntimeException('heuristic blew up');
+                }
+
+                return ['eval'];
+            },
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status'], 'A throwing heuristic is not the cycle failing.');
+        self::assertSame(['content-unverified'], $result['findings'][0]['signals'], 'A throwing heuristic reads as unverified, never as clean.');
+        self::assertSame(['eval'], $result['findings'][1]['signals'], 'The next changed file is still scanned.');
+        self::assertCount(1, $mails);
+    }
+
+    public function testThePathResolutionRefusesTraversalAndPathsOutsideTheSelectedSurfacesWithoutReading(): void
+    {
+        $mails = [];
+        $reads = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static function (string $path) use (&$reads): ?string {
+                $reads[] = $path;
+
+                return '<?php';
+            },
+        );
+
+        self::assertSame('/content/plugins/a.php', $policy->resolveContentPath('plugins/a.php', ['plugins']), 'A safe watched path resolves under the content directory.');
+        self::assertNull($policy->resolveContentPath('plugins/../../etc/passwd', ['plugins']), 'A path that climbs out of the surface is refused.');
+        self::assertNull($policy->resolveContentPath('plugins/../themes/t.php', ['plugins']), 'A traversal into another surface is refused.');
+        self::assertNull($policy->resolveContentPath('themes/t.php', ['plugins']), 'A path outside the selected surfaces is refused.');
+        self::assertNull($policy->resolveContentPath('/etc/passwd', ['plugins']), 'An absolute path is refused.');
+        self::assertNull($policy->resolveContentPath('plugins//a.php', ['plugins']), 'An empty path segment is refused.');
+        self::assertNull($policy->resolveContentPath('plugins', ['plugins']), 'A path without a surface segment is refused.');
+
+        $policy->check();
+
+        self::assertSame(['/content/plugins/a.php'], $reads, 'Only the resolved safe changed path is ever read.');
+    }
+
+    public function testTheEmailNamesTheSignalsOnlyWhenTheFindingCarriesAny(): void
+    {
+        $withSignals = [];
+        $withSignalsPolicy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $withSignals,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static fn (string $content): array => ['base64_decode', 'eval'],
+        );
+        $withSignalsPolicy->check();
+
+        self::assertCount(1, $withSignals);
+        self::assertStringContainsString('- changed  plugins/a.php', $withSignals[0]['message'], 'The finding line keeps its existing format.');
+        self::assertStringContainsString('signals: base64_decode(), eval()', $withSignals[0]['message']);
+
+        $clean = [];
+        $cleanPolicy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $clean,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static fn (string $content): array => [],
+        );
+        $cleanPolicy->check();
+
+        self::assertStringContainsString('- changed  plugins/a.php', $clean[0]['message']);
+        self::assertStringNotContainsString('signals:', $clean[0]['message'], 'A finding without signals appends no signal suffix.');
+    }
+
+    public function testAnUnverifiedContentMarkerIsNamedInTheEmail(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => null,
+        );
+
+        $policy->check();
+
+        self::assertStringContainsString('signals: content not verified', $mails[0]['message'], 'The email states the content was not verified instead of implying it is clean.');
+    }
+
+    public function testTheDispatchedFindingsCarryTheSignals(): void
+    {
+        $mails = [];
+        $dispatched = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            dispatched: $dispatched,
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static fn (string $content): array => ['eval'],
+        );
+
+        $policy->check();
+
+        self::assertCount(1, $dispatched);
+        self::assertSame(
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => ['eval']]],
+            $dispatched[0]['payload']['findings'],
+            'The action payload carries the same findings, signals included.',
+        );
+    }
+
+    public function testASchemaThreeStoredResultUpgradesWithEmptySignalsAndKeepsThePendingShape(): void
+    {
+        $mails = [];
+        $policy = $this->policy([], enabled: true, mails: $mails);
+        $policy->check();
+
+        $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
+        self::assertIsArray($stored);
+        self::assertSame(4, $stored['schema'], 'The stored schema moved to 4 with the signals list on each finding.');
+
+        // Downgrade the stored copy to the schema-3 shape: every finding carried
+        // three keys, findings and pending retries alike.
+        $legacy = $stored;
+        $legacy['schema'] = 3;
+        $legacy['findings'] = [
+            ['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B],
+            ['path' => 'plugins/gone.php', 'change' => 'removed', 'hash' => self::HASH_A],
+        ];
+        $legacy['findings_total'] = 2;
+        $legacy['pending'] = [['path' => 'plugins/b.php', 'change' => 'changed', 'hash' => self::HASH_A]];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $legacy;
+
+        $result = $policy->lastResult();
+
+        self::assertIsArray($result, 'A schema-3 result must upgrade instead of blanking the panel section.');
+        self::assertSame([
+            ['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => []],
+            ['path' => 'plugins/gone.php', 'change' => 'removed', 'hash' => self::HASH_A, 'signals' => []],
+        ], $result['findings'], 'An upgraded schema-3 finding carries an empty signals list because no heuristic ran when it was stored.');
+        self::assertSame(
+            [['path' => 'plugins/b.php', 'change' => 'changed', 'hash' => self::HASH_A]],
+            $result['pending'],
+            'Pending retries keep their three-key shape.',
+        );
+        self::assertSame(self::RESULT_KEYS, array_keys($result));
+
+        // A schema-3 result that already carries a fourth key, or a finding
+        // missing one of its three keys, is not a schema-3 shape at all and is
+        // refused instead of being upgraded into an accepted result.
+        $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
+        $withSignals = $stored;
+        $withSignals['findings'] = [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => []]];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $withSignals;
+        self::assertNull($policy->lastResult(), 'A schema-3 result whose findings already carry a fourth key is refused.');
+
+        $short = $stored;
+        $short['findings'] = [['path' => 'plugins/a.php', 'change' => 'changed']];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $short;
+        self::assertNull($policy->lastResult(), 'A schema-3 finding missing its hash is refused.');
+    }
+
+    public function testMalformedSignalShapesAreRefusedOnRead(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static fn (string $content): array => ['eval'],
+        );
+        $policy->check();
+        $stored = $this->storedResult();
+
+        self::assertSame(['eval'], $stored['findings'][0]['signals']);
+        self::assertIsArray($policy->lastResult(), 'A well-formed schema-4 result validates.');
+
+        foreach ([
+            'unknown code' => ['signals' => ['not-a-signal']],
+            'non-string code' => ['signals' => [1]],
+            'not a list' => ['signals' => ['a' => 'eval']],
+            'more than eight codes' => ['signals' => array_fill(0, 9, 'eval')],
+            'null signals' => ['signals' => null],
+            'a string instead of a list' => ['signals' => 'eval'],
+            'the unverified marker next to a signal' => ['signals' => ['content-unverified', 'eval']],
+        ] as $label => $patch) {
+            $tampered = $stored;
+            $tampered['findings'][0] = array_merge($tampered['findings'][0], $patch);
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $tampered;
+            self::assertNull($policy->lastResult(), $label . ' must be refused.');
+        }
+
+        $tampered = $stored;
+        $tampered['findings'][0] = ['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $tampered;
+        self::assertNull($policy->lastResult(), 'A schema-4 finding without signals is refused, never read as clean.');
+
+        $tampered = $stored;
+        $tampered['findings'][0]['signals'] = ['content-unverified'];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $tampered;
+        self::assertIsArray($policy->lastResult(), 'The content-unverified marker alone is a valid signals list.');
+
+        $tampered = $stored;
+        $tampered['pending'] = [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B, 'signals' => []]];
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $tampered;
+        self::assertNull($policy->lastResult(), 'A pending retry with a fourth key is refused: pending keeps its three-key shape.');
+    }
+
+    public function testAPendingRetryStaysThreeKeysAndSendsNoSignalSuffixOnTheRetry(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $mails,
+            baselineFiles: ['plugins/a.php' => self::HASH_A],
+            mailResult: false,
+            contentDir: static fn (): string => '/content',
+            readContent: static fn (string $path): ?string => '<?php',
+            heuristic: static fn (string $content): array => ['eval'],
+        );
+
+        $first = $policy->check();
+
+        self::assertSame('mail_failed', $first['status']);
+        self::assertSame(
+            [['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B]],
+            $first['pending'],
+            'The stored pending retry keeps its three-key shape even when the finding carried signals.',
+        );
+        self::assertSame(['eval'], $first['findings'][0]['signals']);
+        self::assertStringContainsString('signals: eval()', $mails[0]['message']);
+
+        $retryMails = [];
+        $recovery = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            enabled: true,
+            mails: $retryMails,
+        );
+        $second = $recovery->check();
+
+        self::assertSame('checked', $second['status']);
+        self::assertSame([], $second['pending']);
+        self::assertCount(1, $retryMails);
+        self::assertStringContainsString('- changed  plugins/a.php', $retryMails[0]['message'], 'The pending finding still alerts on the retry.');
+        self::assertStringNotContainsString('signals:', $retryMails[0]['message'], 'The heuristic runs on this cycle\'s new findings only, so the retry carries no signal suffix.');
     }
 
     /** @return array<string, mixed> */

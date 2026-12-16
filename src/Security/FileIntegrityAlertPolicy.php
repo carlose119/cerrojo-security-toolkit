@@ -30,6 +30,13 @@ use Throwable;
  * acknowledged, cleared on delivery — so a mail outage cannot freeze the whole
  * rotation. Nothing else moves the manifest: an administrator's capture replaces
  * it wholesale.
+ *
+ * Every changed finding of a cycle carries a signals list: the bounded
+ * suspicious-code heuristic over the file's content, or the single
+ * `content-unverified` marker when the content could not be read, did not
+ * exist or exceeded the heuristic byte bound. A signal is a reason to review
+ * the file, never a verdict of compromise, and it never changes the status,
+ * the recipients, the retry logic or the fingerprint.
  */
 final class FileIntegrityAlertPolicy
 {
@@ -37,12 +44,27 @@ final class FileIntegrityAlertPolicy
     public const RESULT_OPTION_NAME = 'bastion_security_wp_file_integrity_alert_result';
 
     public const SCHEMA_VERSION = 1;
-    public const RESULT_SCHEMA_VERSION = 3;
+    public const RESULT_SCHEMA_VERSION = 4;
 
     public const MAX_RECIPIENTS = 50;
     public const MAX_KNOWN = 200;
     public const MAX_LISTED_FINDINGS = 50;
     public const MAX_PATH_BYTES = 400;
+    public const MAX_SIGNALS = 8;
+
+    /** The signal a changed finding carries when its content could not be verified, instead of an empty list that would read as clean. */
+    public const SIGNAL_CONTENT_UNVERIFIED = 'content-unverified';
+
+    /**
+     * The closed set of signal codes a finding may carry: the heuristic's own
+     * codes plus the unverified-content marker.
+     *
+     * @var list<string>
+     */
+    private const SIGNAL_CODES = [
+        'assert', 'base64_decode', 'content-unverified', 'create_function', 'eval',
+        'gzinflate', 'obfuscated_blob', 'preg_replace_e', 'remote_include',
+    ];
 
     /**
      * The action a cycle fires so a site can deliver its findings through a
@@ -97,8 +119,21 @@ final class FileIntegrityAlertPolicy
     /** @var Closure(): string */
     private Closure $siteName;
 
+    /** @var Closure(string, string): void */
+
+    /** @var Closure(): string */
+    private Closure $contentDir;
+
+    /** @var Closure(string): ?string */
+    private Closure $readContent;
+
+    /** @var Closure(string): array<mixed> */
+    private Closure $heuristic;
+
     /**
      * @param callable(?string $cursor = null, ?array $surfaces = null): array<string, mixed> $scan one rotation cycle of the scanner; the cursor is the baseline's stored rotation position and the surfaces are the stored watched-surface selection
+     * @param callable(string): ?string $readContent reads at most SuspiciousCodeHeuristic::HEURISTIC_BYTES bytes of the resolved absolute path, or null on any failure
+     * @param callable(string): array<mixed> $heuristic the suspicious-code scan of one file's content
      */
     public function __construct(
         private readonly FileIntegrityBaseline $baseline,
@@ -109,6 +144,9 @@ final class FileIntegrityAlertPolicy
         ?callable $clock = null,
         ?callable $dispatch = null,
         ?callable $siteName = null,
+        ?callable $contentDir = null,
+        ?callable $readContent = null,
+        ?callable $heuristic = null,
     ) {
         $this->scan = Closure::fromCallable($scan ?? static fn (?string $cursor = null): array => []);
         $this->readOption = Closure::fromCallable($readOption ?? static fn (string $name): mixed => \get_option($name, null));
@@ -119,6 +157,46 @@ final class FileIntegrityAlertPolicy
             \do_action($hook, $payload);
         });
         $this->siteName = Closure::fromCallable($siteName ?? static fn (): string => (string) \wp_specialchars_decode((string) \get_bloginfo('name'), ENT_QUOTES));
+        $this->contentDir = Closure::fromCallable($contentDir ?? static fn (): string => \defined('WP_CONTENT_DIR') ? (string) \constant('WP_CONTENT_DIR') : '');
+        $this->readContent = Closure::fromCallable($readContent ?? static function (string $path): ?string {
+            try {
+                if (! \is_file($path)) {
+                    return null;
+                }
+
+                $size = \filesize($path);
+                if (! \is_int($size) || $size > SuspiciousCodeHeuristic::HEURISTIC_BYTES) {
+                    return null;
+                }
+
+                $content = \file_get_contents($path, false, null, 0, SuspiciousCodeHeuristic::HEURISTIC_BYTES);
+
+                return \is_string($content) ? $content : null;
+            } catch (Throwable) {
+                return null;
+            }
+        });
+        $this->heuristic = Closure::fromCallable($heuristic ?? static fn (string $content): array => (new SuspiciousCodeHeuristic())->scan($content));
+    }
+
+    /**
+     * The readable label of a signal code, translated in the plugin text
+     * domain. The alert email and the panel render the same labels.
+     */
+    public static function signalLabel(string $code): string
+    {
+        return match ($code) {
+            'assert' => __('assert()', 'cerrojo-security-toolkit'),
+            'base64_decode' => __('base64_decode()', 'cerrojo-security-toolkit'),
+            self::SIGNAL_CONTENT_UNVERIFIED => __('content not verified', 'cerrojo-security-toolkit'),
+            'create_function' => __('create_function()', 'cerrojo-security-toolkit'),
+            'eval' => __('eval()', 'cerrojo-security-toolkit'),
+            'gzinflate' => __('gzinflate()', 'cerrojo-security-toolkit'),
+            'obfuscated_blob' => __('obfuscated blob', 'cerrojo-security-toolkit'),
+            'preg_replace_e' => __('preg_replace /e', 'cerrojo-security-toolkit'),
+            'remote_include' => __('remote include', 'cerrojo-security-toolkit'),
+            default => $code,
+        };
     }
 
     /**
@@ -531,7 +609,9 @@ final class FileIntegrityAlertPolicy
         // A movement whose path the manifest cannot hold is never reported and
         // never alerted: outside the storable set the delta is silent (rule A).
         $delta = self::scopeToStorable($delta, $storable);
-        $movements = self::flatten($delta);
+        // The heuristic runs on this cycle's new findings only: a changed file
+        // carries its signals, an addition and a removal carry an empty list.
+        $movements = $this->attachSignals(self::flatten($delta), $surfaces);
         $config = $this->readConfiguration();
 
         // The findings of this cycle plus the pending retries of the previous
@@ -569,8 +649,14 @@ final class FileIntegrityAlertPolicy
 
             // A finding a retry already carries stays authoritative for its
             // recorded shape; a fresh movement of the same path and hash keeps
-            // its own entry.
-            $attemptMap[$key] ??= $finding;
+            // its own entry. The heuristic does not run again on a retry, so a
+            // retried finding carries an empty signals list.
+            $attemptMap[$key] ??= [
+                'path' => $finding['path'],
+                'change' => $finding['change'],
+                'hash' => $finding['hash'],
+                'signals' => [],
+            ];
         }
 
         $attempt = array_values($attemptMap);
@@ -659,7 +745,10 @@ final class FileIntegrityAlertPolicy
      * footprint keys (schema 1 with no progress keys, schema 2 with progress
      * keys only) is upgraded instead of being discarded, so an upgrade does not
      * blank the panel section; a schema-1 or schema-2 result reads with
-     * `pending => []`, `untracked => 0` and `enumerated => 0`.
+     * `pending => []`, `untracked => 0` and `enumerated => 0`. A result stored
+     * before the signals list (schema 1, 2 or 3, whose findings carried three
+     * keys) reads with `signals => []` on every finding, because no heuristic
+     * ran when it was stored; pending retries keep their three-key shape.
      *
      * @return array<string, mixed>|null
      */
@@ -679,7 +768,15 @@ final class FileIntegrityAlertPolicy
         $appended = ['pending' => [], 'untracked' => 0, 'enumerated' => 0];
 
         if ($storedKeys === self::RESULT_KEYS) {
-            if ($stored['schema'] !== self::RESULT_SCHEMA_VERSION) {
+            if ($stored['schema'] === 3) {
+                // A schema-3 result predates the signals list on each finding;
+                // the upgrade adds an empty list so an upgraded site keeps its
+                // stored result instead of blanking the panel section.
+                $stored = self::withFindingSignals($stored);
+                if ($stored === null) {
+                    return null;
+                }
+            } elseif ($stored['schema'] !== self::RESULT_SCHEMA_VERSION) {
                 return null;
             }
         } elseif ($storedKeys === self::SCHEMA_TWO_RESULT_KEYS) {
@@ -689,7 +786,10 @@ final class FileIntegrityAlertPolicy
 
             // A schema-2 result predates the pending, footprint and enumeration
             // keys; the upgrade appends them at their documented positions.
-            $stored = array_merge($stored, $appended);
+            $stored = self::withFindingSignals(array_merge($stored, $appended));
+            if ($stored === null) {
+                return null;
+            }
         } elseif ($storedKeys === self::LEGACY_RESULT_KEYS) {
             if ($stored['schema'] !== 1) {
                 return null;
@@ -697,12 +797,15 @@ final class FileIntegrityAlertPolicy
 
             // A result stored before rotation carried no progress keys; the
             // upgrade fills them at their documented positions.
-            $stored = array_merge(
+            $stored = self::withFindingSignals(array_merge(
                 array_slice($stored, 0, 9, true),
                 ['hashed' => 0, 'remaining' => 0, 'pass_complete' => false],
                 array_slice($stored, 9, null, true),
                 $appended,
-            );
+            ));
+            if ($stored === null) {
+                return null;
+            }
         } else {
             return null;
         }
@@ -725,27 +828,23 @@ final class FileIntegrityAlertPolicy
             return null;
         }
 
-        foreach (['findings' => $stored['findings'], 'pending' => $stored['pending']] as $list) {
-            foreach ($list as $finding) {
-                if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash']) {
-                    return null;
-                }
+        foreach ($stored['findings'] as $finding) {
+            if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash', 'signals']) {
+                return null;
+            }
 
-                if (! in_array($finding['change'], ['added', 'removed', 'changed'], true)) {
-                    return null;
-                }
+            if (! self::isFinding($finding) || ! self::isSignalList($finding['signals'])) {
+                return null;
+            }
+        }
 
-                if (self::fingerprint($finding['path'], $finding['hash']) === null) {
-                    // A path whose content was never hashed has no fingerprint. It is
-                    // listed so the count and the list agree. A removal of such a path
-                    // cannot be fingerprinted for acknowledgement, and it cannot
-                    // re-alert because the manifest no longer holds it.
-                    if (($finding['change'] === 'added' || $finding['change'] === 'removed') && $finding['hash'] === '') {
-                        continue;
-                    }
+        foreach ($stored['pending'] as $finding) {
+            if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash']) {
+                return null;
+            }
 
-                    return null;
-                }
+            if (! self::isFinding($finding)) {
+                return null;
             }
         }
 
@@ -753,8 +852,89 @@ final class FileIntegrityAlertPolicy
     }
 
     /**
+     * Add the empty signals list to the three-key findings of a result stored
+     * before the heuristic existed. A result whose findings are not all
+     * three-key shapes is not upgraded at all (null), so a malformed shape is
+     * refused instead of being upgraded into an accepted one.
+     *
+     * @param array<string, mixed> $result
+     * @return array<string, mixed>|null
+     */
+    private static function withFindingSignals(array $result): ?array
+    {
+        if (! is_array($result['findings'] ?? null)) {
+            return null;
+        }
+
+        $findings = [];
+        foreach ($result['findings'] as $finding) {
+            if (! is_array($finding) || array_keys($finding) !== ['path', 'change', 'hash']) {
+                return null;
+            }
+
+            $finding['signals'] = [];
+            $findings[] = $finding;
+        }
+
+        $result['findings'] = $findings;
+
+        return $result;
+    }
+
+    /**
+     * The path/change/hash validity of one listed finding, shared by findings
+     * and pending retries so a malformed shape is refused on both.
+     *
+     * @param array<string, mixed> $finding
+     */
+    private static function isFinding(array $finding): bool
+    {
+        if (! in_array($finding['change'] ?? null, ['added', 'removed', 'changed'], true)) {
+            return false;
+        }
+
+        if (! is_string($finding['path'] ?? null) || ! is_string($finding['hash'] ?? null)) {
+            return false;
+        }
+
+        if (self::fingerprint($finding['path'], $finding['hash']) === null) {
+            // A path whose content was never hashed has no fingerprint. It is
+            // listed so the count and the list agree. A removal of such a path
+            // cannot be fingerprinted for acknowledgement, and it cannot
+            // re-alert because the manifest no longer holds it.
+            return ($finding['change'] === 'added' || $finding['change'] === 'removed') && $finding['hash'] === '';
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a signals list is one of the shapes a finding may carry: at most
+     * MAX_SIGNALS codes from the closed set, or the single unverified marker on
+     * its own. Anything else is refused rather than read as a clean scan.
+     */
+    private static function isSignalList(mixed $signals): bool
+    {
+        if (! is_array($signals) || ! array_is_list($signals) || count($signals) > self::MAX_SIGNALS) {
+            return false;
+        }
+
+        foreach ($signals as $code) {
+            if (! is_string($code) || ! in_array($code, self::SIGNAL_CODES, true)) {
+                return false;
+            }
+        }
+
+        if (in_array(self::SIGNAL_CONTENT_UNVERIFIED, $signals, true)) {
+            return $signals === [self::SIGNAL_CONTENT_UNVERIFIED];
+        }
+
+        return true;
+    }
+
+    /**
      * @param list<string> $recipients
-     * @param list<array{path: string, change: string, hash: string}> $reported the findings of this cycle plus the pending retries of the previous one
+     * @param list<array{path: string, change: string, hash: string, signals: list<string>}> $reported the findings of this cycle plus the pending retries of the previous one
      * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
      * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
      */
@@ -789,7 +969,22 @@ final class FileIntegrityAlertPolicy
         ];
 
         foreach (array_slice($reported, 0, self::MAX_LISTED_FINDINGS) as $finding) {
-            $lines[] = sprintf('- %-8s %s', $finding['change'], $finding['path']);
+            $line = sprintf('- %-8s %s', $finding['change'], $finding['path']);
+            $signals = is_array($finding['signals'] ?? null) ? $finding['signals'] : [];
+            if ($signals !== []) {
+                $labels = [];
+                foreach ($signals as $code) {
+                    if (is_string($code)) {
+                        $labels[] = self::signalLabel($code);
+                    }
+                }
+
+                if ($labels !== []) {
+                    $line .= ' — ' . sprintf(__('signals: %s', 'cerrojo-security-toolkit'), implode(', ', $labels));
+                }
+            }
+
+            $lines[] = $line;
         }
 
         if ($count > self::MAX_LISTED_FINDINGS) {
@@ -801,11 +996,14 @@ final class FileIntegrityAlertPolicy
         $lines[] = '';
         $lines[] = __('This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything.', 'cerrojo-security-toolkit');
 
+        $message = implode("\n", $lines);
         try {
-            return (bool) ($this->mail)($recipients, $subject, implode("\n", $lines));
+            $delivered = (bool) ($this->mail)($recipients, $subject, $message);
         } catch (Throwable) {
-            return false;
+            $delivered = false;
         }
+
+        return $delivered;
     }
 
     /**
@@ -867,7 +1065,7 @@ final class FileIntegrityAlertPolicy
      * already computed, and the cycle keeps its recorded outcome and its pending
      * retries.
      *
-     * @param list<array{path: string, change: string, hash: string}> $findings
+     * @param list<array{path: string, change: string, hash: string, signals: list<string>}> $findings
      * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
      * @param array{truncated: bool, untracked: int, unreadable: list<string>, skipped: list<string>} $coverage
      * @param list<string> $recipients
@@ -937,7 +1135,7 @@ final class FileIntegrityAlertPolicy
 
     /**
      * @param array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>} $delta
-     * @return list<array{path: string, change: string, hash: string}>
+     * @return list<array{path: string, change: string, hash: string, signals: list<string>}>
      */
     private static function flatten(array $delta): array
     {
@@ -945,11 +1143,142 @@ final class FileIntegrityAlertPolicy
         foreach (['added', 'changed', 'removed'] as $change) {
             foreach ($delta[$change] as $path => $value) {
                 $hash = $change === 'changed' ? $value['to'] : $value;
-                $findings[] = ['path' => (string) $path, 'change' => $change, 'hash' => (string) $hash];
+                $findings[] = ['path' => (string) $path, 'change' => $change, 'hash' => (string) $hash, 'signals' => []];
             }
         }
 
         return $findings;
+    }
+
+    /**
+     * Attach the suspicious-code signals to this cycle's new findings: every
+     * changed file is scanned over its bounded content (read through the
+     * seams), while an addition and a removal have no content to scan.
+     *
+     * @param list<array{path: string, change: string, hash: string, signals: list<string>}> $findings
+     * @param list<string> $surfaces
+     * @return list<array{path: string, change: string, hash: string, signals: list<string>}>
+     */
+    private function attachSignals(array $findings, array $surfaces): array
+    {
+        foreach ($findings as $index => $finding) {
+            if ($finding['change'] !== 'changed') {
+                continue;
+            }
+
+            $findings[$index]['signals'] = $this->signalsFor($finding['path'], $surfaces);
+        }
+
+        return $findings;
+    }
+
+    /**
+     * The signals of one changed file: the heuristic over its bounded content,
+     * or the single unverified marker when the content could not be read, did
+     * not exist, exceeded the heuristic byte bound, or the scan failed. A file
+     * that could not be verified is never reported as a clean scan, and no
+     * failure here ever aborts the cycle.
+     *
+     * @param list<string> $surfaces
+     * @return list<string>
+     */
+    private function signalsFor(string $path, array $surfaces): array
+    {
+        $unverified = [self::SIGNAL_CONTENT_UNVERIFIED];
+
+        $absolute = $this->resolveContentPath($path, $surfaces);
+        if ($absolute === null) {
+            return $unverified;
+        }
+
+        try {
+            $content = ($this->readContent)($absolute);
+        } catch (Throwable) {
+            return $unverified;
+        }
+
+        if (! is_string($content) || strlen($content) > SuspiciousCodeHeuristic::HEURISTIC_BYTES) {
+            return $unverified;
+        }
+
+        try {
+            $signals = ($this->heuristic)($content);
+        } catch (Throwable) {
+            return $unverified;
+        }
+
+        if (! is_array($signals)) {
+            return $unverified;
+        }
+
+        $normalized = self::normalizeSignals($signals);
+        if ($normalized === [] && $signals !== []) {
+            // A scan that returned something other than known codes verified nothing.
+            return $unverified;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * The absolute path of a changed watched file whose content the heuristic
+     * may read, or null when no file may be read: the path must name a file
+     * under one of the selected surfaces, carry no traversal and no empty
+     * segment, and stay inside the content directory.
+     *
+     * @param list<string> $surfaces
+     */
+    public function resolveContentPath(string $path, array $surfaces): ?string
+    {
+        if (! self::isSafePath($path)) {
+            return null;
+        }
+
+        $surface = FileIntegrityBaseline::surfaceOf($path);
+        if ($surface === null || ! in_array($surface, $surfaces, true)) {
+            return null;
+        }
+
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                return null;
+            }
+        }
+
+        try {
+            $root = rtrim((string) ($this->contentDir)(), "/\\");
+        } catch (Throwable) {
+            return null;
+        }
+
+        if ($root === '') {
+            return null;
+        }
+
+        return $root . '/' . $path;
+    }
+
+    /**
+     * Keep only codes from the closed set, unique, sorted and bounded, so a
+     * seam returning anything else can never store a shape the panel and the
+     * read validation do not know.
+     *
+     * @param array<mixed> $signals
+     * @return list<string>
+     */
+    private static function normalizeSignals(array $signals): array
+    {
+        $kept = [];
+        foreach ($signals as $code) {
+            if (is_string($code) && $code !== self::SIGNAL_CONTENT_UNVERIFIED && in_array($code, self::SIGNAL_CODES, true)) {
+                $kept[$code] = true;
+            }
+        }
+
+        $codes = array_keys($kept);
+        sort($codes, SORT_STRING);
+
+        return array_slice($codes, 0, self::MAX_SIGNALS);
     }
 
     /** @return array<string, mixed> */
@@ -1094,7 +1423,8 @@ final class FileIntegrityAlertPolicy
     /**
      * Bound the pending list: unique by retry key, keeping the most recent
      * MAX_LISTED_FINDINGS findings and dropping the oldest first, mirroring
-     * the known list's bound.
+     * the known list's bound. Pending entries keep the three-key shape
+     * (path, change, hash) so pending retries stay compatible across schemas.
      *
      * @param list<array{path: string, change: string, hash: string}> $findings
      * @return list<array{path: string, change: string, hash: string}>
@@ -1103,7 +1433,11 @@ final class FileIntegrityAlertPolicy
     {
         $unique = [];
         foreach ($findings as $finding) {
-            $unique[self::attemptKey($finding)] = $finding;
+            $unique[self::attemptKey($finding)] = [
+                'path' => $finding['path'],
+                'change' => $finding['change'],
+                'hash' => $finding['hash'],
+            ];
         }
 
         $list = array_values($unique);
