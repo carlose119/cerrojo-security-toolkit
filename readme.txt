@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.7.0
+Stable tag: 0.8.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -94,6 +94,14 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-two options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.8.0 =
+
+* Added webhook channels: an opt-in per-site list of up to 8 channels (Slack, Discord, Telegram and a generic JSON endpoint), entered one per line as `type | target | credential`. Targets must use https; Slack targets must live on hooks.slack.com, Discord targets under `/api/webhooks/`, Telegram targets are a chat id with a bot token, and the JSON type accepts any https URL. Invalid lines reject the whole save. Saving replaces the whole list, and configured endpoints and tokens are counted per type and never displayed. Each real alert makes one POST attempt per channel with a 10 s timeout, no retries and redirection not followed; a 2xx answer means the endpoint accepted the request, not that a person read it. The conversion is only sent while webhooks are enabled, the Send test control sends one `event=test` message to every saved channel, and a throwing webhook sink never changes the stored alert result or the email path.
+* Added suspicious-code signals to the file change tripwire: a changed file's content is read up to 512 KiB and scanned for `eval()`, `base64_decode()`, `assert()`, `gzinflate()`, `create_function()`, `preg_replace /e`, remote includes and long obfuscated literals. Signals appear in the panel, as a suffix in the alert email and in the findings action payload; a changed file that cannot be read or exceeds the bound is reported as content not verified, never as clean. A signal is a reason to review the file, not malware detection and not proof of a compromise. Stored cycle results move to schema 4, and schema-3 results read with empty signals.
+* Added an outdated software report: compares the installed WordPress core, plugins and themes against the latest versions published on WordPress.org, on demand (Check now), at most 25 plugins and 10 themes per run with the rest counted as skipped. An item whose answer is unreachable or unusable is reported as unknown, never as up to date; age in days comes from the API's last-updated date and is unknown when absent. The result is a snapshot stored in one option until the next run; nothing is installed, updated or deleted, and it is not a vulnerability feed.
+* New stored state: the report and the webhook configuration add two options (uninstall removes twenty-two options now).
+* Redesigned admin page already covers the webhook card on the Hardening tab and the outdated report on the Overview tab; the Spanish catalogue adds the 76 new strings.
 
 = 0.7.0 =
 
