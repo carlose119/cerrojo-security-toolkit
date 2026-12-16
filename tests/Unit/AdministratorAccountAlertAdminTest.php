@@ -183,6 +183,76 @@ namespace BastionSecurityWP\Tests\Unit {
             }
         }
 
+        public function testReadmeDocumentsMultisiteFileEditorCliOnboardingAndGlobalRollback(): void
+        {
+            $root = dirname(__DIR__, 2);
+            $readme = (string) file_get_contents($root . '/README.md');
+            $wordpressReadme = (string) file_get_contents($root . '/readme.txt');
+
+            foreach ([
+                '### WordPress file-editor lock',
+                'works on both single-site and multisite installations',
+                'runtime `DISALLOW_FILE_EDIT` definition is global to the whole installation',
+                'stored per site',
+                'enabling it on another site changes nothing on this one',
+                'disappears when the plugin is disabled or deleted',
+                'never edits `wp-config.php` or another file',
+                '## WP-CLI',
+                'wp cerrojo status',
+                'wp cerrojo scan',
+                'wp cerrojo baseline --yes',
+                'wp cerrojo headers',
+                'one line per Site Health report plus the total count',
+                'refuses without `--yes`',
+                'same expected-header set as the panel',
+                'exit code 0',
+                'exit code 1',
+                'commands do not exist outside WP-CLI',
+                '## Quick setup and global rollback',
+                'Quick setup card on the Overview tab',
+                'Diagnostics come first',
+                'only four reversible controls',
+                'already-enabled controls are left unchanged',
+                'nothing outside the suggested set',
+                'alert tools, webhook channels, REST route blocking and the file change tripwire',
+                'explicit acknowledgement checkbox',
+                'every optional header group',
+                'recipients, watched surfaces, baselines, stored results and metrics are kept',
+                'no option is deleted',
+                'never touches WordPress core, other files or other plugins',
+                'manage_options',
+                'nonce',
+                'applied/unchanged/failed',
+                'changed/unchanged/failed',
+                'failed control keeps its prior state',
+                'nothing changes on render or on a refused request',
+                'twenty-two options',
+                'eleven security tools',
+                '**Quick setup and global rollback:**',
+                '**WP-CLI:**',
+            ] as $expected) {
+                self::assertStringContainsString($expected, $readme, $expected);
+            }
+
+            foreach (['on single-site installs', 'unavailable on multisite'] as $forbidden) {
+                self::assertStringNotContainsString($forbidden, $readme, $forbidden);
+                self::assertStringNotContainsString($forbidden, $wordpressReadme, $forbidden);
+            }
+
+            foreach ([
+                'Does Cerrojo have WP-CLI commands?',
+                'wp cerrojo status',
+                'wp cerrojo scan',
+                'wp cerrojo baseline --yes',
+                'wp cerrojo headers',
+                'Quick setup card on the Overview tab',
+                'acknowledgement',
+                'twenty-two options',
+            ] as $expected) {
+                self::assertStringContainsString($expected, $wordpressReadme, $expected);
+            }
+        }
+
         public function testRedirectAndNoticesAreDedicatedAllowlistedAndAccuratelyClassified(): void
         {
             $harness = $this->admin();
