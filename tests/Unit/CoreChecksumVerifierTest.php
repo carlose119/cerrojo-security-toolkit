@@ -137,6 +137,24 @@ final class CoreChecksumVerifierTest extends TestCase
         }
     }
 
+    public function testAFalseChecksumsAnswerIsReportedAsNotServedWithoutComparingAnything(): void
+    {
+        $h = $this->make();
+        $h['control']->http = static fn (string $url, array $args): mixed =>
+            ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $state['status'], 'WordPress.org publishes no manifest for this version and locale.');
+        self::assertSame([], $h['calls']['exists'], 'No file may be probed.');
+        self::assertSame([], $h['calls']['size'], 'No file size may be probed.');
+        self::assertSame([], $h['calls']['md5'], 'No file may be hashed.');
+        self::assertSame(0, $state['changed']['total']);
+        self::assertSame(0, $state['missing']['total']);
+        self::assertSame(0, $state['unreadable']['total']);
+        self::assertSame(0, $state['skipped']['total']);
+    }
+
     public function testAValidManifestClassifiesEveryFileOutcome(): void
     {
         $sizes = [

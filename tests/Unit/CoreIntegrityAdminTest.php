@@ -134,6 +134,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'verified' => [static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]), CoreChecksumVerifier::STATUS_CHECKED],
                 'manifest_unavailable' => [static fn (string $url, array $args): mixed => null, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
                 'manifest_invalid' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => 'not json'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+                'manifest_not_served' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'], CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED],
             ];
 
             foreach ($cases as $notice => [$http, $status]) {
