@@ -24,6 +24,14 @@ msgstr ""
 "Hay %1$d ruta(s) vigilada(s) que no se pueden rastrear en el límite de "
 "huella almacenado, por lo que los movimientos de esas rutas no se comparan."
 
+#: src/Cli/CerrojoCli.php:188
+msgid "%1$s: %2$s"
+msgstr "%1$s: %2$s"
+
+#: src/Cli/CerrojoCli.php:390
+msgid "%1$s: %2$s (expected %3$s, observed %4$s)"
+msgstr "%1$s: %2$s (esperado %3$s, observado %4$s)"
+
 #: src/Admin/FileIntegrityAdmin.php:290
 msgid "%d change(s) are currently marked known."
 msgstr "Hay %d cambio(s) marcados como conocidos actualmente."
@@ -138,12 +146,13 @@ msgstr ""
 msgid "A page cache or CDN may answer instead of the origin."
 msgstr "Una caché de página o una CDN puede responder en lugar del origen."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:322
+#: src/Admin/OutdatedSoftwareAdmin.php:323
 msgid ""
 "A plugin or theme that is not found or whose answer is unusable is reported "
 "as unknown, never as up to date."
-msgstr "Un plugin o tema que no se encuentra o cuya respuesta no es utilizable "
-"se informa como desconocido, nunca como actualizado."
+msgstr ""
+"Un plugin o tema que no se encuentra o cuya respuesta no es utilizable se "
+"informa como desconocido, nunca como actualizado."
 
 #: src/Admin/SecurityHeadersAdmin.php:736
 msgid ""
@@ -153,7 +162,7 @@ msgstr ""
 "Se requiere un reconocimiento de riesgos antes de activar las políticas "
 "seleccionadas de alto impacto. No se realizó ningún cambio."
 
-#: src/Admin/FileEditorAdmin.php:106
+#: src/Admin/FileEditorAdmin.php:99
 msgid ""
 "A stale Cerrojo preference is enabled, but it does not own the effective "
 "constant. You may clear only that preference."
@@ -201,6 +210,10 @@ msgstr "Claves de rutas añadidas"
 msgid "Added: %d"
 msgstr "Añadidos: %d"
 
+#: src/Cli/CerrojoCli.php:233
+msgid "Added: %d, removed: %d, changed: %d"
+msgstr "Añadidos: %d, eliminados: %d, cambiados: %d"
+
 #: src/Admin/AdministratorAccountAlertAdmin.php:119
 msgid "Administrator account alert settings"
 msgstr "Ajustes de alertas de cuentas de administrador"
@@ -233,7 +246,7 @@ msgstr "Rol de administrador concedido"
 msgid "Administrator role removed"
 msgstr "Rol de administrador retirado"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:246
+#: src/Admin/OutdatedSoftwareAdmin.php:247
 msgid "Age in days"
 msgstr "Antigüedad en días"
 
@@ -270,12 +283,17 @@ msgstr ""
 msgid "Apache (.htaccess)"
 msgstr "Apache (.htaccess)"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:323
+#: src/Admin/OnboardingAdmin.php:187 src/Admin/OnboardingAdmin.php:191
+msgid "Apply suggested safe configuration"
+msgstr "Aplicar la configuración segura sugerida"
+
+#: src/Admin/OutdatedSoftwareAdmin.php:324
 msgid ""
 "At most 25 plugins and 10 themes are queried per run and the rest are "
 "counted as skipped."
-msgstr "Se consultan como máximo 25 plugins y 10 temas por ejecución y el "
-"resto se cuentan como omitidos."
+msgstr ""
+"Se consultan como máximo 25 plugins y 10 temas por ejecución y el resto se "
+"cuentan como omitidos."
 
 #: src/Admin/SecurityHeadersAdmin.php:239
 msgid "Baseline"
@@ -284,6 +302,10 @@ msgstr "Línea base"
 #: src/Admin/FileIntegrityAdmin.php:423
 msgid "Baseline captured on %s, holding %d watched path(s)."
 msgstr "Línea base capturada el %s, con %d ruta(s) vigilada(s)."
+
+#: src/Cli/CerrojoCli.php:309
+msgid "Baseline captured."
+msgstr "Línea base capturada."
 
 #: src/Security/PluginActivityAlertPolicy.php:241
 msgid "Basename: %s"
@@ -413,11 +435,11 @@ msgstr ""
 "reemplazada se detienen. Captura deliberadamente, por ejemplo después de "
 "haber revisado y aceptado los archivos actuales."
 
-#: src/Admin/SecurityDashboard.php:92
+#: src/Admin/SecurityDashboard.php:94
 msgid "Cerrojo Security Toolkit"
 msgstr "Cerrojo Security Toolkit"
 
-#: src/Admin/SecurityDashboard.php:140
+#: src/Admin/SecurityDashboard.php:143
 msgid "Cerrojo Security Toolkit sections"
 msgstr "Secciones de Cerrojo Security Toolkit"
 
@@ -467,14 +489,15 @@ msgstr ""
 "manifiesto oficial de sumas de comprobación de WordPress.org para la versión "
 "y la configuración regional exactas de WordPress."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:158
+#: src/Admin/OutdatedSoftwareAdmin.php:159
 msgid ""
 "Cerrojo compares the installed WordPress core, plugins and themes against "
 "the latest versions published on WordPress.org and reports what is outdated "
 "with its age."
-msgstr "Cerrojo compara el núcleo, los plugins y los temas de WordPress "
-"instalados con las últimas versiones publicadas en WordPress.org e informa "
-"lo que está desactualizado junto con su antigüedad."
+msgstr ""
+"Cerrojo compara el núcleo, los plugins y los temas de WordPress instalados "
+"con las últimas versiones publicadas en WordPress.org e informa lo que está "
+"desactualizado junto con su antigüedad."
 
 #: src/Admin/SecurityHeadersAdmin.php:737
 msgid ""
@@ -487,7 +510,7 @@ msgstr ""
 "y configura tanto la Dirección de WordPress como la Dirección del sitio con "
 "HTTPS, y después inténtalo de nuevo."
 
-#: src/Admin/SecurityDashboard.php:181
+#: src/Admin/SecurityDashboard.php:184
 msgid "Cerrojo diagnostics"
 msgstr "Diagnósticos de Cerrojo"
 
@@ -554,14 +577,15 @@ msgstr ""
 "expuestas entre sí. Un ajuste activado significa que Cerrojo intentará el "
 "envío; no prueba la entrega."
 
-#: src/Admin/FileEditorAdmin.php:122
+#: src/Admin/FileEditorAdmin.php:115
 msgid ""
-"Cerrojo stores one WordPress option. Disabling it stops Cerrojo from "
-"defining the constant on the next request. No configuration file is edited."
+"Cerrojo stores one WordPress option per site. Disabling it stops Cerrojo "
+"from defining the constant on the next request. No configuration file is "
+"edited."
 msgstr ""
-"Cerrojo almacena una opción de WordPress. Al desactivarla, Cerrojo deja de "
-"definir la constante en la siguiente solicitud. No se edita ningún archivo "
-"de configuración."
+"Cerrojo almacena una opción de WordPress por sitio. Desactivarla "
+"impide que Cerrojo defina la constante en la siguiente petición. No se "
+"edita ningún archivo de configuración."
 
 #: src/Security/FileIntegrityAlertPolicy.php:948
 msgid "Cerrojo: %d watched code file changed"
@@ -600,7 +624,7 @@ msgstr "Ajustes de canales"
 msgid "Channels"
 msgstr "Canales"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:310
+#: src/Admin/OutdatedSoftwareAdmin.php:311
 msgid "Check now"
 msgstr "Comprobar ahora"
 
@@ -640,16 +664,17 @@ msgstr ""
 "referencia rotatoria ya absorbió no se vuelve a informar."
 
 #: src/Admin/CoreIntegrityAdmin.php:338 src/Admin/FileIntegrityAdmin.php:671
-#: src/Admin/OutdatedSoftwareAdmin.php:304
+#: src/Admin/OutdatedSoftwareAdmin.php:305
 msgid "Commands"
 msgstr "Comandos"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:321
+#: src/Admin/OutdatedSoftwareAdmin.php:322
 msgid ""
 "Compares installed versions against the latest published on WordPress.org "
 "only. It is not a vulnerability feed and does not say whether a "
 "vulnerability exists."
-msgstr "Solo compara las versiones instaladas con las últimas publicadas en "
+msgstr ""
+"Solo compara las versiones instaladas con las últimas publicadas en "
 "WordPress.org. No es un feed de vulnerabilidades y no indica si existe una "
 "vulnerabilidad."
 
@@ -666,12 +691,19 @@ msgstr "Aviso de compatibilidad:"
 msgid ""
 "Configured channels: Slack: %1$d, Discord: %2$d, Telegram: %3$d, JSON: %4$d. "
 "Endpoints and tokens are counted but never displayed."
-msgstr "Canales configurados: Slack: %1$d, Discord: %2$d, Telegram: %3$d, "
-"JSON: %4$d. Los endpoints y los tokens se cuentan pero nunca se muestran."
+msgstr ""
+"Canales configurados: Slack: %1$d, Discord: %2$d, Telegram: %3$d, JSON: "
+"%4$d. Los endpoints y los tokens se cuentan pero nunca se muestran."
 
 #: src/Admin/LoginProtectionAdmin.php:189
 msgid "Configured trusted proxy entries:"
 msgstr "Entradas de proxys de confianza configuradas:"
+
+#: src/Admin/OnboardingAdmin.php:268
+msgid "Confirm the acknowledgement before rolling back. No change was made."
+msgstr ""
+"Confirma el reconocimiento antes de revertir. No se realizó ningún "
+"cambio."
 
 #: src/Admin/SecurityHeadersAdmin.php:278
 #: src/Admin/SecurityHeadersAdmin.php:654
@@ -685,6 +717,10 @@ msgstr "ID del usuario actual (contexto): %s"
 #: src/Security/AdministratorAccountAlertPolicy.php:223
 msgid "Contextual current user login: %s"
 msgstr "Login del usuario actual (contexto): %s"
+
+#: src/Admin/OnboardingAdmin.php:170
+msgid "Control"
+msgstr "Control"
 
 #: src/Admin/LoginProtectionAdmin.php:118
 msgid "Cooldowns"
@@ -777,7 +813,11 @@ msgstr ""
 "Modo actual: proxy de confianza sin una dirección de cliente que se pueda "
 "resolver. Solo se aplica la dimensión de identidad."
 
-#: src/Admin/FileEditorAdmin.php:146
+#: src/Admin/OnboardingAdmin.php:170
+msgid "Current state"
+msgstr "Estado actual"
+
+#: src/Admin/FileEditorAdmin.php:139
 msgid ""
 "DISALLOW_FILE_EDIT is defined outside Cerrojo, so Cerrojo did not change its "
 "preference."
@@ -788,6 +828,15 @@ msgstr ""
 #: src/Security/AlertTestMailSender.php:52
 msgid "Date: %s"
 msgstr "Fecha: %s"
+
+#: src/Admin/OnboardingAdmin.php:154
+msgid ""
+"Diagnostics come first: review the Cerrojo diagnostics below before changing "
+"anything, and only turn on a control you understand."
+msgstr ""
+"Primero los diagnósticos: revisa los diagnósticos de Cerrojo que "
+"aparecen a continuación antes de cambiar nada y activa solo un control "
+"que entiendas."
 
 #: src/Admin/SecurityHeadersAdmin.php:408
 msgid "Different"
@@ -855,7 +904,7 @@ msgstr "Desactivar selección"
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/LoginProtectionAdmin.php:115
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:220
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
 #: src/Admin/SecurityHeadersAdmin.php:280
@@ -915,18 +964,20 @@ msgid ""
 "person read it. Payloads carry the event summary and may include file paths. "
 "Endpoints and tokens are counted per type and are never displayed. Nothing "
 "is sent while disabled."
-msgstr "Cada alerta realiza un intento POST por canal con un tiempo de espera "
-"de 10 s y sin reintentos. Una respuesta 2xx significa que el endpoint aceptó "
-"la petición, no que una persona la haya leído. Las cargas útiles llevan el "
+msgstr ""
+"Cada alerta realiza un intento POST por canal con un tiempo de espera de 10 "
+"s y sin reintentos. Una respuesta 2xx significa que el endpoint aceptó la "
+"petición, no que una persona la haya leído. Las cargas útiles llevan el "
 "resumen del evento y pueden incluir rutas de archivos. Los endpoints y los "
 "tokens se cuentan por tipo y nunca se muestran. No se envía nada mientras "
 "esté desactivado."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:324
+#: src/Admin/OutdatedSoftwareAdmin.php:325
 msgid ""
 "Each item is one HTTPS request from this server, so a run makes one request "
 "for core plus one per queried plugin and theme."
-msgstr "Cada elemento es una petición HTTPS desde este servidor, así que una "
+msgstr ""
+"Cada elemento es una petición HTTPS desde este servidor, así que una "
 "ejecución hace una petición para el núcleo más una por cada plugin y tema "
 "consultados."
 
@@ -1004,7 +1055,7 @@ msgstr "Activar canales de webhook"
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/LoginProtectionAdmin.php:115
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:220
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
 #: src/Admin/SecurityHeadersAdmin.php:280
@@ -1119,8 +1170,9 @@ msgstr ""
 msgid ""
 "Every webhook channel line must be valid (type | target | credential). No "
 "change was made."
-msgstr "Todas las líneas de canal de webhook deben ser válidas (tipo | "
-"destino | credencial). No se realizó ningún cambio."
+msgstr ""
+"Todas las líneas de canal de webhook deben ser válidas (tipo | destino | "
+"credencial). No se realizó ningún cambio."
 
 #: src/Admin/LoginProtectionAdmin.php:209
 msgid "Failed attempts"
@@ -1162,7 +1214,7 @@ msgstr ""
 "Los ajustes de la alarma de cambios de archivos ya estaban en el estado "
 "solicitado."
 
-#: src/Admin/SecurityDashboard.php:204
+#: src/Admin/SecurityDashboard.php:207
 msgid "File integrity"
 msgstr "Integridad de archivos"
 
@@ -1191,7 +1243,7 @@ msgstr ""
 msgid "Forget acknowledgements"
 msgstr "Olvidar reconocimientos"
 
-#: src/Admin/SecurityDashboard.php:176
+#: src/Admin/SecurityDashboard.php:179
 msgid "Good"
 msgstr "Bien"
 
@@ -1203,11 +1255,19 @@ msgstr "Prueba de HSTS de 24 horas"
 msgid "HTTP %s"
 msgstr "HTTP %s"
 
+#: src/Security/OnboardingPolicy.php:123
+msgid "HTTP security header baseline"
+msgstr "Línea base de cabeceras de seguridad HTTP"
+
 #: src/Admin/SecurityHeadersAdmin.php:193
 msgid "HTTP security header policies"
 msgstr "Políticas de cabeceras de seguridad HTTP"
 
-#: src/Admin/SecurityDashboard.php:201
+#: src/Cli/CerrojoCli.php:373
+msgid "HTTP status: %d"
+msgstr "Estado HTTP: %d"
+
+#: src/Admin/SecurityDashboard.php:204
 msgid "Hardening"
 msgstr "Endurecimiento"
 
@@ -1279,6 +1339,17 @@ msgstr ""
 "pueden quedar bloqueados temporalmente. Puedo desactivar la Protección de "
 "inicio de sesión desde esta página para detener su aplicación futura."
 
+#: src/Admin/OnboardingAdmin.php:203
+msgid ""
+"I understand that rolling back disables every Cerrojo control on this site, "
+"including controls I enabled myself, while recipients, baselines and stored "
+"results are kept."
+msgstr ""
+"Entiendo que revertir desactiva todos los controles de Cerrojo en este "
+"sitio, incluidos los controles que yo activé, mientras que los "
+"destinatarios, las líneas base y los resultados almacenados se "
+"conservan."
+
 #: src/Admin/RestRouteControlsAdmin.php:196
 msgid ""
 "I understand the impact of every newly selected method and route template."
@@ -1289,7 +1360,7 @@ msgstr ""
 msgid "Individual controls"
 msgstr "Controles individuales"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:246
+#: src/Admin/OutdatedSoftwareAdmin.php:247
 msgid "Installed"
 msgstr "Instalado"
 
@@ -1301,7 +1372,7 @@ msgstr ""
 "Invalida todos los depósitos actuales de la Protección de inicio de sesión "
 "conservando el estado de activación y las métricas agregadas."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:246
+#: src/Admin/OutdatedSoftwareAdmin.php:247
 msgid "Kind"
 msgstr "Tipo"
 
@@ -1309,7 +1380,7 @@ msgstr "Tipo"
 msgid "Last check cycle"
 msgstr "Último ciclo de comprobación"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:170
+#: src/Admin/OutdatedSoftwareAdmin.php:171
 msgid "Last run summary"
 msgstr "Resumen de la última ejecución"
 
@@ -1319,7 +1390,7 @@ msgstr ""
 "Última ejecución: %1$s — versión del núcleo %2$s, configuración regional "
 "%3$s."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:181
+#: src/Admin/OutdatedSoftwareAdmin.php:182
 msgid "Last run: %s."
 msgstr "Última ejecución: %s."
 
@@ -1342,7 +1413,7 @@ msgid "Last verification: the request to %1$s did not complete (checked %2$s)."
 msgstr ""
 "Última verificación: la petición a %1$s no se completó (comprobado el %2$s)."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:246
+#: src/Admin/OutdatedSoftwareAdmin.php:247
 msgid "Latest"
 msgstr "Última"
 
@@ -1350,7 +1421,7 @@ msgstr "Última"
 msgid "Legacy cross-domain policy denial"
 msgstr "Denegación de la política heredada de dominios cruzados"
 
-#: src/Admin/LoginProtectionAdmin.php:115
+#: src/Admin/LoginProtectionAdmin.php:115 src/Security/OnboardingPolicy.php:113
 msgid "Login Protection"
 msgstr "Protección de inicio de sesión"
 
@@ -1380,7 +1451,7 @@ msgstr ""
 "Valores predeterminados de bajo riesgo, pero la entrega final sigue "
 "dependiendo de la ruta de servicio."
 
-#: src/Admin/SecurityDashboard.php:96
+#: src/Admin/SecurityDashboard.php:98
 msgid "Manage reversible WordPress hardening controls."
 msgstr "Gestiona controles reversibles de endurecimiento de WordPress."
 
@@ -1486,7 +1557,7 @@ msgstr ""
 "Intento de alerta más reciente: el transporte de correo generó un error "
 "(registrado %s)."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:246
+#: src/Admin/OutdatedSoftwareAdmin.php:247
 msgid "Name"
 msgstr "Nombre"
 
@@ -1505,7 +1576,7 @@ msgstr ""
 "localizar una ruta. Las rutas siguen siendo detectables porque esta política "
 "no las elimina ni las oculta."
 
-#: src/Admin/SecurityDashboard.php:177
+#: src/Admin/SecurityDashboard.php:180
 msgid "Needs attention"
 msgstr "Necesita atención"
 
@@ -1541,6 +1612,13 @@ msgstr "Sin valores COOP "
 #: src/Admin/SecurityHeadersAdmin.php:219
 msgid "No CSP"
 msgstr "Sin política CSP "
+
+#: src/Cli/CerrojoCli.php:343
+msgid ""
+"No Cerrojo security header is currently configured, so no request was made."
+msgstr ""
+"Actualmente no hay ninguna cabecera de seguridad de Cerrojo "
+"configurada, por lo que no se realizó ninguna petición."
 
 #: src/Admin/SecurityHeadersAdmin.php:740
 msgid ""
@@ -1628,10 +1706,11 @@ msgstr ""
 "No hay ningún destinatario guardado, así que no se envió ningún correo de "
 "prueba. Añade y guarda primero al menos un destinatario válido."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:173
+#: src/Admin/OutdatedSoftwareAdmin.php:174
 msgid "No run recorded yet, which is not proof everything is updated."
-msgstr "Aún no hay ninguna ejecución registrada, lo que no es prueba de que "
-"todo esté actualizado."
+msgstr ""
+"Aún no hay ninguna ejecución registrada, lo que no es prueba de que todo "
+"esté actualizado."
 
 #: src/Admin/SecurityHeadersAdmin.php:359
 msgid "No verification has been recorded yet."
@@ -1658,8 +1737,9 @@ msgstr ""
 msgid ""
 "No webhook channel is saved, so no test message was sent. Add and save at "
 "least one valid channel first."
-msgstr "No hay ningún canal de webhook guardado, así que no se envió "
-"ningún mensaje de prueba. Añade y guarda primero al menos un canal válido."
+msgstr ""
+"No hay ningún canal de webhook guardado, así que no se envió ningún mensaje "
+"de prueba. Añade y guarda primero al menos un canal válido."
 
 #: src/Admin/LoginProtectionAdmin.php:119
 msgid "Normalized username or email"
@@ -1673,16 +1753,17 @@ msgstr "No evaluado"
 msgid "Not sent"
 msgstr "No enviada"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:326
+#: src/Admin/OutdatedSoftwareAdmin.php:327
 msgid "Nothing is installed, updated or deleted."
 msgstr "No se instala, actualiza ni elimina nada."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:239
+#: src/Admin/OutdatedSoftwareAdmin.php:240
 msgid ""
 "Nothing outdated found in this run, which is not proof everything is up to "
 "date."
-msgstr "No se encontró nada desactualizado en esta ejecución, lo que no es "
-"prueba de que todo esté actualizado."
+msgstr ""
+"No se encontró nada desactualizado en esta ejecución, lo que no es prueba de "
+"que todo esté actualizado."
 
 #: src/Admin/SecurityHeadersAdmin.php:397
 msgid "Observed value"
@@ -1720,12 +1801,13 @@ msgid ""
 "the other types. Channel targets must use https. At most 8 channels; blank "
 "lines are ignored and fields are trimmed. Saving replaces the whole list, "
 "and saved endpoints and tokens are never displayed here."
-msgstr "Un canal por línea: tipo | destino | credencial. Tipos: slack, "
-"discord, telegram, json. La credencial es el token del bot de Telegram y "
-"queda vacía para los demás tipos. Los destinos de canal deben usar https. "
-"Como máximo 8 canales; las líneas en blanco se ignoran y los campos se "
-"recortan. Guardar reemplaza toda la lista, y los endpoints y tokens guardados "
-"nunca se muestran aquí."
+msgstr ""
+"Un canal por línea: tipo | destino | credencial. Tipos: slack, discord, "
+"telegram, json. La credencial es el token del bot de Telegram y queda vacía "
+"para los demás tipos. Los destinos de canal deben usar https. Como máximo 8 "
+"canales; las líneas en blanco se ignoran y los campos se recortan. Guardar "
+"reemplaza toda la lista, y los endpoints y tokens guardados nunca se "
+"muestran aquí."
 
 #: src/Admin/CoreIntegrityAdmin.php:167
 msgid ""
@@ -1780,7 +1862,7 @@ msgstr ""
 "conservan, así que un cambio hecho mientras estaba deseleccionada se informa "
 "cuando se vuelva a activar. Al menos una superficie debe seguir seleccionada."
 
-#: src/Admin/SecurityDashboard.php:179
+#: src/Admin/SecurityDashboard.php:182
 msgid "Open WordPress Site Health"
 msgstr "Abrir Site Health de WordPress"
 
@@ -1788,15 +1870,15 @@ msgstr "Abrir Site Health de WordPress"
 msgid "Opener isolation"
 msgstr "Aislamiento de opener"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:188
+#: src/Admin/OutdatedSoftwareAdmin.php:189
 msgid "Outdated"
 msgstr "Desactualizado"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:152
+#: src/Admin/OutdatedSoftwareAdmin.php:153
 msgid "Outdated software report"
 msgstr "Informe de software desactualizado"
 
-#: src/Admin/SecurityDashboard.php:200
+#: src/Admin/SecurityDashboard.php:203
 msgid "Overview"
 msgstr "Resumen"
 
@@ -1824,7 +1906,7 @@ msgstr "Clase de permiso cambiada"
 msgid "Permission-class-changed route keys"
 msgstr "Claves de rutas con clase de permiso cambiada"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:250
+#: src/Admin/OutdatedSoftwareAdmin.php:251
 msgid "Plugin"
 msgstr "Plugin"
 
@@ -1876,14 +1958,19 @@ msgstr "Valor anterior: %s"
 msgid "Proxy and shared-address warning:"
 msgstr "Aviso sobre proxy y direcciones compartidas:"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:312
+#: src/Admin/OutdatedSoftwareAdmin.php:313
 msgid ""
 "Queries WordPress.org for the latest published versions of the installed "
 "core, plugins and themes and stores one snapshot. Nothing is installed, "
 "updated or deleted."
-msgstr "Consulta en WordPress.org las últimas versiones publicadas del "
-"núcleo, los plugins y los temas instalados y almacena una instantánea. No "
-"se instala, actualiza ni elimina nada."
+msgstr ""
+"Consulta en WordPress.org las últimas versiones publicadas del núcleo, los "
+"plugins y los temas instalados y almacena una instantánea. No se instala, "
+"actualiza ni elimina nada."
+
+#: src/Admin/OnboardingAdmin.php:152
+msgid "Quick setup"
+msgstr "Configuración rápida"
 
 #: src/Admin/LoginProtectionAdmin.php:133
 msgid ""
@@ -1904,7 +1991,7 @@ msgstr ""
 "visitantes. Una dirección de proxy compartida puede seguir provocando un "
 "bloqueo temporal para usuarios legítimos."
 
-#: src/Admin/SecurityDashboard.php:203
+#: src/Admin/SecurityDashboard.php:206
 msgid "REST API"
 msgstr "API REST"
 
@@ -1939,9 +2026,13 @@ msgstr "Destinatarios"
 msgid "Recipients:"
 msgstr "Destinatarios:"
 
-#: src/Admin/SecurityDashboard.php:223
+#: src/Admin/SecurityDashboard.php:226
 msgid "Recommended action"
 msgstr "Acción recomendada"
+
+#: src/Cli/CerrojoCli.php:264
+msgid "Refusing to replace the baseline without --yes."
+msgstr "Se rechaza reemplazar la línea base sin --yes."
 
 #: src/Admin/RestExposurePanel.php:150
 msgid "Registered REST route handlers:"
@@ -1987,14 +2078,15 @@ msgstr ""
 "Los resultados se acumulan durante un recorrido y se reinician cuando "
 "empieza un recorrido nuevo."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:325
+#: src/Admin/OutdatedSoftwareAdmin.php:326
 msgid ""
 "Results are a snapshot at the stored date and are not refreshed until the "
 "next run."
-msgstr "Los resultados son una instantánea en la fecha almacenada y no se "
-"refrescan hasta la siguiente ejecución."
+msgstr ""
+"Los resultados son una instantánea en la fecha almacenada y no se refrescan "
+"hasta la siguiente ejecución."
 
-#: src/Admin/SecurityDashboard.php:173
+#: src/Admin/SecurityDashboard.php:176
 msgid ""
 "Review Cerrojo’s focused posture checks, then use native WordPress Site "
 "Health for the full test suite."
@@ -2002,7 +2094,7 @@ msgstr ""
 "Revisa las comprobaciones de postura centradas de Cerrojo y después usa el "
 "Site Health nativo de WordPress para el conjunto completo de pruebas."
 
-#: src/Admin/SecurityDashboard.php:107
+#: src/Admin/SecurityDashboard.php:109
 msgid ""
 "Review exact header policies, select bounded changes, and verify the final "
 "response at every serving edge."
@@ -2010,7 +2102,7 @@ msgstr ""
 "Revisa las políticas de cabecera exactas, selecciona cambios acotados y "
 "verifica la respuesta final en cada borde de servicio."
 
-#: src/Admin/SecurityDashboard.php:110
+#: src/Admin/SecurityDashboard.php:112
 msgid ""
 "Review the active REST route-template catalog and choose method-level blocks."
 msgstr ""
@@ -2020,6 +2112,40 @@ msgstr ""
 #: src/Security/AdministratorAccountAlertPolicy.php:220
 msgid "Role: administrator"
 msgstr "Rol: administrador"
+
+#: src/Admin/OnboardingAdmin.php:199 src/Admin/OnboardingAdmin.php:204
+msgid "Roll back all Cerrojo controls"
+msgstr "Revertir todos los controles de Cerrojo"
+
+#: src/Admin/OnboardingAdmin.php:200
+msgid ""
+"Rollback disables every Cerrojo control on this site: the file editor lock, "
+"Login Protection, XML-RPC Pingback Protection, the security headers baseline "
+"and every optional header group, REST route blocks, the alert delivery "
+"tools, the file change tripwire and webhook channels. Recipients, watched "
+"surfaces, baselines, stored results and metrics are kept, and no option is "
+"deleted. It never touches WordPress core, other files or other plugins."
+msgstr ""
+"La reversión desactiva todos los controles de Cerrojo en este sitio: "
+"el bloqueo del editor de archivos, la Protección de inicio de sesión, "
+"la Protección de pingback de XML-RPC, la línea base de cabeceras de "
+"seguridad y cada grupo opcional de cabeceras, los bloqueos de rutas "
+"REST, las herramientas de envío de alertas, la alarma de cambios de "
+"archivos y los canales de webhook. Los destinatarios, las superficies "
+"vigiladas, las líneas base, los resultados almacenados y las métricas "
+"se conservan, y no se elimina ninguna opción. Nunca toca el núcleo de "
+"WordPress, otros archivos ni otros plugins."
+
+#: src/Admin/OnboardingAdmin.php:258
+msgid ""
+"Rollback: %1$d changed, %2$d unchanged, %3$d failed. Recipients, watched "
+"surfaces, baselines, stored results and every stored option were kept; a "
+"control that failed keeps its prior state."
+msgstr ""
+"Reversión: %1$d cambiados, %2$d sin cambios, %3$d fallidos. Se "
+"conservaron los destinatarios, las superficies vigiladas, las líneas "
+"base, los resultados almacenados y todas las opciones almacenadas; un "
+"control que falló mantiene su estado anterior."
 
 #: src/Admin/RestRouteControlsAdmin.php:211
 msgid "Route templates"
@@ -2084,7 +2210,7 @@ msgstr "Guardar proxys de confianza"
 msgid "Save webhook channel settings"
 msgstr "Guardar ajustes de canales de webhook"
 
-#: src/Admin/SecurityDashboard.php:202
+#: src/Admin/SecurityDashboard.php:205
 msgid "Security headers"
 msgstr "Cabeceras de seguridad"
 
@@ -2148,9 +2274,9 @@ msgstr ""
 msgid ""
 "Sends one test message (event test) to every saved channel and reports the "
 "outcome. It saves nothing, and nothing is sent while disabled."
-msgstr "Envía un mensaje de prueba (evento test) a cada canal guardado e "
-"informa el resultado. No guarda nada, y no se envía nada mientras esté "
-"desactivado."
+msgstr ""
+"Envía un mensaje de prueba (evento test) a cada canal guardado e informa el "
+"resultado. No guarda nada, y no se envía nada mientras esté desactivado."
 
 #: src/Admin/SecurityHeadersAdmin.php:322
 msgid "Server-level snippets (.htaccess and nginx)"
@@ -2181,11 +2307,12 @@ msgid ""
 msgstr ""
 "Se muestran %1$d de %2$d archivo(s) ausentes; el resto se omite por longitud."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:263
+#: src/Admin/OutdatedSoftwareAdmin.php:264
 msgid ""
 "Showing %1$d of %2$d outdated item(s); the remainder is omitted for length."
-msgstr "Se muestran %1$d de %2$d elemento(s) desactualizado(s); el resto se "
-"omite por longitud."
+msgstr ""
+"Se muestran %1$d de %2$d elemento(s) desactualizado(s); el resto se omite "
+"por longitud."
 
 #: src/Admin/CoreIntegrityAdmin.php:241
 msgid ""
@@ -2224,7 +2351,7 @@ msgstr "URL del sitio: %s"
 msgid "Site: %s"
 msgstr "Sitio: %s"
 
-#: src/Admin/CoreIntegrityAdmin.php:224 src/Admin/OutdatedSoftwareAdmin.php:190
+#: src/Admin/CoreIntegrityAdmin.php:224 src/Admin/OutdatedSoftwareAdmin.php:191
 msgid "Skipped"
 msgstr "Omitido"
 
@@ -2232,14 +2359,15 @@ msgstr "Omitido"
 msgid "Skipped files"
 msgstr "Archivos omitidos"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:289
+#: src/Admin/OutdatedSoftwareAdmin.php:290
 msgid ""
 "Some installed items could not be classified because their WordPress.org "
 "answer was unreachable or unusable, so they are reported as unknown and "
 "never as up to date."
-msgstr "Algunos elementos instalados no se pudieron clasificar porque su "
-"respuesta de WordPress.org era inaccesible o no utilizable, así que se "
-"informan como desconocidos y nunca como actualizados."
+msgstr ""
+"Algunos elementos instalados no se pudieron clasificar porque su respuesta "
+"de WordPress.org era inaccesible o no utilizable, así que se informan como "
+"desconocidos y nunca como actualizados."
 
 #: src/Admin/RestRouteControlsAdmin.php:214
 msgid "Stale"
@@ -2265,15 +2393,33 @@ msgid "State"
 msgstr "Estado"
 
 #: src/Admin/CoreIntegrityAdmin.php:190 src/Admin/FileIntegrityAdmin.php:313
-#: src/Admin/OutdatedSoftwareAdmin.php:156 src/Admin/SecurityDashboard.php:221
+#: src/Admin/OutdatedSoftwareAdmin.php:157 src/Admin/SecurityDashboard.php:224
 #: src/Admin/SecurityHeadersAdmin.php:280
 #: src/Admin/SecurityHeadersAdmin.php:290
 msgid "Status:"
 msgstr "Estado:"
 
+#: src/Cli/CerrojoCli.php:231
+msgid "Status: %s"
+msgstr "Estado: %s"
+
 #: src/Admin/RestExposurePanel.php:196
 msgid "Stored route count:"
 msgstr "Número de rutas almacenadas:"
+
+#: src/Admin/OnboardingAdmin.php:246
+msgid ""
+"Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d "
+"failed. Nothing outside the suggested set was changed; a control that failed "
+"keeps its prior state."
+msgstr ""
+"Configuración sugerida: %1$d de %2$d controles aplicados, %3$d sin "
+"cambios, %4$d fallidos. No se cambió nada fuera del conjunto sugerido; "
+"un control que falló mantiene su estado anterior."
+
+#: src/Admin/OnboardingAdmin.php:169
+msgid "Suggested safe configuration"
+msgstr "Configuración segura sugerida"
 
 #: src/Admin/FileIntegrityAdmin.php:319
 msgid "Suppressed"
@@ -2290,12 +2436,13 @@ msgid ""
 "not proof of a compromise. When a changed file cannot be read or is larger "
 "than the size bound, its content was not verified and the finding says so "
 "instead of reading as clean."
-msgstr "Las señales de código sospechoso provienen de una heurística "
-"acotada sobre el contenido de un archivo cambiado: una señal es un motivo "
-"para revisar el archivo, no es detección de malware ni prueba de un "
-"compromiso. Cuando un archivo cambiado no se puede leer o es mayor que el "
-"límite de tamaño, su contenido no se verificó y el hallazgo lo indica en "
-"lugar de leerse como limpio."
+msgstr ""
+"Las señales de código sospechoso provienen de una heurística acotada sobre "
+"el contenido de un archivo cambiado: una señal es un motivo para revisar el "
+"archivo, no es detección de malware ni prueba de un compromiso. Cuando un "
+"archivo cambiado no se puede leer o es mayor que el límite de tamaño, su "
+"contenido no se verificó y el hallazgo lo indica en lugar de leerse como "
+"limpio."
 
 #: src/Security/AdministratorAccountAlertPolicy.php:217
 msgid "Target login: %s"
@@ -2349,45 +2496,49 @@ msgstr ""
 msgid ""
 "Test webhook message from Cerrojo Security Toolkit on %1$s at %2$s. A 2xx "
 "answer means the endpoint accepted the request, not that a person read it."
-msgstr "Mensaje de prueba de webhook de Cerrojo Security Toolkit en %1$s el "
-"%2$s. Una respuesta 2xx significa que el endpoint aceptó la petición, no "
-"que una persona la haya leído."
+msgstr ""
+"Mensaje de prueba de webhook de Cerrojo Security Toolkit en %1$s el %2$s. "
+"Una respuesta 2xx significa que el endpoint aceptó la petición, no que una "
+"persona la haya leído."
 
 #: src/Admin/WebhookChannelsAdmin.php:194
 msgid ""
 "Test webhook: every configured channel answered with a 2xx status. A 2xx "
 "answer means the endpoint accepted the request, not that a person read it."
-msgstr "Webhook de prueba: cada canal configurado respondió con un estado "
-"2xx. Una respuesta 2xx significa que el endpoint aceptó la petición, no que "
-"una persona la haya leído."
+msgstr ""
+"Webhook de prueba: cada canal configurado respondió con un estado 2xx. Una "
+"respuesta 2xx significa que el endpoint aceptó la petición, no que una "
+"persona la haya leído."
 
 #: src/Admin/WebhookChannelsAdmin.php:196
 msgid ""
 "Test webhook: no configured channel answered with a 2xx status. The request "
 "was not accepted; no retry is attempted."
-msgstr "Webhook de prueba: ningún canal configurado respondió con un estado "
-"2xx. La petición no fue aceptada; no se intenta ningún reintento."
+msgstr ""
+"Webhook de prueba: ningún canal configurado respondió con un estado 2xx. La "
+"petición no fue aceptada; no se intenta ningún reintento."
 
 #: src/Admin/WebhookChannelsAdmin.php:195
 msgid ""
 "Test webhook: some configured channels answered with a 2xx status and others "
 "failed. A 2xx answer means the endpoint accepted the request, not that a "
 "person read it."
-msgstr "Webhook de prueba: algunos canales configurados respondieron con un "
-"estado 2xx y otros fallaron. Una respuesta 2xx significa que el endpoint "
-"aceptó la petición, no que una persona la haya leído."
+msgstr ""
+"Webhook de prueba: algunos canales configurados respondieron con un estado "
+"2xx y otros fallaron. Una respuesta 2xx significa que el endpoint aceptó la "
+"petición, no que una persona la haya leído."
 
 #: src/Admin/SecurityHeadersAdmin.php:325
 msgid "The Apache snippet requires mod_headers to be enabled."
 msgstr "El fragmento de Apache requiere que mod_headers esté activado."
 
-#: src/Admin/FileEditorAdmin.php:144
+#: src/Admin/FileEditorAdmin.php:138
 msgid "The Cerrojo file-editor preference was already in the requested state."
 msgstr ""
 "La preferencia de Cerrojo para el editor de archivos ya estaba en el estado "
 "solicitado."
 
-#: src/Admin/FileEditorAdmin.php:143
+#: src/Admin/FileEditorAdmin.php:137
 msgid "The Cerrojo file-editor preference was updated."
 msgstr "La preferencia de Cerrojo para el editor de archivos se actualizó."
 
@@ -2418,6 +2569,10 @@ msgstr ""
 #: src/Admin/RestExposurePanel.php:325
 msgid "The REST surface baseline was cleared."
 msgstr "Se borró la línea base de la superficie de REST."
+
+#: src/Cli/CerrojoCli.php:173
+msgid "The Site Health reports could not be read."
+msgstr "No se pudieron leer los informes de Site Health."
 
 #: src/Admin/RestRouteControlsAdmin.php:165
 msgid ""
@@ -2461,6 +2616,10 @@ msgstr ""
 "La dimensión de dirección se aplica en esta petición. La dirección en sí "
 "nunca se muestra."
 
+#: src/Cli/CerrojoCli.php:304
+msgid "The baseline could not be captured."
+msgstr "No se pudo capturar la línea base."
+
 #: src/Admin/FileIntegrityAdmin.php:753
 msgid "The baseline could not be stored. No baseline was changed."
 msgstr "No se pudo almacenar la línea base. No se cambió ninguna línea base."
@@ -2475,29 +2634,32 @@ msgstr ""
 "registradas del total medido, así que las claves por encima de ese límite "
 "faltan en cada comparación. Total registrado:"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:333
+#: src/Admin/OutdatedSoftwareAdmin.php:334
 msgid "The check completed and its outcome is recorded below."
 msgstr "La comprobación se completó y su resultado queda registrado abajo."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:335
+#: src/Admin/OutdatedSoftwareAdmin.php:336
 msgid ""
 "The check could not classify the core version or any installed item. Nothing "
 "is reported as up to date."
-msgstr "La comprobación no pudo clasificar la versión del núcleo ni ningún "
-"elemento instalado. No se informa nada como actualizado."
+msgstr ""
+"La comprobación no pudo clasificar la versión del núcleo ni ningún elemento "
+"instalado. No se informa nada como actualizado."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:336
+#: src/Admin/OutdatedSoftwareAdmin.php:337
 msgid ""
 "The check did not complete and nothing was recorded. No change was made."
-msgstr "La comprobación no se completó y no se registró nada. No se "
-"realizó ningún cambio."
+msgstr ""
+"La comprobación no se completó y no se registró nada. No se realizó ningún "
+"cambio."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:334
+#: src/Admin/OutdatedSoftwareAdmin.php:335
 msgid ""
 "The check ran but some items could not be classified and are reported as "
 "unknown."
-msgstr "La comprobación se ejecutó pero algunos elementos no se pudieron "
-"clasificar y se informan como desconocidos."
+msgstr ""
+"La comprobación se ejecutó pero algunos elementos no se pudieron clasificar "
+"y se informan como desconocidos."
 
 #: src/Admin/CoreIntegrityAdmin.php:355
 msgid ""
@@ -2573,14 +2735,14 @@ msgstr ""
 "almacenada. En este registro no hay cambios que todavía exijan una alerta; "
 "eso por sí solo no es prueba de que el sitio siga limpio."
 
-#: src/Admin/FileEditorAdmin.php:121
+#: src/Admin/FileEditorAdmin.php:114
 msgid ""
 "The file editor is available. Cerrojo does not currently manage the lock."
 msgstr ""
 "El editor de archivos está disponible. Cerrojo no gestiona el bloqueo por "
 "ahora."
 
-#: src/Admin/FileEditorAdmin.php:101
+#: src/Admin/FileEditorAdmin.php:94
 msgid ""
 "The file editor is currently %s because DISALLOW_FILE_EDIT is defined "
 "outside Cerrojo. Cerrojo will not override or remove that value."
@@ -2588,9 +2750,13 @@ msgstr ""
 "El editor de archivos está actualmente %s porque DISALLOW_FILE_EDIT está "
 "definido fuera de Cerrojo. Cerrojo no sobrescribirá ni eliminará ese valor."
 
-#: src/Admin/FileEditorAdmin.php:120
+#: src/Admin/FileEditorAdmin.php:113
 msgid "The file editor is disabled by Cerrojo for this request."
 msgstr "El editor de archivos está desactivado por Cerrojo para esta petición."
+
+#: src/Cli/CerrojoCli.php:290
+msgid "The file scan did not return a usable capture."
+msgstr "El escaneo de archivos no devolvió una captura utilizable."
 
 #: src/Admin/FileIntegrityAdmin.php:388
 msgid ""
@@ -2643,9 +2809,9 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:176
 #: src/Admin/CoreIntegrityAdmin.php:358
 #: src/Admin/CriticalSettingsAlertAdmin.php:184
-#: src/Admin/FileEditorAdmin.php:148 src/Admin/FileIntegrityAdmin.php:764
-#: src/Admin/LoginProtectionAdmin.php:226
-#: src/Admin/OutdatedSoftwareAdmin.php:338
+#: src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764
+#: src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:270
+#: src/Admin/OutdatedSoftwareAdmin.php:339
 #: src/Admin/PluginActivityAlertAdmin.php:174
 #: src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281
 #: src/Admin/SecurityHeadersAdmin.php:731
@@ -2662,7 +2828,8 @@ msgstr "La petición debe usar POST. No se realizó ningún cambio."
 #: src/Admin/AdministratorAccountAlertAdmin.php:175
 #: src/Admin/CoreIntegrityAdmin.php:357
 #: src/Admin/CriticalSettingsAlertAdmin.php:183
-#: src/Admin/FileIntegrityAdmin.php:763 src/Admin/OutdatedSoftwareAdmin.php:337
+#: src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:269
+#: src/Admin/OutdatedSoftwareAdmin.php:338
 #: src/Admin/PluginActivityAlertAdmin.php:173
 #: src/Admin/WebhookChannelsAdmin.php:197
 msgid "The request was malformed or did not use POST. No change was made."
@@ -2716,7 +2883,7 @@ msgstr ""
 "El objetivo o comando de alerta de cuenta de administrador solicitado no "
 "está admitido. No se realizó ningún cambio."
 
-#: src/Admin/FileEditorAdmin.php:149 src/Admin/SecurityHeadersAdmin.php:732
+#: src/Admin/FileEditorAdmin.php:142 src/Admin/SecurityHeadersAdmin.php:732
 msgid "The requested command is not supported. No change was made."
 msgstr "El comando solicitado no está admitido. No se realizó ningún cambio."
 
@@ -2734,11 +2901,18 @@ msgstr ""
 "El comando de integridad de archivos solicitado no está admitido. No se "
 "realizó ningún cambio."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:339
+#: src/Admin/OnboardingAdmin.php:271
+msgid "The requested onboarding command is not supported. No change was made."
+msgstr ""
+"El comando de configuración inicial solicitado no está admitido. No "
+"se realizó ningún cambio."
+
+#: src/Admin/OutdatedSoftwareAdmin.php:340
 msgid ""
 "The requested outdated software command is not supported. No change was made."
-msgstr "La orden de software desactualizado solicitada no está admitida. No "
-"se realizó ningún cambio."
+msgstr ""
+"La orden de software desactualizado solicitada no está admitida. No se "
+"realizó ningún cambio."
 
 #: src/Admin/PluginActivityAlertAdmin.php:175
 msgid ""
@@ -2766,8 +2940,9 @@ msgstr ""
 msgid ""
 "The requested webhook channel target or command is not supported. No change "
 "was made."
-msgstr "El objetivo o comando de canales de webhook solicitado no está "
-"admitido. No se realizó ningún cambio."
+msgstr ""
+"El objetivo o comando de canales de webhook solicitado no está admitido. No "
+"se realizó ningún cambio."
 
 #: src/Admin/CoreIntegrityAdmin.php:266
 msgid ""
@@ -2792,24 +2967,40 @@ msgstr ""
 "en el manifiesto, y el recorrido cubre todo el manifiesto solo cuando el "
 "cursor llega al final."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:288
+#: src/Admin/OutdatedSoftwareAdmin.php:289
 msgid ""
 "The run compared the installed core, plugins and themes with the latest "
 "versions published on WordPress.org. A plugin or theme that is not outdated "
 "here is not proof that it is safe: this is not a vulnerability feed."
-msgstr "La ejecución comparó el núcleo, los plugins y los temas instalados "
-"con las últimas versiones publicadas en WordPress.org. Que un plugin o tema "
-"no figure aquí como desactualizado no es prueba de que sea seguro: esto no "
-"es un feed de vulnerabilidades."
+msgstr ""
+"La ejecución comparó el núcleo, los plugins y los temas instalados con las "
+"últimas versiones publicadas en WordPress.org. Que un plugin o tema no "
+"figure aquí como desactualizado no es prueba de que sea seguro: esto no es "
+"un feed de vulnerabilidades."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:290
+#: src/Admin/OutdatedSoftwareAdmin.php:291
 msgid ""
 "The run could not classify the site: the WordPress.org core version check "
 "failed or no installed item could be classified. Nothing is reported as up "
 "to date on this run."
-msgstr "La ejecución no pudo clasificar el sitio: la comprobación de la "
-"versión del núcleo en WordPress.org falló o no se pudo clasificar ningún "
-"elemento instalado. No se informa nada como actualizado en esta ejecución."
+msgstr ""
+"La ejecución no pudo clasificar el sitio: la comprobación de la versión del "
+"núcleo en WordPress.org falló o no se pudo clasificar ningún elemento "
+"instalado. No se informa nada como actualizado en esta ejecución."
+
+#: src/Admin/FileEditorAdmin.php:116
+msgid ""
+"The runtime DISALLOW_FILE_EDIT definition is global to the whole "
+"installation, so on a network it applies to every site. Without an external "
+"definition in wp-config.php it disappears when the plugin is disabled or "
+"deleted. Because the Cerrojo preference is stored per site, enabling it on "
+"another site changes nothing on this one."
+msgstr ""
+"La definición en tiempo de ejecución de DISALLOW_FILE_EDIT es global "
+"para toda la instalación, por lo que en una red se aplica a todos los "
+"sitios. Sin una definición externa en wp-config.php, desaparece cuando "
+"el plugin se desactiva o se elimina. Como la preferencia de Cerrojo se "
+"almacena por sitio, activarla en otro sitio no cambia nada en este."
 
 #: src/Admin/FileIntegrityAdmin.php:445
 msgid "The scan could not run, so no comparison happened."
@@ -2824,6 +3015,10 @@ msgstr ""
 "El escaneo no devolvió un resultado utilizable o no encontró ningún archivo "
 "vigilado, así que no se escribió ninguna línea base. No se hizo ningún "
 "cambio."
+
+#: src/Cli/CerrojoCli.php:323 src/Cli/CerrojoCli.php:337
+msgid "The security header policy could not be read."
+msgstr "No se pudo leer la política de cabeceras de seguridad."
 
 #: src/Admin/SecurityHeadersAdmin.php:728
 msgid ""
@@ -2873,6 +3068,29 @@ msgstr ""
 "espera que el siguiente pase de hashing vuelva a hashear todos los archivos "
 "vigilados."
 
+#: src/Admin/OnboardingAdmin.php:155
+msgid ""
+"The suggested safe configuration only turns on reversible controls: the "
+"WordPress file editor lock, Login Protection, XML-RPC Pingback Protection "
+"and the HTTP security header baseline. Each one can be turned off again from "
+"its own panel or with the global rollback. Alert delivery tools, webhook "
+"channels, REST route blocking and the file change tripwire are left to the "
+"administrator: they need recipients, endpoints or rules only you can decide."
+msgstr ""
+"La configuración segura sugerida solo activa controles reversibles: el "
+"bloqueo del editor de archivos de WordPress, la Protección de inicio "
+"de sesión, la Protección de pingback de XML-RPC y la línea base de "
+"cabeceras de seguridad HTTP. Cada uno se puede desactivar de nuevo "
+"desde su propio panel o con la reversión global. Las herramientas de "
+"envío de alertas, los canales de webhook, el bloqueo de rutas REST y "
+"la alarma de cambios de archivos quedan a decisión del administrador: "
+"necesitan destinatarios, puntos de conexión o reglas que solo tú "
+"puedes decidir."
+
+#: src/Cli/CerrojoCli.php:216 src/Cli/CerrojoCli.php:222
+msgid "The tripwire cycle could not be completed."
+msgstr "No se pudo completar el ciclo de la alarma de cambios."
+
 #: src/Admin/LoginProtectionAdmin.php:222
 msgid ""
 "The trusted proxy list was rejected. Every entry must be a valid IPv4 "
@@ -2907,6 +3125,10 @@ msgstr ""
 "La petición de verificación no llegó al sitio. El error de transporte se "
 "muestra abajo y no se pudo observar ninguna cabecera."
 
+#: src/Cli/CerrojoCli.php:365
+msgid "The verification request did not reach the site: %s"
+msgstr "La petición de verificación no llegó al sitio: %s"
+
 #: src/Admin/SecurityHeadersAdmin.php:741
 msgid ""
 "The verification request ran, but WordPress could not store the result. No "
@@ -2914,6 +3136,10 @@ msgid ""
 msgstr ""
 "La petición de verificación se ejecutó, pero WordPress no pudo guardar el "
 "resultado. No se muestra ningún resultado de verificación abajo."
+
+#: src/Cli/CerrojoCli.php:351 src/Cli/CerrojoCli.php:357
+msgid "The verification request returned an unusable result."
+msgstr "La petición de verificación devolvió un resultado no utilizable."
 
 #: src/Admin/CoreIntegrityAdmin.php:353
 msgid "The verification run completed and its outcome is recorded below."
@@ -2945,7 +3171,7 @@ msgstr "La configuración de canales de webhook no es válida."
 msgid "The webhook channel could not build a request."
 msgstr "El canal de webhook no pudo construir una petición."
 
-#: src/Admin/OutdatedSoftwareAdmin.php:249
+#: src/Admin/OutdatedSoftwareAdmin.php:250
 msgid "Theme"
 msgstr "Tema"
 
@@ -3049,7 +3275,8 @@ msgid ""
 "This opt-in, per-site tool delivers alert-tool events and tripwire findings "
 "to Slack, Discord, Telegram and a generic JSON endpoint you configure. No "
 "endpoint or credential is preconfigured."
-msgstr "Esta herramienta opcional, por sitio, entrega los eventos de las "
+msgstr ""
+"Esta herramienta opcional, por sitio, entrega los eventos de las "
 "herramientas de alerta y los hallazgos de la alarma de cambios a Slack, "
 "Discord, Telegram y a un endpoint JSON genérico que configures. No hay "
 "ningún endpoint ni credencial preconfigurados."
@@ -3113,18 +3340,6 @@ msgstr ""
 "Nunca invoca las devoluciones de llamada de permisos ni de endpoints y no "
 "extrae ninguna conclusión de seguridad ni de autorización."
 
-#: src/Admin/FileEditorAdmin.php:145
-msgid "This tool is unavailable on multisite."
-msgstr "Esta herramienta no está disponible en multisitio."
-
-#: src/Admin/FileEditorAdmin.php:91
-msgid ""
-"This tool is unavailable on multisite. Cerrojo does not change the network "
-"file-editor policy."
-msgstr ""
-"Esta herramienta no está disponible en multisitio. Cerrojo no cambia la "
-"política del editor de archivos de la red."
-
 #: src/Admin/LoginProtectionAdmin.php:210
 msgid "Throttled attempts"
 msgstr "Intentos limitados"
@@ -3139,9 +3354,13 @@ msgstr "Fecha y hora: %s"
 msgid "Tool: %s"
 msgstr "Herramienta: %s"
 
-#: src/Admin/SecurityDashboard.php:175
+#: src/Admin/SecurityDashboard.php:178
 msgid "Total diagnostics"
 msgstr "Diagnósticos totales"
+
+#: src/Cli/CerrojoCli.php:192
+msgid "Total reports: %d"
+msgstr "Total de informes: %d"
 
 #: src/Admin/SecurityHeadersAdmin.php:389
 msgid "Transport error: %s"
@@ -3151,6 +3370,12 @@ msgstr "Error de transporte: %s"
 msgid "Transport/content upgrade"
 msgstr "Actualización de transporte/contenido"
 
+#: src/Cli/CerrojoCli.php:208
+msgid "Tripwire alerting is disabled; nothing was run."
+msgstr ""
+"Las alertas de la alarma de cambios están desactivadas; no se ejecutó "
+"nada."
+
 #: src/Admin/LoginProtectionAdmin.php:187
 msgid "Trusted proxies"
 msgstr "Proxys de confianza"
@@ -3158,6 +3383,16 @@ msgstr "Proxys de confianza"
 #: src/Admin/LoginProtectionAdmin.php:190
 msgid "Trusted proxy addresses or ranges (one per line):"
 msgstr "Direcciones o rangos de proxys de confianza (uno por línea):"
+
+#: src/Admin/OnboardingAdmin.php:188
+msgid ""
+"Turns on only the suggested controls above that are still disabled; controls "
+"that are already enabled are left as they are. Nothing outside the suggested "
+"set is changed."
+msgstr ""
+"Activa solo los controles sugeridos anteriores que aún están "
+"desactivados; los controles que ya están activados se dejan como "
+"están. No se cambia nada fuera del conjunto sugerido."
 
 #: src/Admin/CriticalSettingsAlertAdmin.php:127
 msgid "URL Change Alert settings"
@@ -3192,7 +3427,7 @@ msgstr "Alertas de cambio de URL"
 msgid "Unavailable"
 msgstr "No disponible"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:189
+#: src/Admin/OutdatedSoftwareAdmin.php:190
 msgid "Unknown"
 msgstr "Desconocido"
 
@@ -3238,7 +3473,7 @@ msgstr "Verificar lo que el sitio envía realmente"
 msgid "Version: %s"
 msgstr "Versión: %s"
 
-#: src/Admin/SecurityDashboard.php:114
+#: src/Admin/SecurityDashboard.php:116
 msgid ""
 "Watch the selected WordPress code surfaces for additions, removals and "
 "changes against a stored baseline, and compare WordPress core files against "
@@ -3267,8 +3502,9 @@ msgstr "Los ajustes de canales de webhook ya estaban en el estado solicitado."
 msgid ""
 "Webhook channel settings were saved. Saving replaces the whole list; "
 "configured endpoints and tokens are counted per type and are never displayed."
-msgstr "Los ajustes de canales de webhook se guardaron. Guardar reemplaza toda "
-"la lista; los endpoints y tokens configurados se cuentan por tipo y nunca se "
+msgstr ""
+"Los ajustes de canales de webhook se guardaron. Guardar reemplaza toda la "
+"lista; los endpoints y tokens configurados se cuentan por tipo y nunca se "
 "muestran."
 
 #: src/Admin/WebhookChannelsAdmin.php:139
@@ -3279,8 +3515,9 @@ msgstr "Canales de webhook"
 msgid ""
 "Webhook channels are disabled, so no test message was sent. Nothing is sent "
 "while disabled."
-msgstr "Los canales de webhook están desactivados, así que no se envió "
-"ningún mensaje de prueba. No se envía nada mientras estén desactivados."
+msgstr ""
+"Los canales de webhook están desactivados, así que no se envió ningún "
+"mensaje de prueba. No se envía nada mientras estén desactivados."
 
 #: src/Security/WebhookSender.php:236
 msgid "Webhook request failed."
@@ -3295,7 +3532,7 @@ msgstr "Error de transporte del webhook."
 msgid "What this comparison covers and what it does not"
 msgstr "Qué cubre esta comparación y qué no"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:319
+#: src/Admin/OutdatedSoftwareAdmin.php:320
 msgid "What this report covers and what it does not"
 msgstr "Qué cubre este informe y qué no"
 
@@ -3312,7 +3549,7 @@ msgstr ""
 msgid "WordPress core checksum verification"
 msgstr "Verificación de sumas de comprobación del núcleo de WordPress"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:215
+#: src/Admin/OutdatedSoftwareAdmin.php:216
 msgid "WordPress core:"
 msgstr "Núcleo de WordPress:"
 
@@ -3332,7 +3569,7 @@ msgstr ""
 "WordPress no pudo guardar y verificar las reglas de rutas REST. El estado "
 "mostrado es el autoritativo."
 
-#: src/Admin/FileEditorAdmin.php:147
+#: src/Admin/FileEditorAdmin.php:140
 msgid "WordPress could not save the Cerrojo file-editor preference."
 msgstr ""
 "WordPress no pudo guardar la preferencia del editor de archivos de Cerrojo."
@@ -3387,8 +3624,9 @@ msgstr ""
 msgid ""
 "WordPress could not save the webhook channel settings. The prior state may "
 "remain."
-msgstr "WordPress no pudo guardar los ajustes de canales de webhook. Puede que "
-"el estado anterior permanezca."
+msgstr ""
+"WordPress no pudo guardar los ajustes de canales de webhook. Puede que el "
+"estado anterior permanezca."
 
 #: src/Admin/RestExposurePanel.php:327
 msgid ""
@@ -3405,7 +3643,7 @@ msgstr ""
 "WordPress no guardó todos los cambios de este guardado. Todo ajuste que no "
 "se pudo guardar conserva su valor anterior."
 
-#: src/Admin/FileEditorAdmin.php:87
+#: src/Admin/FileEditorAdmin.php:87 src/Security/OnboardingPolicy.php:108
 msgid "WordPress file editor lock"
 msgstr "Bloqueo del editor de archivos de WordPress"
 
@@ -3413,7 +3651,7 @@ msgstr "Bloqueo del editor de archivos de WordPress"
 msgid "WordPress version recorded:"
 msgstr "Versión de WordPress registrada:"
 
-#: src/Admin/XmlRpcPingbackAdmin.php:91
+#: src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:118
 msgid "XML-RPC Pingback Protection"
 msgstr "Protección de pingback de XML-RPC"
 
@@ -3430,16 +3668,16 @@ msgstr "La protección de pingback de XML-RPC se ha actualizado."
 msgid "Yes"
 msgstr "Sí"
 
-#: src/Admin/SecurityDashboard.php:74
+#: src/Admin/SecurityDashboard.php:75
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr "No tienes permiso para gestionar Cerrojo Security Toolkit."
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:178
 #: src/Admin/CoreIntegrityAdmin.php:360
 #: src/Admin/CriticalSettingsAlertAdmin.php:186
-#: src/Admin/FileEditorAdmin.php:150 src/Admin/FileIntegrityAdmin.php:766
-#: src/Admin/LoginProtectionAdmin.php:228
-#: src/Admin/OutdatedSoftwareAdmin.php:340
+#: src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766
+#: src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:272
+#: src/Admin/OutdatedSoftwareAdmin.php:341
 #: src/Admin/PluginActivityAlertAdmin.php:176
 #: src/Admin/RestRouteControlsAdmin.php:283
 #: src/Admin/SecurityHeadersAdmin.php:742
@@ -3559,7 +3797,7 @@ msgstr "o"
 msgid "or CORP"
 msgstr "o CORP"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:210
+#: src/Admin/OutdatedSoftwareAdmin.php:211
 msgid "outdated"
 msgstr "desactualizado"
 
@@ -3615,14 +3853,18 @@ msgstr ""
 msgid "unavailable"
 msgstr "no disponible"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:202
-#: src/Admin/OutdatedSoftwareAdmin.php:205
-#: src/Admin/OutdatedSoftwareAdmin.php:208
-#: src/Admin/OutdatedSoftwareAdmin.php:251
+#: src/Admin/OutdatedSoftwareAdmin.php:203
+#: src/Admin/OutdatedSoftwareAdmin.php:206
+#: src/Admin/OutdatedSoftwareAdmin.php:209
+#: src/Admin/OutdatedSoftwareAdmin.php:252 src/Cli/CerrojoCli.php:229
 msgid "unknown"
 msgstr "desconocido"
 
-#: src/Admin/OutdatedSoftwareAdmin.php:212
+#: src/Cli/CerrojoCli.php:366
+msgid "unknown transport error"
+msgstr "error de transporte desconocido"
+
+#: src/Admin/OutdatedSoftwareAdmin.php:213
 msgid "up to date"
 msgstr "actualizado"
 
@@ -3637,4 +3879,3 @@ msgstr "antes"
 #: src/Admin/SecurityHeadersAdmin.php:196
 msgid "workflows."
 msgstr "flujos de trabajo."
-
