@@ -18,10 +18,11 @@ use Throwable;
  * as display text.
  *
  * The last automatic delivery outcome is kept inside the same option under
- * an optional bounded `last` key: notify() writes it best-effort, sendTest()
- * never does, enable/disable toggles keep it and replacing or clearing the
- * channel list drops it. A malformed or absent record reads as null and never
- * breaks state().
+ * an optional bounded `last` key: notify() writes it best-effort against a
+ * fresh re-read of the option after the delivery loop, sendTest() never does,
+ * enable/disable toggles keep it and replacing or clearing the channel list
+ * drops it. A malformed or absent record reads as null and never breaks
+ * state().
  */
 final class WebhookChannelsPolicy
 {
@@ -241,23 +242,32 @@ final class WebhookChannelsPolicy
 
         $outcome = $accepted === 0 ? 'failed' : ($failed > 0 ? 'partial' : 'sent');
         if ($recordLast) {
-            $this->recordLastDelivery($configuration, $state, $outcome, $accepted, $failed);
+            $this->recordLastDelivery($outcome, $accepted, $failed);
         }
 
         return $outcome;
     }
 
     /**
-     * Best-effort write of the bounded last automatic delivery record into
-     * the existing option. It never writes over a configuration that does not
-     * read back and never throws.
+     * Best-effort write of the bounded last automatic delivery record into the
+     * existing option. The option is re-read after the delivery loop and
+     * validated with the existing read path, so a configuration an
+     * administrator saved, toggled or cleared during the delivery window is
+     * preserved: only its optional `last` key is replaced. A fresh read that
+     * is malformed or absent, or a fresh state without an enabled non-empty
+     * channel list, is never written over, and nothing here ever throws.
      *
-     * @param array{state: array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>}, last: array{at: int, outcome: string, sent: int, failed: int}|null}|null $configuration
-     * @param array{schema: int, enabled: bool, channels: list<array{type: string, target: string, credential: string}>} $state
+     * @param string $outcome
      */
-    private function recordLastDelivery(?array $configuration, array $state, string $outcome, int $sent, int $failed): void
+    private function recordLastDelivery(string $outcome, int $sent, int $failed): void
     {
+        $configuration = $this->readConfiguration();
         if ($configuration === null) {
+            return;
+        }
+
+        $state = $configuration['state'];
+        if (! $state['enabled'] || $state['channels'] === []) {
             return;
         }
 
@@ -270,8 +280,7 @@ final class WebhookChannelsPolicy
             return;
         }
 
-        $next = $state;
-        $next['last'] = [
+        $state['last'] = [
             'at' => $at,
             'outcome' => $outcome,
             'sent' => $sent,
@@ -279,7 +288,7 @@ final class WebhookChannelsPolicy
         ];
 
         try {
-            ($this->writeOption)($next);
+            ($this->writeOption)($state);
         } catch (Throwable) {
             // The record is best effort: a failing write never changes the outcome.
         }

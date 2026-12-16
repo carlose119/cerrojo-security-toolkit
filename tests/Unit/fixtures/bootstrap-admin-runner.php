@@ -518,4 +518,5 @@ echo 'BASTION_STUB_OPTIONS=' . implode(',', array_keys($GLOBALS['bastion_stub_op
 echo 'BASTION_STUB_OPTION_WRITES=' . $GLOBALS['bastion_stub_option_writes'] . "\n";
 echo 'BASTION_STUB_SCHEDULED=' . json_encode($GLOBALS['bastion_stub_scheduled']) . "\n";
 echo 'BASTION_STUB_CRON_CLEARED=' . json_encode($GLOBALS['bastion_stub_cron_cleared']) . "\n";
+echo 'BASTION_STUB_ACTIONS=' . implode(',', array_keys($GLOBALS['bastion_stub_actions'])) . "\n";
 echo bastion_rerender($_GET['tab']);

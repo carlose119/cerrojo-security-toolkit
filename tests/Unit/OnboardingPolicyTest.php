@@ -410,6 +410,19 @@ final class OnboardingPolicyTest extends TestCase
         );
     }
 
+    public function testTheSharedSuccessMapIsTheClosedSetOfKnownSuccessCodes(): void
+    {
+        self::assertSame(
+            ['updated', 'enabled', 'disabled', 'saved', 'cleared', 'reset', 'unchanged'],
+            array_keys(OnboardingPolicy::SUCCESS_CODES),
+            'The map is shared with the admin panel and lists every code a policy reports for a success.',
+        );
+
+        foreach (['write_failed', 'unavailable', 'external_conflict', 'invalid_recipients', 'invalid_channels', 'surfaces_required', ''] as $notSuccess) {
+            self::assertArrayNotHasKey($notSuccess, OnboardingPolicy::SUCCESS_CODES, $notSuccess . ' is a failure code.');
+        }
+    }
+
     public function testDefaultConstructionWithoutWordPressReportsUnavailableInsteadOfThrowing(): void
     {
         self::assertFalse(

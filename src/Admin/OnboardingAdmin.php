@@ -145,7 +145,7 @@ final class OnboardingAdmin
             (int) ($result['unchanged'] ?? 0),
             $failed,
         );
-        $failedKeys = self::failedKeys($result);
+        $failedKeys = self::failedKeys($result, $command);
         if ($failed > 0 && $failedKeys !== []) {
             $token .= '_' . implode('-', $failedKeys);
         }
@@ -154,21 +154,29 @@ final class OnboardingAdmin
     }
 
     /**
+     * The keys of the operations the run reports as failed. Apply validates
+     * its keys against the suggested set; rollback against every control the
+     * plugin owns. The success classification comes from the policy's shared
+     * closed map of known success codes, so an unknown code is a failure in
+     * both layers.
+     *
      * @param array<string, mixed> $result
+     * @param string $command
      * @return list<string>
      */
-    private static function failedKeys(array $result): array
+    private static function failedKeys(array $result, string $command): array
     {
+        $allowedKeys = $command === 'apply' ? self::APPLY_KEYS : self::ROLLBACK_KEYS;
         $results = is_array($result['results'] ?? null) ? $result['results'] : [];
         $failed = [];
         foreach ($results as $key => $code) {
             if (! is_string($key) || ! is_string($code)) {
                 continue;
             }
-            if (in_array($code, ['updated', 'enabled', 'disabled', 'saved', 'unchanged'], true)) {
+            if (isset(OnboardingPolicy::SUCCESS_CODES[$code])) {
                 continue;
             }
-            if (! in_array($key, self::ROLLBACK_KEYS, true)) {
+            if (! in_array($key, $allowedKeys, true)) {
                 continue;
             }
             $failed[] = $key;

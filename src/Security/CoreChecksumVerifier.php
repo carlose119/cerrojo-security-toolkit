@@ -33,11 +33,14 @@ use Throwable;
  * compares a single local file, and both keep the stored cursor and the
  * accumulated findings of the pass untouched.
  *
- * A transient lock (`bastion_security_wp_core_integrity_lock`, held for
- * LOCK_SECONDS) keeps two runs from overlapping: a run that finds the lock
- * already taken returns STATUS_BUSY without fetching a manifest, probing a
- * file or writing the state option, and any acquired lock is released when
- * the run ends, failure paths included.
+ * An option-based lock (`bastion_security_wp_core_integrity_lock`) keeps two
+ * runs from overlapping: a run that finds the lock held returns STATUS_BUSY
+ * without fetching a manifest, probing a file or writing the state option,
+ * and the lock is released only by the run that took it — the release deletes
+ * the option only while it still holds that run's own ownership token. A run
+ * that cannot take the lock re-reads it: a non-empty value is another run's
+ * lock (STATUS_BUSY), an empty one means the run could not be recorded
+ * (STATUS_NOT_RECORDED). No run outcome but the stored state is ever written.
  */
 final class CoreChecksumVerifier
 {
@@ -53,16 +56,16 @@ final class CoreChecksumVerifier
     public const MAX_FILE_BYTES = 8388608;
     /** Each stored list is bounded; the category total keeps the real count. */
     public const MAX_LIST_ENTRIES = 50;
-    /** The transient that keeps two verification runs from overlapping. */
-    public const LOCK_TRANSIENT = 'bastion_security_wp_core_integrity_lock';
-    /** How long one run may hold the lock. */
-    public const LOCK_SECONDS = 120;
+    /** The option-based lock that keeps two verification runs from overlapping. */
+    public const LOCK_OPTION = 'bastion_security_wp_core_integrity_lock';
 
     public const STATUS_CHECKED = 'checked';
     public const STATUS_MANIFEST_UNAVAILABLE = 'manifest_unavailable';
     public const STATUS_MANIFEST_INVALID = 'manifest_invalid';
     /** Returned when another run holds the lock; never stored. */
     public const STATUS_BUSY = 'busy';
+    /** Returned when the lock could not be taken while the lock option reads back empty; never stored. */
+    public const STATUS_NOT_RECORDED = 'not_recorded';
 
     /** The stored key order of the state; any other shape is not this schema. */
     private const STATE_KEYS = [
@@ -97,9 +100,9 @@ final class CoreChecksumVerifier
     private Closure $readOption;
     private Closure $writeOption;
     private Closure $pluginVersion;
-    private Closure $lockGet;
-    private Closure $lockSet;
-    private Closure $lockDelete;
+    private Closure $lockAcquire;
+    private Closure $lockRead;
+    private Closure $lockRelease;
 
     public function __construct(
         ?callable $http = null,
@@ -113,9 +116,9 @@ final class CoreChecksumVerifier
         ?callable $readOption = null,
         ?callable $writeOption = null,
         ?callable $pluginVersion = null,
-        ?callable $lockGet = null,
-        ?callable $lockSet = null,
-        ?callable $lockDelete = null,
+        ?callable $lockAcquire = null,
+        ?callable $lockRead = null,
+        ?callable $lockRelease = null,
     ) {
         $this->http = Closure::fromCallable($http ?? static fn (string $url, array $args): mixed => \function_exists('wp_remote_get') ? \wp_remote_get($url, $args) : null);
         $this->version = Closure::fromCallable($version ?? static fn (): string => \function_exists('get_bloginfo') ? (string) \get_bloginfo('version') : '');
@@ -136,11 +139,11 @@ final class CoreChecksumVerifier
 
             return is_array($data) && is_string($data['Version'] ?? null) ? $data['Version'] : '';
         });
-        // Without the transient API (no WordPress runtime) there is no shared
+        // Without the option API (no WordPress runtime) there is no shared
         // lock to take: the run proceeds without one instead of locking out.
-        $this->lockGet = Closure::fromCallable($lockGet ?? static fn (): mixed => \function_exists('get_transient') ? \get_transient(self::LOCK_TRANSIENT) : false);
-        $this->lockSet = Closure::fromCallable($lockSet ?? static fn (mixed $value, int $ttl): bool => \function_exists('set_transient') ? (bool) \set_transient(self::LOCK_TRANSIENT, $value, $ttl) : true);
-        $this->lockDelete = Closure::fromCallable($lockDelete ?? static fn (): bool => \function_exists('delete_transient') ? (bool) \delete_transient(self::LOCK_TRANSIENT) : true);
+        $this->lockAcquire = Closure::fromCallable($lockAcquire ?? static fn (string $name, string $token): bool => \function_exists('add_option') ? (bool) \add_option($name, $token, '', false) : true);
+        $this->lockRead = Closure::fromCallable($lockRead ?? static fn (string $name): mixed => \function_exists('get_option') ? \get_option($name) : false);
+        $this->lockRelease = Closure::fromCallable($lockRelease ?? static fn (string $name, string $token): bool => \function_exists('get_option') && \function_exists('delete_option') && \get_option($name) === $token ? (bool) \delete_option($name) : false);
     }
 
     /**
@@ -162,56 +165,104 @@ final class CoreChecksumVerifier
 
     /**
      * One bounded verification run over the official manifest, guarded by the
-     * transient lock. A run that finds the lock taken (or cannot take it)
-     * returns STATUS_BUSY without fetching, probing or writing anything; an
-     * acquired lock is always released when the run ends.
+     * option-based lock with ownership. A run that finds the lock held (or
+     * cannot confirm a failed acquisition against an empty lock) returns
+     * STATUS_BUSY or STATUS_NOT_RECORDED without fetching, probing or writing
+     * anything; an acquired lock is always released when the run ends, and the
+     * release only deletes the option while it still holds this run's token.
      *
      * @return array{schema?: int, status: string}
      */
     public function run(): array
     {
-        if (! $this->acquireLock()) {
+        try {
+            $held = ($this->lockRead)(self::LOCK_OPTION);
+        } catch (Throwable) {
+            $held = null;
+        }
+
+        if ($held !== false && $held !== null && $held !== '') {
             return ['status' => self::STATUS_BUSY];
+        }
+
+        $token = $this->newToken();
+        if ($token === null || ! $this->acquireLock($token)) {
+            return $this->busyOrNotRecorded();
         }
 
         try {
             return $this->runLocked();
         } finally {
-            $this->releaseLock();
+            $this->releaseLock($token);
+        }
+    }
+
+    /** A fresh ownership token for one run, or null when it cannot be generated. */
+    private function newToken(): ?string
+    {
+        try {
+            $token = \bin2hex(\random_bytes(16));
+        } catch (Throwable) {
+            return null;
+        }
+
+        return is_string($token) && $token !== '' ? $token : null;
+    }
+
+    /**
+     * Re-read the lock after a failed acquisition: a non-empty string means
+     * another run holds it (busy); anything else means the run could not be
+     * recorded, so it reports that instead of claiming a completed pass.
+     *
+     * @return array{status: string}
+     */
+    private function busyOrNotRecorded(): array
+    {
+        try {
+            $held = ($this->lockRead)(self::LOCK_OPTION);
+        } catch (Throwable) {
+            $held = null;
+        }
+
+        if (is_string($held) && $held !== '') {
+            return ['status' => self::STATUS_BUSY];
+        }
+
+        return ['status' => self::STATUS_NOT_RECORDED];
+    }
+
+    /**
+     * Take the option lock for this run with an ownership token. A throwing
+     * seam or an acquisition that returns false or throws means this run must
+     * not proceed.
+     */
+    private function acquireLock(?string $token): bool
+    {
+        if ($token === null) {
+            return false;
+        }
+
+        try {
+            return (bool) ($this->lockAcquire)(self::LOCK_OPTION, $token);
+        } catch (Throwable) {
+            return false;
         }
     }
 
     /**
-     * Take the transient lock for this run. A lock already held, a throwing
-     * read seam or an acquisition that returns false or throws all mean this
-     * run must not proceed.
+     * Release the lock after a run, whatever its outcome. The release seam
+     * deletes the option only while it still holds this run's own token, so a
+     * lock taken over by a later run is left untouched.
+     *
+     * @param string $token
      */
-    private function acquireLock(): bool
+    private function releaseLock(string $token): void
     {
         try {
-            $held = ($this->lockGet)();
+            ($this->lockRelease)(self::LOCK_OPTION, $token);
         } catch (Throwable) {
-            return false;
-        }
-
-        if ($held !== false && $held !== null && $held !== '') {
-            return false;
-        }
-
-        try {
-            return (bool) ($this->lockSet)('1', self::LOCK_SECONDS);
-        } catch (Throwable) {
-            return false;
-        }
-    }
-
-    /** Release the lock after a run, whatever its outcome. */
-    private function releaseLock(): void
-    {
-        try {
-            ($this->lockDelete)();
-        } catch (Throwable) {
-            // The transient expires on its own within LOCK_SECONDS.
+            // The release fails closed; the ownership check never deletes
+            // another run's token.
         }
     }
 

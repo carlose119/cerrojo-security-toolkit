@@ -554,6 +554,114 @@ final class WebhookChannelsPolicyTest extends TestCase
         self::assertNull($clear['policy']->lastDelivery());
     }
 
+    public function testAConfigurationSavedDuringDeliveryIsPreservedWithTheLastRecordAttached(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $fresh = [
+            'schema' => 1,
+            'enabled' => true,
+            'channels' => [
+                ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+                ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+            ],
+        ];
+        $h = $this->racePolicy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            $fresh,
+        );
+
+        self::assertSame('sent', $h['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(
+            ['schema', 'enabled', 'channels', 'last'],
+            array_keys($h['option']),
+            'The write carries the fresh configuration with the last record attached.'
+        );
+        self::assertSame($fresh['channels'], $h['option']['channels'], 'The channels an administrator saved during the delivery window are preserved.');
+        self::assertTrue($h['option']['enabled']);
+        self::assertSame(
+            ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0],
+            $h['option']['last'],
+        );
+        self::assertSame(1, $h['writes']);
+        self::assertSame($h['option']['last'], $h['policy']->lastDelivery());
+    }
+
+    public function testAFreshClearedOrDisabledConfigurationDuringDeliverySkipsTheLastRecordWrite(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $freshStates = [
+            'disabled during delivery' => ['schema' => 1, 'enabled' => false, 'channels' => $channels],
+            'cleared during delivery' => ['schema' => 1, 'enabled' => false, 'channels' => []],
+            'channels emptied during delivery' => ['schema' => 1, 'enabled' => true, 'channels' => []],
+        ];
+
+        foreach ($freshStates as $label => $fresh) {
+            $h = $this->racePolicy(['schema' => 1, 'enabled' => true, 'channels' => $channels], $fresh);
+
+            self::assertSame('sent', $h['policy']->notify('plugin_activity', 'hello'), $label . ' still delivers over the pre-delivery channels.');
+            self::assertSame(0, $h['writes'], $label . ': the record write is skipped.');
+            self::assertSame($fresh, $h['option'], $label . ': the fresh configuration is left untouched.');
+            self::assertNull($h['policy']->lastDelivery(), $label . ': no last record.');
+        }
+    }
+
+    public function testAFreshMalformedConfigurationDuringDeliverySkipsTheLastRecordWriteWithoutThrowing(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        foreach ([
+            'a string' => 'garbage',
+            'wrong schema' => ['schema' => 2, 'enabled' => true, 'channels' => $channels],
+            'enabled as string' => ['schema' => 1, 'enabled' => 'yes', 'channels' => $channels],
+        ] as $label => $fresh) {
+            $h = $this->racePolicy(['schema' => 1, 'enabled' => true, 'channels' => $channels], $fresh);
+
+            self::assertSame('sent', $h['policy']->notify('plugin_activity', 'hello'), $label);
+            self::assertSame(0, $h['writes'], $label . ': no write happens over a malformed fresh read.');
+            self::assertSame($fresh, $h['option'], $label . ': the malformed value is left untouched.');
+            self::assertNull($h['policy']->lastDelivery(), $label . ': reads as absent.');
+        }
+    }
+
+    /**
+     * A harness whose option is mutated by a concurrent administrator save in
+     * the middle of the delivery window: the first HTTP request stores the
+     * given fresh configuration while the delivery loop is still running.
+     *
+     * @param array<string, mixed> $option
+     * @param array<string, mixed>|string|null $freshOption
+     * @return array<string, mixed>
+     */
+    private function racePolicy(array $option, array|string|null $freshOption): array
+    {
+        $state = [
+            'option' => $option,
+            'writes' => 0,
+        ];
+        $policy = new WebhookChannelsPolicy(
+            static function () use (&$state): mixed {
+                return $state['option'];
+            },
+            static function (array $value) use (&$state): bool {
+                $state['writes']++;
+                $state['option'] = $value;
+
+                return true;
+            },
+            static function (string $url, array $args) use (&$state, $freshOption): mixed {
+                if ($freshOption !== null) {
+                    $state['option'] = $freshOption;
+                }
+
+                return ['response' => ['code' => 200]];
+            },
+            static fn (): string => 'https://example.test/',
+            static fn (): int => 1738500006,
+            static fn (): string => 'Example Site',
+        );
+
+        return ['policy' => $policy, 'option' => &$state['option'], 'writes' => &$state['writes']];
+    }
+
     /** @return array<string, mixed> */
     private function &policy(
         mixed $option = ['schema' => 1, 'enabled' => false, 'channels' => []],

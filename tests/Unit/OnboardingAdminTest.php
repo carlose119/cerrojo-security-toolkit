@@ -440,6 +440,42 @@ namespace BastionSecurityWP\Tests\Unit {
             }
         }
 
+        public function testFailedKeysValidatePerCommandAndClassifyThroughTheSharedSuccessMap(): void
+        {
+            $method = new \ReflectionMethod(OnboardingAdmin::class, 'failedKeys');
+            $method->setAccessible(true);
+
+            $results = [
+                'file_editor_lock' => 'write_failed',
+                'login_protection' => 'enabled',
+                'webhook_channels' => 'write_failed',
+                'rest_route_controls' => 'cleared',
+            ];
+
+            self::assertSame(
+                ['file_editor_lock'],
+                $method->invoke(null, ['results' => $results], 'apply'),
+                'An apply token can only name failures of the suggested set; webhook_channels never reaches it.'
+            );
+            self::assertSame(
+                ['file_editor_lock', 'webhook_channels'],
+                $method->invoke(null, ['results' => $results], 'rollback'),
+                'A rollback token names every failed control the plugin owns.'
+            );
+
+            $mixed = [
+                'file_editor_lock' => 'reset',
+                'login_protection' => 'unavailable',
+                'xmlrpc_pingback' => 'code-no-policy-returns-today',
+                'security_headers_baseline' => 'saved',
+            ];
+            self::assertSame(
+                ['login_protection', 'xmlrpc_pingback'],
+                $method->invoke(null, ['results' => $mixed], 'apply'),
+                'The shared closed map classifies codes: known successes are never failures, anything else is.'
+            );
+        }
+
         public function testApplyCommandAcceptsSanitizedStringNoncesAndRejectsMalformedTypes(): void
         {
             $admin = $this->admin();
