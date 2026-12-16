@@ -21,8 +21,9 @@ use Throwable;
  * against the latest published on WordPress.org only and is not a
  * vulnerability feed, an item whose answer is unusable is unknown and never up
  * to date, at most 25 plugins and 10 themes are queried per run with the rest
- * counted as skipped, each item is one HTTPS request from this server, results
- * are a snapshot at the stored date, and nothing is installed, updated or
+ * counted as skipped, a run stops querying after a total of 20 seconds so an
+ * unqueried item is unknown, each item is one HTTPS request from this server,
+ * results are a snapshot at the stored date, and nothing is installed, updated or
  * deleted.
  */
 final class OutdatedSoftwareAdmin
@@ -323,6 +324,7 @@ final class OutdatedSoftwareAdmin
         echo '<li>' . \esc_html__('A plugin or theme that is not found or whose answer is unusable is reported as unknown, never as up to date.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('At most 25 plugins and 10 themes are queried per run and the rest are counted as skipped.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Each item is one HTTPS request from this server, so a run makes one request for core plus one per queried plugin and theme.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A run stops querying after a total of 20 seconds; items not queried within that budget are reported as unknown, never as up to date.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Results are a snapshot at the stored date and are not refreshed until the next run.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Nothing is installed, updated or deleted.', 'cerrojo-security-toolkit') . '</li>';
         echo '</ul></div>';

@@ -363,6 +363,197 @@ final class WebhookChannelsPolicyTest extends TestCase
         self::assertSame('failed', $failed['policy']->sendTest());
     }
 
+    public function testNotifyRecordsTheLastAutomaticDeliveryOutcomeAndCounts(): void
+    {
+        $channels = [
+            ['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => ''],
+            ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+        ];
+
+        $partial = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static fn (string $url): array => ['response' => ['code' => str_contains($url, 'hooks.slack.com') ? 200 : 500]],
+        );
+
+        self::assertSame('partial', $partial['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(
+            ['at' => 1738500006, 'outcome' => 'partial', 'sent' => 1, 'failed' => 1],
+            $partial['policy']->lastDelivery()
+        );
+        self::assertSame(
+            ['schema', 'enabled', 'channels', 'last'],
+            array_keys($partial['option']),
+            'The last record lives inside the existing option under last.'
+        );
+        self::assertSame($partial['option']['last'], $partial['policy']->lastDelivery());
+        self::assertSame(
+            ['schema', 'enabled', 'channels'],
+            array_keys($partial['policy']->state()),
+            'The state shape is unchanged by the last record.'
+        );
+
+        $sent = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels]);
+        self::assertSame('sent', $sent['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(
+            ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 2, 'failed' => 0],
+            $sent['policy']->lastDelivery()
+        );
+
+        $failed = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static fn (): array => ['response' => ['code' => 500]],
+        );
+        self::assertSame('failed', $failed['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(
+            ['at' => 1738500006, 'outcome' => 'failed', 'sent' => 0, 'failed' => 2],
+            $failed['policy']->lastDelivery()
+        );
+    }
+
+    public function testNotifySharesOneTimeBudgetAcrossChannelsAndCountsTheRestFailed(): void
+    {
+        $channels = [
+            ['type' => 'json', 'target' => 'https://monitor.example.test/hook1', 'credential' => ''],
+            ['type' => 'json', 'target' => 'https://monitor.example.test/hook2', 'credential' => ''],
+            ['type' => 'json', 'target' => 'https://monitor.example.test/hook3', 'credential' => ''],
+        ];
+        $now = 1738500006;
+        $harness = $this->policy(
+            ['schema' => 1, 'enabled' => true, 'channels' => $channels],
+            responder: static function (string $url, array $args) use (&$now): array {
+                $now += 8;
+
+                return ['response' => ['code' => 200]];
+            },
+            clock: static function () use (&$now): int {
+                return $now;
+            },
+        );
+
+        self::assertSame('partial', $harness['policy']->notify('plugin_activity', 'hello'));
+        self::assertCount(2, $harness['requests'], 'A channel with less than one second left makes no request.');
+        self::assertSame(10, $harness['requests'][0]['args']['timeout']);
+        self::assertSame(7, $harness['requests'][1]['args']['timeout'], 'The remaining budget clips the per-request timeout.');
+        self::assertSame(
+            ['at' => 1738500022, 'outcome' => 'partial', 'sent' => 2, 'failed' => 1],
+            $harness['policy']->lastDelivery()
+        );
+    }
+
+    public function testMalformedLastRecordReadsAsNullWithoutBreakingState(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $base = ['schema' => 1, 'enabled' => true, 'channels' => $channels];
+
+        self::assertNull($this->policy($base)['policy']->lastDelivery(), 'An absent last record reads as null.');
+
+        $validLast = ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0];
+        $malformed = [
+            'not an array' => 'last',
+            'an empty array' => [],
+            'missing a key' => ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 1],
+            'extra key' => $validLast + ['extra' => true],
+            'zero at' => ['at' => 0] + $validLast,
+            'non-int at' => ['at' => '1738500006'] + $validLast,
+            'unknown outcome' => ['outcome' => 'delivered'] + $validLast,
+            'negative sent' => ['sent' => -1] + $validLast,
+            'non-int failed' => ['failed' => '0'] + $validLast,
+        ];
+
+        foreach ($malformed as $label => $last) {
+            $harness = $this->policy($base + ['last' => $last]);
+
+            self::assertSame($base, $harness['policy']->state(), $label . ' must not break state().');
+            self::assertNull($harness['policy']->lastDelivery(), $label . ' must read as null.');
+            self::assertSame('sent', $harness['policy']->notify('plugin_activity', 'hello'), $label . ' must still deliver.');
+            self::assertSame(
+                ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0],
+                $harness['policy']->lastDelivery(),
+                $label . ' must be replaced by the fresh record.'
+            );
+        }
+    }
+
+    public function testSendTestLeavesTheLastAutomaticDeliveryRecordUntouched(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $last = ['at' => 1738500001, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0];
+        $stored = ['schema' => 1, 'enabled' => true, 'channels' => $channels, 'last' => $last];
+        $harness = $this->policy($stored);
+
+        self::assertSame('sent', $harness['policy']->sendTest());
+        self::assertSame(0, $harness['writes'], 'Send test writes nothing.');
+        self::assertSame($stored, $harness['option']);
+        self::assertSame($last, $harness['policy']->lastDelivery());
+
+        $absent = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels]);
+        self::assertSame('sent', $absent['policy']->sendTest());
+        self::assertSame(0, $absent['writes']);
+        self::assertNull($absent['policy']->lastDelivery(), 'Send test never records a last automatic delivery.');
+    }
+
+    public function testDisabledAndNoChannelNotificationsRecordNoLastDelivery(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+
+        $disabled = $this->policy(['schema' => 1, 'enabled' => false, 'channels' => $channels]);
+        self::assertSame('disabled', $disabled['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(0, $disabled['writes']);
+        self::assertNull($disabled['policy']->lastDelivery());
+
+        $none = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => []]);
+        self::assertSame('no_channels', $none['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(0, $none['writes']);
+        self::assertNull($none['policy']->lastDelivery());
+    }
+
+    public function testAFailingLastRecordWriteNeverChangesTheDeliveryOutcome(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $harness = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels], writeSucceeds: false);
+
+        self::assertSame('sent', $harness['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(1, $harness['writes']);
+        self::assertNull($harness['policy']->lastDelivery());
+
+        $throwing = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels], writeThrows: true);
+        self::assertSame('sent', $throwing['policy']->notify('plugin_activity', 'hello'));
+        self::assertSame(1, $throwing['writes']);
+    }
+
+    public function testSetEnabledKeepsTheLastRecordWhileListReplacementOrClearingDropsIt(): void
+    {
+        $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+        $last = ['at' => 1738500006, 'outcome' => 'sent', 'sent' => 1, 'failed' => 0];
+        $seed = ['schema' => 1, 'enabled' => true, 'channels' => $channels, 'last' => $last];
+
+        $toggle = $this->policy($seed);
+        self::assertSame('updated', $toggle['policy']->setEnabled(false));
+        self::assertSame(
+            ['schema' => 1, 'enabled' => false, 'channels' => $channels, 'last' => $last],
+            $toggle['option'],
+            'Toggling keeps the last record.'
+        );
+        self::assertSame($last, $toggle['policy']->lastDelivery());
+        self::assertSame('updated', $toggle['policy']->setEnabled(true));
+        self::assertSame($last, $toggle['policy']->lastDelivery());
+
+        $unchanged = $this->policy($seed);
+        self::assertSame('unchanged', $unchanged['policy']->setConfiguration(true, 'json | ' . self::JSON_URL));
+        self::assertSame(0, $unchanged['writes']);
+        self::assertSame($last, $unchanged['policy']->lastDelivery(), 'An identical save replaces nothing.');
+
+        $replace = $this->policy($seed);
+        self::assertSame('saved', $replace['policy']->setConfiguration(true, 'json | https://monitor.example.test/other'));
+        self::assertSame(['schema', 'enabled', 'channels'], array_keys($replace['option']), 'Replacing the list drops the last record.');
+        self::assertNull($replace['policy']->lastDelivery());
+
+        $clear = $this->policy($seed);
+        self::assertSame('saved', $clear['policy']->setConfiguration(false, ''));
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $clear['option'], 'Clearing drops the last record.');
+        self::assertNull($clear['policy']->lastDelivery());
+    }
+
     /** @return array<string, mixed> */
     private function &policy(
         mixed $option = ['schema' => 1, 'enabled' => false, 'channels' => []],
@@ -370,6 +561,7 @@ final class WebhookChannelsPolicyTest extends TestCase
         bool $readThrows = false,
         ?callable $responder = null,
         bool $writeThrows = false,
+        ?callable $clock = null,
     ): array {
         $state = [
             'option' => $option,
@@ -402,7 +594,7 @@ final class WebhookChannelsPolicyTest extends TestCase
                 return $responder !== null ? $responder($url, $args) : ['response' => ['code' => 200]];
             },
             static fn (): string => 'https://example.test/',
-            static fn (): int => 1738500006,
+            $clock ?? static fn (): int => 1738500006,
             static fn (): string => 'Example Site',
         );
         $state['policy'] = $policy;

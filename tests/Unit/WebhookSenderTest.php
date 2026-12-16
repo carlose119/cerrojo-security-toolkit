@@ -186,6 +186,60 @@ final class WebhookSenderTest extends TestCase
         self::assertLessThanOrEqual(WebhookSender::MAX_ERROR_LENGTH, strlen($result['error']));
     }
 
+    public function testTheTotalTimeBudgetClipsTheTimeoutAndSkipsChannelsBeyondIt(): void
+    {
+        self::assertSame(15, WebhookSender::MAX_TOTAL_SECONDS);
+        self::assertSame(10, WebhookSender::TIMEOUT);
+
+        $calls = [];
+        $now = 1000.0;
+        $sender = $this->sender($calls, clock: static function () use (&$now): float {
+            return $now;
+        });
+
+        $first = $sender->send(self::SLACK, 'test', 'hello');
+        self::assertSame(WebhookSender::ACCEPTED, $first['outcome']);
+        self::assertSame(10, $calls[0]['args']['timeout'], 'An ample budget keeps the per-request timeout.');
+
+        $now += 0.5;
+        $second = $sender->send(self::JSON, 'test', 'hello');
+        self::assertSame(WebhookSender::ACCEPTED, $second['outcome']);
+        self::assertSame(10, $calls[1]['args']['timeout'], 'The timeout is never raised above the per-request timeout.');
+
+        $now = 1012.0;
+        $third = $sender->send(self::DISCORD, 'test', 'hello');
+        self::assertSame(WebhookSender::ACCEPTED, $third['outcome']);
+        self::assertSame(3, $calls[2]['args']['timeout'], 'The remaining budget clips the request timeout.');
+
+        $now = 1015.0;
+        $fourth = $sender->send(self::SLACK, 'test', 'hello');
+        self::assertSame(WebhookSender::FAILED, $fourth['outcome']);
+        self::assertSame('budget_exhausted', $fourth['code'] ?? null);
+        self::assertCount(3, $calls, 'A channel beyond the budget makes no request.');
+    }
+
+    public function testAChannelWithLessThanOneSecondLeftMakesNoRequest(): void
+    {
+        $calls = [];
+        $now = 1000.0;
+        $sender = $this->sender($calls, clock: static function () use (&$now): float {
+            return $now;
+        });
+
+        self::assertSame(WebhookSender::ACCEPTED, $sender->send(self::SLACK, 'test', 'hello')['outcome']);
+
+        $now = 1014.0;
+        $atOneSecond = $sender->send(self::JSON, 'test', 'hello');
+        self::assertSame(WebhookSender::ACCEPTED, $atOneSecond['outcome']);
+        self::assertSame(1, $calls[1]['args']['timeout'], 'A full second left is still one bounded attempt.');
+
+        $now = 1014.5;
+        $tooLate = $sender->send(self::DISCORD, 'test', 'hello');
+        self::assertSame(WebhookSender::FAILED, $tooLate['outcome']);
+        self::assertSame('budget_exhausted', $tooLate['code'] ?? null);
+        self::assertCount(2, $calls, 'Less than one second left makes no request.');
+    }
+
     public function testInvalidChannelsAndNonHttpsTargetsMakeNoRequestAndNeverThrow(): void
     {
         $calls = [];
@@ -205,7 +259,7 @@ final class WebhookSenderTest extends TestCase
     }
 
     /** @param list<array{url: string, args: array<string, mixed>}> $calls */
-    private function sender(array &$calls, mixed $response = null, ?callable $httpPost = null): WebhookSender
+    private function sender(array &$calls, mixed $response = null, ?callable $httpPost = null, ?callable $clock = null): WebhookSender
     {
         $httpPost ??= static function (string $url, array $args) use (&$calls, $response): mixed {
             $calls[] = ['url' => $url, 'args' => $args];
@@ -218,6 +272,7 @@ final class WebhookSenderTest extends TestCase
             siteUrl: static fn (): string => 'https://example.test/',
             timestamp: static fn (): int => 1738500006,
             pluginVersion: static fn (): string => '9.9.9',
+            clock: $clock,
         );
     }
 }

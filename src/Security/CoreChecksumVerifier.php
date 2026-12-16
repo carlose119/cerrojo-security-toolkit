@@ -32,6 +32,12 @@ use Throwable;
  * paths mapped to lowercase md5 hashes is `manifest_invalid`. Neither status
  * compares a single local file, and both keep the stored cursor and the
  * accumulated findings of the pass untouched.
+ *
+ * A transient lock (`bastion_security_wp_core_integrity_lock`, held for
+ * LOCK_SECONDS) keeps two runs from overlapping: a run that finds the lock
+ * already taken returns STATUS_BUSY without fetching a manifest, probing a
+ * file or writing the state option, and any acquired lock is released when
+ * the run ends, failure paths included.
  */
 final class CoreChecksumVerifier
 {
@@ -47,10 +53,16 @@ final class CoreChecksumVerifier
     public const MAX_FILE_BYTES = 8388608;
     /** Each stored list is bounded; the category total keeps the real count. */
     public const MAX_LIST_ENTRIES = 50;
+    /** The transient that keeps two verification runs from overlapping. */
+    public const LOCK_TRANSIENT = 'bastion_security_wp_core_integrity_lock';
+    /** How long one run may hold the lock. */
+    public const LOCK_SECONDS = 120;
 
     public const STATUS_CHECKED = 'checked';
     public const STATUS_MANIFEST_UNAVAILABLE = 'manifest_unavailable';
     public const STATUS_MANIFEST_INVALID = 'manifest_invalid';
+    /** Returned when another run holds the lock; never stored. */
+    public const STATUS_BUSY = 'busy';
 
     /** The stored key order of the state; any other shape is not this schema. */
     private const STATE_KEYS = [
@@ -85,6 +97,9 @@ final class CoreChecksumVerifier
     private Closure $readOption;
     private Closure $writeOption;
     private Closure $pluginVersion;
+    private Closure $lockGet;
+    private Closure $lockSet;
+    private Closure $lockDelete;
 
     public function __construct(
         ?callable $http = null,
@@ -98,6 +113,9 @@ final class CoreChecksumVerifier
         ?callable $readOption = null,
         ?callable $writeOption = null,
         ?callable $pluginVersion = null,
+        ?callable $lockGet = null,
+        ?callable $lockSet = null,
+        ?callable $lockDelete = null,
     ) {
         $this->http = Closure::fromCallable($http ?? static fn (string $url, array $args): mixed => \function_exists('wp_remote_get') ? \wp_remote_get($url, $args) : null);
         $this->version = Closure::fromCallable($version ?? static fn (): string => \function_exists('get_bloginfo') ? (string) \get_bloginfo('version') : '');
@@ -118,6 +136,11 @@ final class CoreChecksumVerifier
 
             return is_array($data) && is_string($data['Version'] ?? null) ? $data['Version'] : '';
         });
+        // Without the transient API (no WordPress runtime) there is no shared
+        // lock to take: the run proceeds without one instead of locking out.
+        $this->lockGet = Closure::fromCallable($lockGet ?? static fn (): mixed => \function_exists('get_transient') ? \get_transient(self::LOCK_TRANSIENT) : false);
+        $this->lockSet = Closure::fromCallable($lockSet ?? static fn (mixed $value, int $ttl): bool => \function_exists('set_transient') ? (bool) \set_transient(self::LOCK_TRANSIENT, $value, $ttl) : true);
+        $this->lockDelete = Closure::fromCallable($lockDelete ?? static fn (): bool => \function_exists('delete_transient') ? (bool) \delete_transient(self::LOCK_TRANSIENT) : true);
     }
 
     /**
@@ -134,6 +157,61 @@ final class CoreChecksumVerifier
             return self::validate(($this->readOption)());
         } catch (Throwable) {
             return null;
+        }
+    }
+
+    /**
+     * One bounded verification run over the official manifest, guarded by the
+     * transient lock. A run that finds the lock taken (or cannot take it)
+     * returns STATUS_BUSY without fetching, probing or writing anything; an
+     * acquired lock is always released when the run ends.
+     *
+     * @return array{schema?: int, status: string}
+     */
+    public function run(): array
+    {
+        if (! $this->acquireLock()) {
+            return ['status' => self::STATUS_BUSY];
+        }
+
+        try {
+            return $this->runLocked();
+        } finally {
+            $this->releaseLock();
+        }
+    }
+
+    /**
+     * Take the transient lock for this run. A lock already held, a throwing
+     * read seam or an acquisition that returns false or throws all mean this
+     * run must not proceed.
+     */
+    private function acquireLock(): bool
+    {
+        try {
+            $held = ($this->lockGet)();
+        } catch (Throwable) {
+            return false;
+        }
+
+        if ($held !== false && $held !== null && $held !== '') {
+            return false;
+        }
+
+        try {
+            return (bool) ($this->lockSet)('1', self::LOCK_SECONDS);
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    /** Release the lock after a run, whatever its outcome. */
+    private function releaseLock(): void
+    {
+        try {
+            ($this->lockDelete)();
+        } catch (Throwable) {
+            // The transient expires on its own within LOCK_SECONDS.
         }
     }
 
@@ -163,7 +241,7 @@ final class CoreChecksumVerifier
      *
      * @return array{schema: int, core_version: string, locale: string, cursor: int, total: int, hashed_this_run: int, pass_complete: bool, changed: array{total: int, items: list<array{path: string, expected: string, actual: string}>}, missing: array{total: int, items: list<string>}, unreadable: array{total: int, items: list<string>}, skipped: array{total: int, items: list<string>}, last_run_at: int, status: string}
      */
-    public function run(): array
+    private function runLocked(): array
     {
         $now = 1;
         try {

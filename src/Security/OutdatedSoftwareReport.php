@@ -17,7 +17,10 @@ use Throwable;
  * updates or deletes anything, and it writes nothing but the one stored
  * report option. Every run is bounded: one HTTPS request for core, at most
  * MAX_PLUGINS plugin requests and at most MAX_THEMES theme requests; the
- * remainder is counted as skipped.
+ * remainder is counted as skipped. One run shares a MAX_TOTAL_SECONDS
+ * wall-time budget: the request timeout is clipped to the time left and an
+ * item with less than a second of budget left makes no request and is
+ * classified unknown, never up to date.
  *
  * An item is `outdated` only when the published version is strictly greater
  * than the installed one, and it is `unknown` (never up to date) when the
@@ -42,6 +45,8 @@ final class OutdatedSoftwareReport
     public const MAX_THEMES = 10;
     /** The stored item list is bounded; the counters keep the real totals. */
     public const MAX_ITEMS = 50;
+    /** One run makes no further request once this total wall time is spent. */
+    public const MAX_TOTAL_SECONDS = 20;
 
     public const STATUS_CHECKED = 'checked';
     public const STATUS_PARTIAL = 'partial';
@@ -82,6 +87,8 @@ final class OutdatedSoftwareReport
     private Closure $readOption;
     private Closure $writeOption;
     private Closure $pluginVersion;
+    /** Clock value at which the current run started, or 0 when unusable. */
+    private int $runStartedAt = 0;
 
     public function __construct(
         ?callable $httpGet = null,
@@ -209,10 +216,12 @@ final class OutdatedSoftwareReport
     public function run(): string
     {
         $now = 1;
+        $this->runStartedAt = 0;
         try {
             $clock = (int) ($this->clock)();
             if ($clock >= 1) {
                 $now = $clock;
+                $this->runStartedAt = $clock;
             }
         } catch (Throwable) {
             $now = 1;
@@ -393,13 +402,19 @@ final class OutdatedSoftwareReport
     /**
      * One bounded HTTPS GET. A body is returned only for a 200 response with a
      * string body; anything else (a throwing seam, a non-array answer, another
-     * status, a redirect, a missing body) is null.
+     * status, a redirect, a missing body, or a spent run budget) is null. No
+     * request is made once less than one second of the run budget is left.
      */
     private function request(string $url, string $userAgent): ?string
     {
+        $remaining = $this->remainingSeconds();
+        if ($remaining < 1) {
+            return null;
+        }
+
         try {
             $response = ($this->httpGet)($url, [
-                'timeout' => self::HTTP_TIMEOUT,
+                'timeout' => min(self::HTTP_TIMEOUT, (int) max(1, (int) floor($remaining))),
                 'sslverify' => true,
                 'redirection' => 0,
                 'user-agent' => $userAgent,
@@ -415,6 +430,30 @@ final class OutdatedSoftwareReport
         $body = $response['body'] ?? null;
 
         return is_string($body) ? $body : null;
+    }
+
+    /**
+     * Seconds left in the run budget. A run with no usable start clock or a
+     * throwing clock seam keeps the full budget so nothing is refused on a
+     * guess.
+     */
+    private function remainingSeconds(): int
+    {
+        if ($this->runStartedAt < 1) {
+            return self::MAX_TOTAL_SECONDS;
+        }
+
+        try {
+            $current = (int) ($this->clock)();
+        } catch (Throwable) {
+            return self::MAX_TOTAL_SECONDS;
+        }
+
+        if ($current < 1) {
+            return self::MAX_TOTAL_SECONDS;
+        }
+
+        return self::MAX_TOTAL_SECONDS - ($current - $this->runStartedAt);
     }
 
     /**
