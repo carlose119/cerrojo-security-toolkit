@@ -192,7 +192,7 @@ namespace BastionSecurityWP\Tests\Unit {
             foreach ([
                 '### WordPress file-editor lock',
                 'works on both single-site and multisite installations',
-                'runtime `DISALLOW_FILE_EDIT` definition is global to the whole installation',
+                'runtime `DISALLOW_FILE_EDIT` definition applies only to requests of the site where the Cerrojo preference is enabled',
                 'stored per site',
                 'enabling it on another site changes nothing on this one',
                 'disappears when the plugin is disabled or deleted',

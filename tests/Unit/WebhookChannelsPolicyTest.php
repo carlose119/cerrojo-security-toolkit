@@ -174,6 +174,64 @@ final class WebhookChannelsPolicyTest extends TestCase
         self::assertSame(1, $harness['writes']);
     }
 
+    public function testSetEnabledChangesOnlyTheEnabledFlagAndKeepsTheStoredChannelsByteForByte(): void
+    {
+        $channels = [[
+            'type' => 'json',
+            'target' => 'https://monitor.example.test/hooks/a|b"c\\d',
+            'credential' => '',
+        ]];
+        $harness = $this->policy(['schema' => 1, 'enabled' => true, 'channels' => $channels]);
+
+        self::assertSame('updated', $harness['policy']->setEnabled(false));
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => $channels], $harness['option']);
+        self::assertSame($channels, $harness['policy']->state()['channels']);
+        self::assertSame(1, $harness['writes']);
+
+        self::assertSame('unchanged', $harness['policy']->setEnabled(false));
+        self::assertSame(1, $harness['writes']);
+
+        self::assertSame('updated', $harness['policy']->setEnabled(true));
+        self::assertTrue($harness['option']['enabled']);
+        self::assertSame($channels, $harness['option']['channels']);
+        self::assertSame(2, $harness['writes']);
+    }
+
+    public function testSetEnabledReportsWriteFailureAndThrowWithoutTouchingTheStoredOption(): void
+    {
+        $option = [
+            'schema' => 1,
+            'enabled' => true,
+            'channels' => [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']],
+        ];
+        $failed = $this->policy($option, writeSucceeds: false);
+        self::assertSame('write_failed', $failed['policy']->setEnabled(false));
+        self::assertSame($option, $failed['option']);
+        self::assertSame(1, $failed['writes']);
+
+        $throwing = $this->policy($option, writeThrows: true);
+        self::assertSame('write_failed', $throwing['policy']->setEnabled(false));
+        self::assertSame($option, $throwing['option']);
+        self::assertSame(1, $throwing['writes']);
+    }
+
+    public function testSetEnabledOnMalformedStoredConfigurationReadsFailClosedAndNeverThrows(): void
+    {
+        $malformed = ['schema' => 2, 'enabled' => true, 'channels' => [
+            ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+        ]];
+        $harness = $this->policy($malformed);
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $harness['policy']->state());
+        self::assertSame('unchanged', $harness['policy']->setEnabled(false));
+        self::assertSame(0, $harness['writes']);
+        self::assertSame($malformed, $harness['option']);
+
+        $readsThrow = $this->policy($malformed, readThrows: true);
+        self::assertSame('unchanged', $readsThrow['policy']->setEnabled(false));
+        self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $readsThrow['policy']->state());
+        self::assertSame(0, $readsThrow['writes']);
+    }
+
     public function testMalformedStoredConfigurationReadsAsAbsentAndDisabledWithoutThrowing(): void
     {
         $malformed = [
@@ -311,6 +369,7 @@ final class WebhookChannelsPolicyTest extends TestCase
         bool $writeSucceeds = true,
         bool $readThrows = false,
         ?callable $responder = null,
+        bool $writeThrows = false,
     ): array {
         $state = [
             'option' => $option,
@@ -325,8 +384,11 @@ final class WebhookChannelsPolicyTest extends TestCase
 
                 return $state['option'];
             },
-            static function (array $value) use (&$state, $writeSucceeds): bool {
+            static function (array $value) use (&$state, $writeSucceeds, $writeThrows): bool {
                 $state['writes']++;
+                if ($writeThrows) {
+                    throw new RuntimeException('private write seam detail');
+                }
                 if (! $writeSucceeds) {
                     return false;
                 }

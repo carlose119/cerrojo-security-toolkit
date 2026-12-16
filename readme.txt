@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.9.0
+Stable tag: 0.9.1
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -73,7 +73,7 @@ On a changed file, the tripwire runs a bounded heuristic over the file's content
 
 = How do webhook channels work? =
 
-Webhook channels are opt-in and configured per site under Cerrojo Security Toolkit > Hardening, stored in the option bastion_security_wp_webhook_channels. Enter up to 8 channels, one per line, as type | target | credential; blank lines are ignored and fields are trimmed. Types are slack (an https://hooks.slack.com/... URL, posted as JSON with a text field), discord (an https://discord.com or https://discordapp.com URL under /api/webhooks/, posted as JSON with a content field), telegram (the chat id as target and the bot token as credential, posted to https://api.telegram.org/bot<token>/sendMessage with chat_id and text) and json (any https URL, posted as JSON with source, event, text, site and timestamp). A target that is not https, or a list of more than 8 channels, rejects the whole save. Saving replaces the whole list. Configured targets and tokens are counted per type and are never displayed.
+Webhook channels are opt-in and configured per site under Cerrojo Security Toolkit > Hardening, stored in the option bastion_security_wp_webhook_channels. Enter up to 8 channels, one per line, as type | target | credential; blank lines are ignored and fields are trimmed. Types are slack (an https://hooks.slack.com/... URL, posted as JSON with a text field), discord (an https://discord.com or https://discordapp.com URL under /api/webhooks/, posted as JSON with a content field), telegram (the chat id as target and the bot token as credential, posted to https://api.telegram.org/bot<token>/sendMessage with chat_id and text) and json (any https URL, posted as JSON with source, event, text, site and timestamp). A target that is not https, or a list of more than 8 channels, rejects the whole save. Saving with at least one channel line replaces the whole list; leaving the channel textarea empty keeps the stored channels and only applies the enable checkbox, and a separate acknowledged clear form erases every stored channel and disables delivery. Configured targets and tokens are counted per type and are never displayed.
 
 Nothing is sent while the tool is disabled. Each alert makes one HTTPS POST attempt per channel with a 10 s timeout, no retries, redirection not followed and TLS verification on; a 2xx answer means the endpoint accepted the request, not that a person read it. Payloads carry the event summary and may include file paths. The four alert tools call webhooks after the email attempt, delivered or not, on real alert events, and a throwing webhook sink never changes the stored alert result, the pending retries or the email path. Send test sends one event=test message to every saved channel, saves nothing and sends nothing while disabled. No endpoint or credential is preconfigured.
 
@@ -102,6 +102,13 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-two options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.1 =
+
+* Corrected the multisite file-editor copy in the panel and the Site Health diagnostic: the runtime `DISALLOW_FILE_EDIT` definition applies to requests of the site where the Cerrojo preference is enabled, not to every site on the network; each site stores its own preference.
+* Webhook channels: saving with an empty channel textarea now keeps the stored channels and only applies the enable checkbox; a separate acknowledged clear form erases every stored channel and disables delivery. The channels field is unslashed on save so quotes and backslashes are stored literally.
+* Onboarding rollback now disables webhook channels through a new `setEnabled` operation that keeps the stored list byte-for-byte instead of re-serializing delimiter-separated lines; apply and rollback notices now also name the controls that failed.
+* Spanish catalogue updated (608 strings). No new stored options were added.
 
 = 0.9.0 =
 

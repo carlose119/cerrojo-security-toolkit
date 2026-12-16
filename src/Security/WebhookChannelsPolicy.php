@@ -12,8 +12,10 @@ use Throwable;
  * non-fatal read, secret-free descriptions, and one shared sender for alerts
  * and the test control.
  *
- * Saving replaces the whole channel list. Stored targets and credentials are
- * counted per type for the panel and are never returned as display text.
+ * Saving replaces the whole channel list; setEnabled() changes only the
+ * enabled flag and keeps the stored channel list untouched. Stored targets
+ * and credentials are counted per type for the panel and are never returned
+ * as display text.
  */
 final class WebhookChannelsPolicy
 {
@@ -97,6 +99,32 @@ final class WebhookChannelsPolicy
 
         try {
             return ($this->writeOption)($next) ? 'saved' : 'write_failed';
+        } catch (Throwable) {
+            return 'write_failed';
+        }
+    }
+
+    /**
+     * Change only the enabled flag, keeping the stored channel list untouched
+     * without parsing or reserializing channel lines.
+     *
+     * @return string updated|unchanged|write_failed
+     */
+    public function setEnabled(bool $enabled): string
+    {
+        $current = $this->state();
+        $next = [
+            'schema' => self::SCHEMA_VERSION,
+            'enabled' => $enabled,
+            'channels' => $current['channels'],
+        ];
+
+        if ($next === $current) {
+            return 'unchanged';
+        }
+
+        try {
+            return ($this->writeOption)($next) ? 'updated' : 'write_failed';
         } catch (Throwable) {
             return 'write_failed';
         }

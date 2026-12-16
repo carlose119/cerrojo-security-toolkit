@@ -279,7 +279,7 @@ final class OnboardingPolicyTest extends TestCase
             'critical_settings_alerts' => 'updated',
             'plugin_activity_alerts' => 'disabled',
             'file_integrity_alerts' => 'disabled',
-            'webhook_channels' => 'saved',
+            'webhook_channels' => 'updated',
         ], $result['results']);
         self::assertSame(11, $result['changed']);
         self::assertSame(0, $result['unchanged']);
@@ -331,6 +331,23 @@ final class OnboardingPolicyTest extends TestCase
         ], $this->store[WebhookChannelsPolicy::OPTION_NAME], 'Webhook channels are disabled with the stored list kept.');
 
         self::assertSame($keysBefore, array_keys($this->store), 'Rollback deletes no option.');
+    }
+
+    public function testRollbackAllDisablesWebhooksViaSetEnabledWithoutRebuildingChannelLines(): void
+    {
+        $channels = [
+            ['type' => 'json', 'target' => 'https://monitor.example.test/hooks/a|b"c\\d', 'credential' => ''],
+            ['type' => 'telegram', 'target' => '123456789', 'credential' => '12345:AAbbCCddEEffGGhhIIjjKK'],
+        ];
+        $seed = $this->enabledSeed();
+        $seed[WebhookChannelsPolicy::OPTION_NAME] = ['schema' => 1, 'enabled' => true, 'channels' => $channels];
+
+        $policy = $this->policy($seed);
+        $result = $policy->rollbackAll();
+
+        self::assertSame('updated', $result['results']['webhook_channels'], 'Rollback calls setEnabled(), which reports updated.');
+        self::assertSame($channels, $this->store[WebhookChannelsPolicy::OPTION_NAME]['channels'], 'Stored channels are kept byte-for-byte without delimiter round-tripping.');
+        self::assertFalse($this->store[WebhookChannelsPolicy::OPTION_NAME]['enabled']);
     }
 
     public function testRollbackAllCountsUnchangedOperationsWhenEverythingIsAlreadyOff(): void

@@ -160,9 +160,10 @@ final class FileEditorAdminTest extends TestCase
         self::assertStringContainsString('class="bastion-pill bastion-pill--neutral">Disabled</span>', $multisite);
         self::assertStringContainsString('name="command" value="enable"', $multisite);
         self::assertStringContainsString('>Enable Cerrojo lock</button>', $multisite);
-        self::assertStringContainsString('The runtime DISALLOW_FILE_EDIT definition is global to the whole installation, so on a network it applies to every site.', $multisite);
-        self::assertStringContainsString('Without an external definition in wp-config.php it disappears when the plugin is disabled or deleted.', $multisite);
-        self::assertStringContainsString('Because the Cerrojo preference is stored per site, enabling it on another site changes nothing on this one.', $multisite);
+        self::assertStringContainsString('The runtime DISALLOW_FILE_EDIT definition applies to requests of the site where the Cerrojo preference is enabled; unless wp-config.php defines it externally, the definition disappears when the plugin is disabled or deleted.', $multisite);
+        self::assertStringContainsString('On a network each site stores its own preference, so enabling it on another site changes nothing on this one.', $multisite);
+        self::assertStringContainsString('No configuration file is edited.', $multisite);
+        self::assertStringNotContainsString('global to the whole installation', $multisite);
         self::assertStringNotContainsString('unavailable on multisite', $multisite);
     }
 

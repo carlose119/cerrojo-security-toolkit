@@ -194,10 +194,12 @@ namespace BastionSecurityWP\Tests\Unit {
                 '_wpnonce' => 'valid',
             ]);
 
-            self::assertSame([self::expectedUrl('apply_2_0_2')], $this->redirects);
+            $token = 'apply_2_0_2_file_editor_lock-security_headers_baseline';
+            self::assertSame([self::expectedUrl($token)], $this->redirects);
+            self::assertMatchesRegularExpression('/^[a-z0-9_\-]+$/D', $token, 'The redirect token stays sanitize_key-safe.');
 
             ob_start();
-            $admin->renderToolSection('apply_2_0_2');
+            $admin->renderToolSection($token);
             $html = (string) ob_get_clean();
 
             self::assertStringContainsString('notice notice-warning bastion-notice', $html);
@@ -205,6 +207,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('0 unchanged', $html);
             self::assertStringContainsString('2 failed', $html);
             self::assertStringContainsString('Nothing outside the suggested set was changed', $html);
+            self::assertStringContainsString('Failed controls: WordPress file editor lock, HTTP security header baseline.', $html);
         }
 
         public function testRollbackCommandDisablesEverythingAndRedirectsWithTheExactCounts(): void
@@ -280,12 +283,15 @@ namespace BastionSecurityWP\Tests\Unit {
                 '_wpnonce' => 'valid',
                 'acknowledgement' => '1',
             ]);
-            self::assertSame([self::expectedUrl('rollback_7_0_4')], $this->redirects);
+            $token = 'rollback_7_0_4_file_editor_lock-login_protection-rest_route_controls-webhook_channels';
+            self::assertSame([self::expectedUrl($token)], $this->redirects);
+            self::assertMatchesRegularExpression('/^[a-z0-9_\-]+$/D', $token, 'The rollback token stays sanitize_key-safe.');
             ob_start();
-            $admin->renderToolSection('rollback_7_0_4');
+            $admin->renderToolSection($token);
             $failedHtml = (string) ob_get_clean();
             self::assertStringContainsString('notice notice-warning bastion-notice', $failedHtml);
             self::assertStringContainsString('Rollback: 7 changed, 0 unchanged, 4 failed', $failedHtml);
+            self::assertStringContainsString('Failed controls: WordPress file editor lock, Login Protection, REST Route Controls, Webhook channels.', $failedHtml);
         }
 
         public function testRenderWithoutCapabilityOutputsNothing(): void
@@ -385,9 +391,12 @@ namespace BastionSecurityWP\Tests\Unit {
                 'apply_4_0_0' => ['success', ['4 of 4 controls applied', '0 unchanged', '0 failed']],
                 'apply_2_2_0' => ['success', ['2 of 4 controls applied', '2 unchanged', '0 failed']],
                 'apply_2_1_1' => ['warning', ['2 of 4 controls applied', '1 unchanged', '1 failed']],
+                'apply_2_1_1_file_editor_lock' => ['warning', ['2 of 4 controls applied', '1 unchanged', '1 failed', 'Failed controls: WordPress file editor lock.']],
+                'apply_0_0_4_login_protection-xmlrpc_pingback-security_headers_baseline-file_editor_lock' => ['warning', ['Failed controls: Login Protection, XML-RPC Pingback Protection, HTTP security header baseline, WordPress file editor lock.']],
                 'rollback_11_0_0' => ['success', ['Rollback: 11 changed, 0 unchanged, 0 failed']],
                 'rollback_0_11_0' => ['success', ['Rollback: 0 changed, 11 unchanged, 0 failed']],
                 'rollback_5_4_2' => ['warning', ['Rollback: 5 changed, 4 unchanged, 2 failed']],
+                'rollback_5_4_2_rest_route_controls-webhook_channels' => ['warning', ['Rollback: 5 changed, 4 unchanged, 2 failed', 'Failed controls: REST Route Controls, Webhook channels.']],
                 'acknowledgement_required' => ['warning', ['Confirm the acknowledgement before rolling back', 'No change was made']],
                 'invalid_request' => ['error', ['malformed or did not use POST', 'No change was made']],
                 'invalid_nonce' => ['error', ['could not be verified', 'No change was made']],
@@ -407,11 +416,28 @@ namespace BastionSecurityWP\Tests\Unit {
                 }
             }
 
-            $admin = $this->admin();
-            ob_start();
-            $admin->renderToolSection('bogus_token');
-            $html = (string) ob_get_clean();
-            self::assertStringNotContainsString('bastion-notice', $html);
+            foreach (['apply_4_0_0', 'apply_2_2_0', 'rollback_11_0_0', 'rollback_0_11_0'] as $zeroFailureToken) {
+                $admin = $this->admin();
+                ob_start();
+                $admin->renderToolSection($zeroFailureToken);
+                $zeroHtml = (string) ob_get_clean();
+                self::assertStringNotContainsString('Failed controls', $zeroHtml, $zeroFailureToken);
+            }
+
+            foreach ([
+                'bogus_token',
+                'apply_2_1_1_unknown_control',
+                'apply_2_1_1_file_editor_lock-unknown_control',
+                'apply_4_0_0_file_editor_lock',
+                'apply_2_1_1_webhook_channels',
+                'rollback_5_4_2_not_a_control',
+            ] as $invalidToken) {
+                $admin = $this->admin();
+                ob_start();
+                $admin->renderToolSection($invalidToken);
+                $html = (string) ob_get_clean();
+                self::assertStringNotContainsString('bastion-notice', $html, $invalidToken);
+            }
         }
 
         public function testApplyCommandAcceptsSanitizedStringNoncesAndRejectsMalformedTypes(): void
