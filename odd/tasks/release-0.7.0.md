@@ -20,6 +20,7 @@ Risk: item 5 (delivery and release) — the tag, the GitHub release and the Word
 
 ## Progress and evidence
 
+- Published: PR #12 merged into `master` as `ab8cdc1`; master CI run 49801964280 on the merge commit green (`test` 8.1–8.4 and `woocommerce-compatibility`); annotated tag `v0.7.0` on `ab8cdc1` pushed; GitHub release `v0.7.0` created from the run's artifact: `cerrojo-security-toolkit.zip`, 260,560 bytes, `sha256:e4a387352cc5a7a86b6c160e99b5bdf2218a4aca978ec23332827c1667e0e82b`, 64 files, header `Version: 0.7.0`, includes `uninstall.php` and the compiled `.mo`; not a draft, not a prerelease. The two WordPress.org SVN commits remain with the user (credentials never handled by the agent).
 - CI: GitHub Actions run 49801403602 on the branch head is green — `test` (PHP 8.1, 8.2, 8.3, 8.4) and `woocommerce-compatibility` all passed.
 - T3: branch `feat/practical-utility` pushed and pull request https://github.com/carlose119/cerrojo-security-toolkit/pull/12 opened against `master`; the release commit `ae6947e` was reviewed natively (lineage `review-8b00920d68aad344`, approved, authority burned).
 - T1–T2: header (`cerrojo-security-toolkit.php:6`), `Stable tag`, the `= 0.7.0 =` entry, `WordPressOrgMetadataTest` (`EXPECTED_VERSION` and head regex) and the `Project-Id-Version` of the `.pot`/`.po` moved to 0.7.0 together; the catalogue was recompiled with `msgfmt --check`. Full suite after the bump: 717 tests / 8,984 assertions green; `tools/check-syntax.php` clean; directory limits (short description 150, description 2500) hold.
