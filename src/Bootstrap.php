@@ -29,6 +29,7 @@ use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
+use BastionSecurityWP\Cli\CerrojoCli;
 use BastionSecurityWP\Security\XmlRpcPingbackPolicy;
 
 use BastionSecurityWP\FileIntegrityBaseline;
@@ -185,5 +186,9 @@ final class Bootstrap
                 \wp_schedule_event((int) \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) ?: \time(), 'daily', FileIntegrityAdmin::CRON_HOOK);
             }
         }
+
+        // WP-CLI registers its commands only when running under the CLI; the
+        // call is a no-op elsewhere.
+        CerrojoCli::register();
     }
 }
