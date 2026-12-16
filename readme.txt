@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.9.1
+Stable tag: 0.9.2
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -102,6 +102,13 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-two options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.2 =
+
+* Webhooks now share a 15-second total time budget across the channels of one alert run: a channel that cannot start with at least one second left makes no request and counts as failed, and the per-request timeout is clipped to the remaining budget. The most recent automatic delivery outcome (recorded date, outcome, sent and failed counts) is stored and shown in the panel; Send test leaves that record untouched.
+* The outdated software report stops querying after a total of 20 seconds; items not queried within that budget are reported as unknown, never as up to date.
+* WordPress core checksum verification uses a 120-second transient lock so an overlapping run stops with a busy notice without fetching the manifest or probing any file; the lock is always released when the run ends.
+* Spanish catalogue updated (615 strings). No new stored options were added.
 
 = 0.9.1 =
 
