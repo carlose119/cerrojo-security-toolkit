@@ -1,0 +1,26 @@
+# Release 0.9.0 — preparation
+
+The v0.9 automation work sits on `feat/v0.9-automation`: multisite support for the file-editor lock, the WP-CLI surface, Quick setup with global rollback, docs and the Spanish catalogue. This document records the release materials that make the published artifact match the repository.
+
+Risk: item 5 (delivery and release) — tag, GitHub release and WordPress.org SVN commits; item 2 applies to the shipped code, guarded by the per-slice native reviews recorded in `odd/tasks/automation.md`.
+
+## Specs
+
+- S1 (verbatim, user): "inicia" — continue the approved roadmap with v0.9.
+- S2 (constraint, repository): the version lives in five places that move together — plugin header, `Stable tag`, first changelog entry, `WordPressOrgMetadataTest::EXPECTED_VERSION` plus the changelog-head regex, and `Project-Id-Version` in `.pot`/`.po` with the `.mo` recompiled.
+- S3 (constraint, repository): the changelog states every new capability and its limits honestly; no new stored options were added (uninstall still removes twenty-two options).
+- S4 (scope): no feature beyond v0.9 in this unit.
+
+## Tasks
+
+- T1 — Move the five version pins to 0.9.0, write the `= 0.9.0 =` changelog entry, regenerate the template and recompile the `.mo`. Route: parent.
+- T2 — Full checks: PHPUnit, syntax, `composer validate --strict`, `composer audit`, packaging inside the suite. Route: parent.
+- T3 — Native review of the release commit, then push, pull request, CI, merge, tag, GitHub release and WordPress.org SVN as in 0.7.0 and 0.8.0. Route: parent.
+
+## Progress and evidence
+
+- T1: header, `Stable tag`, changelog, metadata test pins and `.pot`/`.po` headers moved to 0.9.0; template regenerated and `.mo` recompiled with `msgfmt --check`. Full suite: 864 tests / 10,968 assertions green.
+
+## Log
+
+- L1 (verbatim, user): "inicia"

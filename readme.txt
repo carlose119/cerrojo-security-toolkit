@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.8.0
+Stable tag: 0.9.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -102,6 +102,13 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-two options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.0 =
+
+* The WordPress file-editor lock now works on multisite instead of refusing: the same runtime `DISALLOW_FILE_EDIT` definition runs on a network, the preference is stored per site, and the panel and the Site Health diagnostic state the runtime constant scope and that no configuration file is edited.
+* Added WP-CLI commands: `wp cerrojo status` (one line per Site Health report plus the count, read-only), `wp cerrojo scan` (runs one tripwire cycle when alerting is enabled; refused cycles exit 1), `wp cerrojo baseline --yes` (refuses without `--yes`; captures the selected surfaces like the panel) and `wp cerrojo headers` (read-only verification with the same expected-header set as the panel; exits 1 when unreachable, missing or different). The commands exist only under WP-CLI and print plain bounded text.
+* Added Quick setup and global rollback: the overview card shows diagnostics first and the suggested safe configuration turns on only four reversible controls (file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline), leaving alert tools, webhook channels, REST blocking and the tripwire to the administrator. The acknowledged global rollback disables every Cerrojo control on this site, keeps recipients, watched surfaces, baselines, results and metrics, deletes no option, and never touches core, other files or other plugins. Both actions require capability and nonce and report applied/unchanged/failed counts honestly.
+* Documentation and the bundled Spanish catalogue updated (600 strings); no new stored options were added (uninstall still removes twenty-two options).
 
 = 0.8.0 =
 
