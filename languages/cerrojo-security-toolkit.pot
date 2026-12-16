@@ -79,6 +79,10 @@ msgstr ""
 msgid "A header missing here is what a visitor receives unless another edge adds it."
 msgstr ""
 
+#: src/Admin/CoreIntegrityAdmin.php:172
+msgid "A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it."
+msgstr ""
+
 #: src/Admin/RestRouteControlsAdmin.php:197
 msgid "A maximum of 100 selected rules is allowed. GET and synthesized HEAD are independent selections. OPTIONS is not configurable. Query strings are outside the matched request route."
 msgstr ""
@@ -123,10 +127,6 @@ msgstr ""
 msgid "A structural diff reports registration movement only; it does not describe authorization quality."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:172
-msgid "A transient lock prevents two overlapping verification runs; a run that finds the lock taken stops without fetching or probing anything."
-msgstr ""
-
 #: src/Admin/FileIntegrityAdmin.php:717
 msgid "Acknowledge reported changes"
 msgstr ""
@@ -167,7 +167,7 @@ msgstr ""
 msgid "Administrator account alert settings were updated."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/OnboardingAdmin.php:369 src/Security/AdministratorAccountAlertPolicy.php:127
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/OnboardingAdmin.php:377 src/Security/AdministratorAccountAlertPolicy.php:127
 msgid "Administrator account alerts"
 msgstr ""
 
@@ -211,7 +211,7 @@ msgstr ""
 msgid "Apache (.htaccess)"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:236 src/Admin/OnboardingAdmin.php:240
+#: src/Admin/OnboardingAdmin.php:244 src/Admin/OnboardingAdmin.php:248
 msgid "Apply suggested safe configuration"
 msgstr ""
 
@@ -461,7 +461,7 @@ msgstr ""
 msgid "Confirm the acknowledgement before clearing the webhook channels. No change was made."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:343
+#: src/Admin/OnboardingAdmin.php:351
 msgid "Confirm the acknowledgement before rolling back. No change was made."
 msgstr ""
 
@@ -477,7 +477,7 @@ msgstr ""
 msgid "Contextual current user login: %s"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:219
+#: src/Admin/OnboardingAdmin.php:227
 msgid "Control"
 msgstr ""
 
@@ -549,7 +549,7 @@ msgstr ""
 msgid "Current mode: trusted proxy without a resolvable client address. Only the identity dimension is applied."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:219
+#: src/Admin/OnboardingAdmin.php:227
 msgid "Current state"
 msgstr ""
 
@@ -561,7 +561,7 @@ msgstr ""
 msgid "Date: %s"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:203
+#: src/Admin/OnboardingAdmin.php:211
 msgid "Diagnostics come first: review the Cerrojo diagnostics below before changing anything, and only turn on a control you understand."
 msgstr ""
 
@@ -621,7 +621,7 @@ msgstr ""
 msgid "Disable selected"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:277 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Disabled"
 msgstr ""
 
@@ -721,7 +721,7 @@ msgstr ""
 msgid "Enable webhook channels"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:269 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:277 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Enabled"
 msgstr ""
 
@@ -773,7 +773,7 @@ msgstr ""
 msgid "Failed attempts"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:333
+#: src/Admin/OnboardingAdmin.php:341
 msgid "Failed controls: %s."
 msgstr ""
 
@@ -781,7 +781,7 @@ msgstr ""
 msgid "Failure thresholds"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:372 src/Security/FileIntegrityAlertPolicy.php:339
+#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:380 src/Security/FileIntegrityAlertPolicy.php:339
 msgid "File change tripwire"
 msgstr ""
 
@@ -837,7 +837,7 @@ msgstr ""
 msgid "HTTP %s"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:366 src/Security/OnboardingPolicy.php:123
+#: src/Admin/OnboardingAdmin.php:374 src/Security/OnboardingPolicy.php:140
 msgid "HTTP security header baseline"
 msgstr ""
 
@@ -889,7 +889,7 @@ msgstr ""
 msgid "I understand that legitimate users, especially behind shared proxies, can be temporarily locked out. I can disable Login Protection from this page to stop future enforcement."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:252
+#: src/Admin/OnboardingAdmin.php:260
 msgid "I understand that rolling back disables every Cerrojo control on this site, including controls I enabled myself, while recipients, baselines and stored results are kept."
 msgstr ""
 
@@ -957,7 +957,7 @@ msgstr ""
 msgid "Legacy cross-domain policy denial"
 msgstr ""
 
-#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:364 src/Security/OnboardingPolicy.php:113
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:372 src/Security/OnboardingPolicy.php:130
 msgid "Login Protection"
 msgstr ""
 
@@ -1217,7 +1217,7 @@ msgstr ""
 msgid "Opener isolation"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:367
+#: src/Admin/OnboardingAdmin.php:375
 msgid "Optional HTTP security header groups"
 msgstr ""
 
@@ -1265,7 +1265,7 @@ msgstr ""
 msgid "Plugin activity email alert settings were already in the requested state."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:371 src/Admin/PluginActivityAlertAdmin.php:104 src/Security/PluginActivityAlertPolicy.php:122
+#: src/Admin/OnboardingAdmin.php:379 src/Admin/PluginActivityAlertAdmin.php:104 src/Security/PluginActivityAlertPolicy.php:122
 msgid "Plugin activity email alerts"
 msgstr ""
 
@@ -1297,7 +1297,7 @@ msgstr ""
 msgid "Queries WordPress.org for the latest published versions of the installed core, plugins and themes and stores one snapshot. Nothing is installed, updated or deleted."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:201
+#: src/Admin/OnboardingAdmin.php:209
 msgid "Quick setup"
 msgstr ""
 
@@ -1313,7 +1313,7 @@ msgstr ""
 msgid "REST Exposure Findings"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:368 src/Admin/RestRouteControlsAdmin.php:142
+#: src/Admin/OnboardingAdmin.php:376 src/Admin/RestRouteControlsAdmin.php:142
 msgid "REST Route Controls"
 msgstr ""
 
@@ -1401,15 +1401,15 @@ msgstr ""
 msgid "Role: administrator"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:248 src/Admin/OnboardingAdmin.php:253
+#: src/Admin/OnboardingAdmin.php:256 src/Admin/OnboardingAdmin.php:261
 msgid "Roll back all Cerrojo controls"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:249
+#: src/Admin/OnboardingAdmin.php:257
 msgid "Rollback disables every Cerrojo control on this site: the file editor lock, Login Protection, XML-RPC Pingback Protection, the security headers baseline and every optional header group, REST route blocks, the alert delivery tools, the file change tripwire and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept, and no option is deleted. It never touches WordPress core, other files or other plugins."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:316
+#: src/Admin/OnboardingAdmin.php:324
 msgid "Rollback: %1$d changed, %2$d unchanged, %3$d failed. Recipients, watched surfaces, baselines, stored results and every stored option were kept; a control that failed keeps its prior state."
 msgstr ""
 
@@ -1601,11 +1601,11 @@ msgstr ""
 msgid "Stored route count:"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:308
+#: src/Admin/OnboardingAdmin.php:316
 msgid "Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d failed. Nothing outside the suggested set was changed; a control that failed keeps its prior state."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:218
+#: src/Admin/OnboardingAdmin.php:226
 msgid "Suggested safe configuration"
 msgstr ""
 
@@ -1645,7 +1645,7 @@ msgstr ""
 msgid "Test email: the mail transport raised an error while sending the message."
 msgstr ""
 
-#: src/Security/WebhookChannelsPolicy.php:199
+#: src/Security/WebhookChannelsPolicy.php:200
 msgid "Test webhook message from Cerrojo Security Toolkit on %1$s at %2$s. A 2xx answer means the endpoint accepted the request, not that a person read it."
 msgstr ""
 
@@ -1809,7 +1809,7 @@ msgstr ""
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:362 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:345 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:362 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -1817,7 +1817,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:361 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:344 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:361 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -1857,7 +1857,7 @@ msgstr ""
 msgid "The requested file integrity command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:346
+#: src/Admin/OnboardingAdmin.php:354
 msgid "The requested onboarding command is not supported. No change was made."
 msgstr ""
 
@@ -1933,7 +1933,7 @@ msgstr ""
 msgid "The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it. Its hashes are not reused: capture a new baseline to restore the comparison, and expect the next hashing pass to re-hash every watched file."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:204
+#: src/Admin/OnboardingAdmin.php:212
 msgid "The suggested safe configuration only turns on reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Each one can be turned off again from its own panel or with the global rollback. Alert delivery tools, webhook channels, REST route blocking and the file change tripwire are left to the administrator: they need recipients, endpoints or rules only you can decide."
 msgstr ""
 
@@ -2105,7 +2105,7 @@ msgstr ""
 msgid "Trusted proxy addresses or ranges (one per line):"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:237
+#: src/Admin/OnboardingAdmin.php:245
 msgid "Turns on only the suggested controls above that are still disabled; controls that are already enabled are left as they are. Nothing outside the suggested set is changed."
 msgstr ""
 
@@ -2121,7 +2121,7 @@ msgstr ""
 msgid "URL Change Alert settings were updated."
 msgstr ""
 
-#: src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/OnboardingAdmin.php:370 src/Security/CriticalSettingsAlertPolicy.php:120
+#: src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/OnboardingAdmin.php:378 src/Security/CriticalSettingsAlertPolicy.php:120
 msgid "URL Change Alerts"
 msgstr ""
 
@@ -2137,7 +2137,7 @@ msgstr ""
 msgid "Unnamed plugin"
 msgstr ""
 
-#: src/Security/AlertTestMailSender.php:69 src/Security/AlertTestMailSender.php:74 src/Security/PluginActivityAlertPolicy.php:231 src/Security/WebhookChannelsPolicy.php:423 src/Security/WebhookChannelsPolicy.php:428
+#: src/Security/AlertTestMailSender.php:69 src/Security/AlertTestMailSender.php:74 src/Security/PluginActivityAlertPolicy.php:231 src/Security/WebhookChannelsPolicy.php:432 src/Security/WebhookChannelsPolicy.php:437
 msgid "Unnamed site"
 msgstr ""
 
@@ -2193,7 +2193,7 @@ msgstr ""
 msgid "Webhook channel settings were updated. The stored channel list was kept because the channels textarea was empty."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:373 src/Admin/WebhookChannelsAdmin.php:168
+#: src/Admin/OnboardingAdmin.php:381 src/Admin/WebhookChannelsAdmin.php:168
 msgid "Webhook channels"
 msgstr ""
 
@@ -2285,7 +2285,7 @@ msgstr ""
 msgid "WordPress did not store every change from this save. Any setting that failed to save keeps its prior value."
 msgstr ""
 
-#: src/Admin/FileEditorAdmin.php:87 src/Admin/OnboardingAdmin.php:363 src/Security/OnboardingPolicy.php:108
+#: src/Admin/FileEditorAdmin.php:87 src/Admin/OnboardingAdmin.php:371 src/Security/OnboardingPolicy.php:125
 msgid "WordPress file editor lock"
 msgstr ""
 
@@ -2293,7 +2293,7 @@ msgstr ""
 msgid "WordPress version recorded:"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:365 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:118
+#: src/Admin/OnboardingAdmin.php:373 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:135
 msgid "XML-RPC Pingback Protection"
 msgstr ""
 
@@ -2313,7 +2313,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:347 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 
