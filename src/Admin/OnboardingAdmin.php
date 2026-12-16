@@ -30,6 +30,24 @@ final class OnboardingAdmin
     /** @var list<string> */
     private const COMMANDS = ['apply', 'rollback'];
 
+    /** @var list<string> */
+    private const APPLY_KEYS = ['file_editor_lock', 'login_protection', 'xmlrpc_pingback', 'security_headers_baseline'];
+
+    /** @var list<string> */
+    private const ROLLBACK_KEYS = [
+        'file_editor_lock',
+        'login_protection',
+        'xmlrpc_pingback',
+        'security_headers_baseline',
+        'security_header_groups',
+        'rest_route_controls',
+        'administrator_account_alerts',
+        'critical_settings_alerts',
+        'plugin_activity_alerts',
+        'file_integrity_alerts',
+        'webhook_channels',
+    ];
+
     private Closure $currentUserCan;
     private Closure $verifyNonce;
     private Closure $nonceField;
@@ -102,13 +120,7 @@ final class OnboardingAdmin
         }
 
         if ($command === 'apply') {
-            $result = $this->policy->applySuggested();
-            $this->redirect(\sprintf(
-                'apply_%d_%d_%d',
-                (int) ($result['applied'] ?? 0),
-                (int) ($result['unchanged'] ?? 0),
-                (int) ($result['failed'] ?? 0),
-            ));
+            $this->redirectToken('apply', 'applied', $this->policy->applySuggested());
 
             return;
         }
@@ -119,13 +131,50 @@ final class OnboardingAdmin
             return;
         }
 
-        $result = $this->policy->rollbackAll();
-        $this->redirect(\sprintf(
-            'rollback_%d_%d_%d',
-            (int) ($result['changed'] ?? 0),
+        $this->redirectToken('rollback', 'changed', $this->policy->rollbackAll());
+    }
+
+    /** @param array<string, mixed> $result */
+    private function redirectToken(string $command, string $changedKey, array $result): void
+    {
+        $failed = (int) ($result['failed'] ?? 0);
+        $token = \sprintf(
+            '%s_%d_%d_%d',
+            $command,
+            (int) ($result[$changedKey] ?? 0),
             (int) ($result['unchanged'] ?? 0),
-            (int) ($result['failed'] ?? 0),
-        ));
+            $failed,
+        );
+        $failedKeys = self::failedKeys($result);
+        if ($failed > 0 && $failedKeys !== []) {
+            $token .= '_' . implode('-', $failedKeys);
+        }
+
+        $this->redirect($token);
+    }
+
+    /**
+     * @param array<string, mixed> $result
+     * @return list<string>
+     */
+    private static function failedKeys(array $result): array
+    {
+        $results = is_array($result['results'] ?? null) ? $result['results'] : [];
+        $failed = [];
+        foreach ($results as $key => $code) {
+            if (! is_string($key) || ! is_string($code)) {
+                continue;
+            }
+            if (in_array($code, ['updated', 'enabled', 'disabled', 'saved', 'unchanged'], true)) {
+                continue;
+            }
+            if (! in_array($key, self::ROLLBACK_KEYS, true)) {
+                continue;
+            }
+            $failed[] = $key;
+        }
+
+        return $failed;
     }
 
     public function handleRequest(): void
@@ -234,34 +283,60 @@ final class OnboardingAdmin
     /** @return array{message: string, severity: string}|null */
     private function notice(string $notice): ?array
     {
-        if (preg_match('/^(apply|rollback)_([0-9]{1,6})_([0-9]{1,6})_([0-9]{1,6})$/D', $notice, $matches) === 1) {
+        if (preg_match('/^(apply|rollback)_([0-9]{1,6})_([0-9]{1,6})_([0-9]{1,6})(?:_([a-z0-9_\-]+))?$/D', $notice, $matches) === 1) {
+            $command = $matches[1];
             $first = (int) $matches[2];
             $second = (int) $matches[3];
             $failed = (int) $matches[4];
+            $failedKeys = [];
+            if (isset($matches[5]) && $matches[5] !== '') {
+                if ($failed === 0) {
+                    return null;
+                }
+                $allowedKeys = $command === 'apply' ? self::APPLY_KEYS : self::ROLLBACK_KEYS;
+                foreach (explode('-', $matches[5]) as $key) {
+                    if (! in_array($key, $allowedKeys, true)) {
+                        return null;
+                    }
+                    $failedKeys[] = $key;
+                }
+            }
             $severity = $failed > 0 ? 'warning' : 'success';
 
-            if ($matches[1] === 'apply') {
-                return [
-                    'message' => \sprintf(
-                        \__('Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d failed. Nothing outside the suggested set was changed; a control that failed keeps its prior state.', 'cerrojo-security-toolkit'),
-                        $first,
-                        $first + $second + $failed,
-                        $second,
-                        $failed,
-                    ),
-                    'severity' => $severity,
-                ];
-            }
-
-            return [
-                'message' => \sprintf(
+            if ($command === 'apply') {
+                $message = \sprintf(
+                    \__('Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d failed. Nothing outside the suggested set was changed; a control that failed keeps its prior state.', 'cerrojo-security-toolkit'),
+                    $first,
+                    $first + $second + $failed,
+                    $second,
+                    $failed,
+                );
+            } else {
+                $message = \sprintf(
                     \__('Rollback: %1$d changed, %2$d unchanged, %3$d failed. Recipients, watched surfaces, baselines, stored results and every stored option were kept; a control that failed keeps its prior state.', 'cerrojo-security-toolkit'),
                     $first,
                     $second,
                     $failed,
-                ),
-                'severity' => $severity,
-            ];
+                );
+            }
+
+            if ($failedKeys !== []) {
+                $labels = [];
+                foreach ($failedKeys as $key) {
+                    $label = self::controlLabel($key);
+                    if ($label !== null) {
+                        $labels[] = $label;
+                    }
+                }
+                if ($labels !== []) {
+                    $message .= ' ' . \sprintf(
+                        \__('Failed controls: %s.', 'cerrojo-security-toolkit'),
+                        implode(', ', $labels),
+                    );
+                }
+            }
+
+            return ['message' => $message, 'severity' => $severity];
         }
 
         $message = match ($notice) {
@@ -280,6 +355,24 @@ final class OnboardingAdmin
             'message' => $message,
             'severity' => $notice === 'acknowledgement_required' ? 'warning' : 'error',
         ];
+    }
+
+    private static function controlLabel(string $key): ?string
+    {
+        return match ($key) {
+            'file_editor_lock' => \__('WordPress file editor lock', 'cerrojo-security-toolkit'),
+            'login_protection' => \__('Login Protection', 'cerrojo-security-toolkit'),
+            'xmlrpc_pingback' => \__('XML-RPC Pingback Protection', 'cerrojo-security-toolkit'),
+            'security_headers_baseline' => \__('HTTP security header baseline', 'cerrojo-security-toolkit'),
+            'security_header_groups' => \__('Optional HTTP security header groups', 'cerrojo-security-toolkit'),
+            'rest_route_controls' => \__('REST Route Controls', 'cerrojo-security-toolkit'),
+            'administrator_account_alerts' => \__('Administrator account alerts', 'cerrojo-security-toolkit'),
+            'critical_settings_alerts' => \__('URL Change Alerts', 'cerrojo-security-toolkit'),
+            'plugin_activity_alerts' => \__('Plugin activity email alerts', 'cerrojo-security-toolkit'),
+            'file_integrity_alerts' => \__('File change tripwire', 'cerrojo-security-toolkit'),
+            'webhook_channels' => \__('Webhook channels', 'cerrojo-security-toolkit'),
+            default => null,
+        };
     }
 
     private function redirect(string $notice): void

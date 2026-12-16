@@ -10,10 +10,11 @@ use Closure;
 /**
  * Admin panel section for outbound webhook channels.
  *
- * Two commands (save, test), capability gated and verified against a command-
- * bound nonce before any mutation, following the same admin-post and PRG shape
- * as the other tools. Rendering is read-only and never echoes a stored target
- * or credential: only per-type counts and honest limits are shown.
+ * Three commands (save, test, clear), capability gated and verified against a
+ * command-bound nonce before any mutation, following the same admin-post and
+ * PRG shape as the other tools. Rendering is read-only and never echoes a
+ * stored target or credential: only per-type counts and honest limits are
+ * shown.
  */
 final class WebhookChannelsAdmin
 {
@@ -23,7 +24,7 @@ final class WebhookChannelsAdmin
     private const CAPABILITY = 'manage_options';
 
     /** @var list<string> */
-    private const COMMANDS = ['save', 'test'];
+    private const COMMANDS = ['save', 'test', 'clear'];
 
     private Closure $currentUserCan;
     private Closure $verifyNonce;
@@ -102,6 +103,19 @@ final class WebhookChannelsAdmin
             return;
         }
 
+        if ($command === 'clear') {
+            if (($post['acknowledgement'] ?? null) !== '1') {
+                $this->redirect('acknowledgement_required');
+
+                return;
+            }
+
+            $result = $this->policy->setConfiguration(false, '');
+            $this->redirect($result === 'saved' ? 'cleared' : $result);
+
+            return;
+        }
+
         $enabledValue = $post['enabled'] ?? null;
         $channels = $post['channels'] ?? null;
         if (($enabledValue !== null && $enabledValue !== '1') || ! is_string($channels)) {
@@ -110,7 +124,13 @@ final class WebhookChannelsAdmin
             return;
         }
 
-        $this->redirect($this->policy->setConfiguration($enabledValue === '1', $channels));
+        if (self::hasNonEmptyLine($channels)) {
+            $this->redirect($this->policy->setConfiguration($enabledValue === '1', $channels));
+
+            return;
+        }
+
+        $this->redirect($this->policy->setEnabled($enabledValue === '1'));
     }
 
     public function handleRequest(): void
@@ -119,6 +139,9 @@ final class WebhookChannelsAdmin
         $post = $_POST;
         if (is_string($post['_wpnonce'] ?? null)) {
             $post['_wpnonce'] = \sanitize_text_field(\wp_unslash($post['_wpnonce']));
+        }
+        if (is_string($post['channels'] ?? null)) {
+            $post['channels'] = \wp_unslash($post['channels']);
         }
 
         $this->handle($post);
@@ -157,7 +180,7 @@ final class WebhookChannelsAdmin
         echo '<label class="bastion-checkbox"><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Enable webhook channels', 'cerrojo-security-toolkit') . '</label>';
         echo '<p><label for="bastion-webhook-channels-lines"><strong>' . \esc_html__('Channels', 'cerrojo-security-toolkit') . '</strong></label></p>';
         echo '<textarea id="bastion-webhook-channels-lines" name="channels" rows="6" class="large-text" aria-describedby="bastion-webhook-channels-lines-help"></textarea>';
-        echo '<p id="bastion-webhook-channels-lines-help" class="description">' . \esc_html__('One channel per line: type | target | credential. Types: slack, discord, telegram, json. The credential is the Telegram bot token and is empty for the other types. Channel targets must use https. At most 8 channels; blank lines are ignored and fields are trimmed. Saving replaces the whole list, and saved endpoints and tokens are never displayed here.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p id="bastion-webhook-channels-lines-help" class="description">' . \esc_html__('One channel per line: type | target | credential. Types: slack, discord, telegram, json. The credential is the Telegram bot token and is empty for the other types. Channel targets must use https. At most 8 channels; blank lines are ignored and fields are trimmed. Saving with at least one channel line replaces the whole list; leaving it empty keeps the stored channels and only applies the enable checkbox. Use the clear form to erase stored channels. Saved endpoints and tokens are never displayed here.', 'cerrojo-security-toolkit') . '</p>';
         echo '<div class="bastion-form-actions">';
         \submit_button(\esc_html__('Save webhook channel settings', 'cerrojo-security-toolkit'));
         echo '</div></fieldset></form>';
@@ -171,7 +194,34 @@ final class WebhookChannelsAdmin
         echo '<p class="description">' . \esc_html__('Sends one test message (event test) to every saved channel and reports the outcome. It saves nothing, and nothing is sent while disabled.', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
         echo '</div>';
+
+        echo '<div class="bastion-card bastion-form-card bastion-webhook-channels-clear">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-trash"></span></span><h3>' . \esc_html__('Clear stored webhook channels', 'cerrojo-security-toolkit') . '</h3></div>';
+        echo '<p class="description">' . \esc_html__('Clearing removes every stored channel and disables webhook delivery. Stored endpoints and tokens are not displayed and cannot be recovered after clearing.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<form class="bastion-form-row" method="post" action="' . $action . '">';
+        $this->hiddenFields('clear');
+        echo '<label class="bastion-checkbox"><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I understand that clearing removes every stored webhook channel and disables webhook delivery.', 'cerrojo-security-toolkit') . '</label>';
+        echo '<div class="bastion-form-actions">';
+        \submit_button(\esc_html__('Clear stored webhook channels', 'cerrojo-security-toolkit'), 'secondary');
+        echo '</div></form>';
+        echo '</div>';
         echo '</section>';
+    }
+
+    private static function hasNonEmptyLine(string $lines): bool
+    {
+        $parts = preg_split('/\r\n|\r|\n/', $lines);
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        foreach ($parts as $line) {
+            if (trim($line) !== '') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function hiddenFields(string $command): void
@@ -185,8 +235,11 @@ final class WebhookChannelsAdmin
     private function renderNotice(string $notice): void
     {
         $message = match ($notice) {
-            'saved' => \__('Webhook channel settings were saved. Saving replaces the whole list; configured endpoints and tokens are counted per type and are never displayed.', 'cerrojo-security-toolkit'),
+            'saved' => \__('Webhook channel settings were saved. The stored channel list was replaced; configured endpoints and tokens are counted per type and are never displayed.', 'cerrojo-security-toolkit'),
+            'updated' => \__('Webhook channel settings were updated. The stored channel list was kept because the channels textarea was empty.', 'cerrojo-security-toolkit'),
+            'cleared' => \__('Webhook channels were cleared and delivery was disabled. No stored endpoint or token remains.', 'cerrojo-security-toolkit'),
             'unchanged' => \__('Webhook channel settings were already in the requested state.', 'cerrojo-security-toolkit'),
+            'acknowledgement_required' => \__('Confirm the acknowledgement before clearing the webhook channels. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_channels' => \__('Every webhook channel line must be valid (type | target | credential). No change was made.', 'cerrojo-security-toolkit'),
             'write_failed' => \__('WordPress could not save the webhook channel settings. The prior state may remain.', 'cerrojo-security-toolkit'),
             'disabled' => \__('Webhook channels are disabled, so no test message was sent. Nothing is sent while disabled.', 'cerrojo-security-toolkit'),
@@ -205,9 +258,9 @@ final class WebhookChannelsAdmin
         }
 
         $severity = match ($notice) {
-            'saved', 'sent' => 'success',
+            'saved', 'updated', 'cleared', 'sent' => 'success',
             'unchanged', 'disabled' => 'info',
-            'invalid_channels', 'partial', 'no_channels' => 'warning',
+            'acknowledgement_required', 'invalid_channels', 'partial', 'no_channels' => 'warning',
             default => 'error',
         };
         echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';

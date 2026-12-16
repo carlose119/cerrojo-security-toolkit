@@ -265,7 +265,7 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertStringContainsString('prevent security updates', $diagnostics->fileModifications()['description']);
     }
 
-    public function testFileEditorDiagnosticStatesMultisiteSupportAndGlobalConstant(): void
+    public function testFileEditorDiagnosticStatesMultisiteSupportAndPerSitePreferenceScope(): void
     {
         $defined = false;
         $value = null;
@@ -295,7 +295,8 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertSame('good', $result['status']);
         self::assertStringContainsString('disabled by the Cerrojo-managed lock', $result['description']);
         self::assertStringContainsString('Cerrojo supports multisite', $result['description']);
-        self::assertStringContainsString('global to the installation', $result['description']);
+        self::assertStringContainsString('applies only to requests of the site where the Cerrojo preference is enabled', $result['description']);
+        self::assertStringNotContainsString('global to the installation', $result['description']);
         self::assertStringNotContainsString('unavailable on multisite', $result['description']);
         self::assertStringContainsString('Open Cerrojo Security Toolkit', $result['actions']);
         self::assertStringNotContainsString('network administrator should manage', $result['actions']);

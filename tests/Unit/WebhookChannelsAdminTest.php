@@ -65,6 +65,10 @@ namespace BastionSecurityWP\Tests\Unit {
                 'bastion_security_wp_webhook_channels:webhook_channels:test',
                 WebhookChannelsAdmin::nonceAction('test'),
             );
+            self::assertSame(
+                'bastion_security_wp_webhook_channels:webhook_channels:clear',
+                WebhookChannelsAdmin::nonceAction('clear'),
+            );
         }
 
         public function testCapabilityTargetCommandAndOperationBoundNoncesGateBothCommands(): void
@@ -160,6 +164,172 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $harness['option']);
         }
 
+        public function testHandleRequestUnslashesStringChannelsAndStoresQuotesAndBackslashesLiterally(): void
+        {
+            $harness = $this->admin();
+            $_POST = [
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'save',
+                '_wpnonce' => 'valid\\<ignored>',
+                'enabled' => '1',
+                'channels' => 'json | https://monitor.example.test/hooks/quo\\"te\\\\path',
+            ];
+            $harness['admin']->handleRequest();
+            unset($_POST);
+
+            self::assertSame(
+                'https://monitor.example.test/hooks/quo"te\\path',
+                $harness['option']['channels'][0]['target'] ?? null,
+            );
+            self::assertSame(
+                ['schema' => 1, 'enabled' => true, 'channels' => [[
+                    'type' => 'json',
+                    'target' => 'https://monitor.example.test/hooks/quo"te\\path',
+                    'credential' => '',
+                ]]],
+                $harness['option'],
+            );
+            self::assertStringContainsString('bastion_webhook_channels_notice=saved', $harness['redirects'][0]);
+        }
+
+        public function testSavingWithEmptyChannelsTextareaKeepsStoredChannelsAndOnlyAppliesEnabledFlag(): void
+        {
+            $channels = [
+                ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+                ['type' => 'telegram', 'target' => self::TELEGRAM_CHAT, 'credential' => self::TELEGRAM_TOKEN],
+            ];
+            $harness = $this->admin(['schema' => 1, 'enabled' => false, 'channels' => $channels]);
+
+            $harness['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'save',
+                '_wpnonce' => 'valid',
+                'enabled' => '1',
+                'channels' => "  \n\t\n",
+            ]);
+
+            self::assertSame(['schema' => 1, 'enabled' => true, 'channels' => $channels], $harness['option']);
+            self::assertSame(1, $harness['writes']);
+            self::assertStringContainsString('bastion_webhook_channels_notice=updated', $harness['redirects'][0]);
+
+            $harness['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'save',
+                '_wpnonce' => 'valid',
+                'channels' => '',
+            ]);
+
+            self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => $channels], $harness['option']);
+            self::assertSame(2, $harness['writes']);
+        }
+
+        public function testNonEmptyChannelsTextareaReplacesTheStoredList(): void
+        {
+            $stored = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+            $harness = $this->admin(['schema' => 1, 'enabled' => true, 'channels' => $stored]);
+
+            $harness['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'save',
+                '_wpnonce' => 'valid',
+                'enabled' => '1',
+                'channels' => 'slack | ' . self::SLACK_URL,
+            ]);
+
+            self::assertSame([
+                'schema' => 1,
+                'enabled' => true,
+                'channels' => [['type' => 'slack', 'target' => self::SLACK_URL, 'credential' => '']],
+            ], $harness['option']);
+            self::assertSame(1, $harness['writes']);
+            self::assertStringContainsString('bastion_webhook_channels_notice=saved', $harness['redirects'][0]);
+        }
+
+        public function testClearRequiresAcknowledgementAndClearsStoredChannelsWhileDisablingDelivery(): void
+        {
+            $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
+            $seed = ['schema' => 1, 'enabled' => true, 'channels' => $channels];
+
+            foreach ([null, '0', ['1']] as $acknowledgement) {
+                $harness = $this->admin($seed);
+                $payload = [
+                    'target' => WebhookChannelsAdmin::TARGET,
+                    'command' => 'clear',
+                    '_wpnonce' => 'valid',
+                ];
+                if ($acknowledgement !== null) {
+                    $payload['acknowledgement'] = $acknowledgement;
+                }
+                $harness['admin']->handle($payload);
+
+                self::assertSame($seed, $harness['option']);
+                self::assertSame(0, $harness['writes']);
+                self::assertSame([], $harness['requests']);
+                self::assertSame(['bastion_security_wp_webhook_channels:webhook_channels:clear'], $harness['nonceActions']);
+                self::assertStringContainsString('bastion_webhook_channels_notice=acknowledgement_required', $harness['redirects'][0]);
+            }
+
+            $harness = $this->admin($seed);
+            $harness['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'clear',
+                '_wpnonce' => 'valid',
+                'acknowledgement' => '1',
+            ]);
+
+            self::assertSame(['schema' => 1, 'enabled' => false, 'channels' => []], $harness['option']);
+            self::assertSame(1, $harness['writes']);
+            self::assertSame([], $harness['requests']);
+            self::assertStringContainsString('bastion_webhook_channels_notice=cleared', $harness['redirects'][0]);
+
+            $alreadyClear = $this->admin(['schema' => 1, 'enabled' => false, 'channels' => []]);
+            $alreadyClear['admin']->handle([
+                'target' => WebhookChannelsAdmin::TARGET,
+                'command' => 'clear',
+                '_wpnonce' => 'valid',
+                'acknowledgement' => '1',
+            ]);
+            self::assertSame(0, $alreadyClear['writes']);
+            self::assertStringContainsString('bastion_webhook_channels_notice=unchanged', $alreadyClear['redirects'][0]);
+        }
+
+        public function testEachCommandRequiresItsOwnNonceIncludingClear(): void
+        {
+            $seed = ['schema' => 1, 'enabled' => true, 'channels' => [
+                ['type' => 'json', 'target' => self::JSON_URL, 'credential' => ''],
+            ]];
+
+            foreach (['save', 'test', 'clear'] as $command) {
+                foreach (['save', 'test', 'clear'] as $nonceAction) {
+                    $harness = $this->admin($seed, validNonceActions: [WebhookChannelsAdmin::nonceAction($nonceAction)]);
+                    $payload = [
+                        'target' => WebhookChannelsAdmin::TARGET,
+                        'command' => $command,
+                        '_wpnonce' => 'valid',
+                    ];
+                    if ($command === 'save') {
+                        $payload['enabled'] = '0';
+                        $payload['channels'] = '';
+                    }
+                    if ($command === 'clear') {
+                        $payload['acknowledgement'] = '1';
+                    }
+
+                    $harness['admin']->handle($payload);
+
+                    self::assertSame([WebhookChannelsAdmin::nonceAction($command)], $harness['nonceActions'], $command . '/' . $nonceAction);
+                    if ($command === $nonceAction) {
+                        self::assertStringNotContainsString('bastion_webhook_channels_notice=invalid_nonce', $harness['redirects'][0], $command . '/' . $nonceAction);
+                    } else {
+                        self::assertStringContainsString('bastion_webhook_channels_notice=invalid_nonce', $harness['redirects'][0], $command . '/' . $nonceAction);
+                        self::assertSame($seed, $harness['option'], $command . '/' . $nonceAction);
+                        self::assertSame(0, $harness['writes'], $command . '/' . $nonceAction);
+                        self::assertSame([], $harness['requests'], $command . '/' . $nonceAction);
+                    }
+                }
+            }
+        }
+
         public function testTestCommandUsesItsOwnNonceAndRedirectsWithEveryOutcomeCode(): void
         {
             $channels = [['type' => 'json', 'target' => self::JSON_URL, 'credential' => '']];
@@ -245,10 +415,16 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('class="bastion-checkbox"', $html);
             self::assertStringContainsString('Save webhook channel settings', $html);
             self::assertStringContainsString('Send test', $html);
+            self::assertStringContainsString('Clear stored webhook channels', $html);
             self::assertStringContainsString('name="command" value="save"', $html);
             self::assertStringContainsString('name="command" value="test"', $html);
+            self::assertStringContainsString('name="command" value="clear"', $html);
             self::assertStringContainsString('nonce-for-bastion_security_wp_webhook_channels:webhook_channels:save', $html);
             self::assertStringContainsString('nonce-for-bastion_security_wp_webhook_channels:webhook_channels:test', $html);
+            self::assertStringContainsString('nonce-for-bastion_security_wp_webhook_channels:webhook_channels:clear', $html);
+            self::assertStringContainsString('name="acknowledgement" value="1"', $html);
+            self::assertStringContainsString('leaving it empty keeps the stored channels', $html);
+            self::assertStringContainsString('I understand that clearing removes every stored webhook channel and disables webhook delivery', $html);
             self::assertStringContainsString('notice notice-success bastion-notice', $html);
             self::assertStringContainsString('Slack: 1', $html);
             self::assertStringContainsString('Discord: 0', $html);
@@ -293,9 +469,12 @@ namespace BastionSecurityWP\Tests\Unit {
             $harness = $this->admin();
             foreach ([
                 'saved' => 'success',
+                'updated' => 'success',
+                'cleared' => 'success',
                 'sent' => 'success',
                 'unchanged' => 'info',
                 'disabled' => 'info',
+                'acknowledgement_required' => 'warning',
                 'partial' => 'warning',
                 'no_channels' => 'warning',
                 'invalid_channels' => 'warning',
@@ -362,6 +541,7 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $nonceValid = true,
             bool $writeSucceeds = true,
             ?callable $responder = null,
+            ?array $validNonceActions = null,
         ): array {
             $state = [
                 'option' => $option ?? ['schema' => 1, 'enabled' => false, 'channels' => []],
@@ -394,10 +574,11 @@ namespace BastionSecurityWP\Tests\Unit {
             $admin = new WebhookChannelsAdmin(
                 $policy,
                 static fn (string $capability): bool => $authorized && $capability === 'manage_options',
-                static function (string $nonce, string $action) use (&$state, $nonceValid): bool {
+                static function (string $nonce, string $action) use (&$state, $nonceValid, $validNonceActions): bool {
                     $state['nonceActions'][] = $action;
 
-                    return $nonceValid && $nonce === 'valid';
+                    return $nonceValid && $nonce === 'valid'
+                        && ($validNonceActions === null || in_array($action, $validNonceActions, true));
                 },
                 static fn (string $action): string => '<input type="hidden" name="_wpnonce" value="nonce-for-' . esc_attr($action) . '">',
                 static fn (string $path): string => 'https://example.test/wp-admin/' . $path,

@@ -169,7 +169,7 @@ final class SiteHealthDiagnostics
                 $disabled ? DiagnosticStatus::Good : DiagnosticStatus::Recommended,
                 'Cerrojo: File editor posture',
                 $evidence,
-                'Meaning: Disabling dashboard code editing reduces accidental or compromised-admin source changes. Cerrojo supports multisite; the runtime DISALLOW_FILE_EDIT definition is global to the installation.',
+                'Meaning: Disabling dashboard code editing reduces accidental or compromised-admin source changes. Cerrojo supports multisite; the runtime DISALLOW_FILE_EDIT definition applies only to requests of the site where the Cerrojo preference is enabled.',
                 $remediation,
             );
         } catch (Throwable) {

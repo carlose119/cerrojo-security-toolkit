@@ -329,9 +329,8 @@ final class OnboardingPolicy
     }
 
     /**
-     * Disable webhook delivery while keeping the stored channel list: the API
-     * replaces the whole channel list on save, so the current channels are
-     * passed back unchanged in the line format it parses.
+     * Disable webhook delivery while keeping the stored channel list
+     * byte-for-byte through the policy's flag-only setter.
      */
     private function disableWebhooks(): string
     {
@@ -340,23 +339,7 @@ final class OnboardingPolicy
             return 'unavailable';
         }
 
-        $state = $policy->state();
-        $channels = is_array($state['channels'] ?? null) ? $state['channels'] : [];
-        $lines = [];
-        foreach ($channels as $channel) {
-            if (! is_array($channel)) {
-                continue;
-            }
-            $type = is_string($channel['type'] ?? null) ? $channel['type'] : '';
-            $target = is_string($channel['target'] ?? null) ? $channel['target'] : '';
-            $credential = is_string($channel['credential'] ?? null) ? $channel['credential'] : '';
-            if ($type === '' || $target === '') {
-                continue;
-            }
-            $lines[] = $type . '|' . $target . '|' . $credential;
-        }
-
-        return $policy->setConfiguration(false, implode("\n", $lines));
+        return $policy->setEnabled(false);
     }
 
     /** Run one rollback operation, reporting a thrown seam as unavailable. */

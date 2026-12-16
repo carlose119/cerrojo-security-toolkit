@@ -508,7 +508,8 @@ namespace BastionSecurityWP\Tests\Unit {
 
             self::assertStringNotContainsString('unavailable on multisite', $multisiteHtml);
             self::assertStringContainsString('Enable Cerrojo lock', $multisiteHtml);
-            self::assertStringContainsString('global to the whole installation', $multisiteHtml);
+            self::assertStringContainsString('applies to requests of the site where the Cerrojo preference is enabled', $multisiteHtml);
+            self::assertStringNotContainsString('global to the whole installation', $multisiteHtml);
         }
 
         public function testDashboardRequiresManageOptionsCapability(): void
