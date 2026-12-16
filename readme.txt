@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.6.1
+Stable tag: 0.7.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -82,6 +82,19 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state, and the REST surface and file-integrity baselines. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.7.0 =
+
+* Added proxy-aware Login Protection: a trusted-proxy list (IPv4, IPv6 or CIDR, at most 32 entries, saved in the existing configuration and counted but never displayed) makes the tool honor `CF-Connecting-IP` and `X-Forwarded-For` only when the direct peer is one of those entries; from any other peer forwarded headers stay ignored. When a trusted proxy yields no valid client address, address throttling is skipped for that request and the panel states the mode instead of blocking every visitor.
+* Security headers gain server-level snippets (Apache `mod_headers` and nginx) carrying exactly the headers Cerrojo's PHP policy would add, and a Verify command that makes one HTTP request from the server to the site home URL and reports which expected headers came back, matched, differed or missed, with the observed value. The last result is stored in `bastion_security_wp_security_headers_last_verification`. The panel states the limits: PHP-set headers do not reach HTML served by a page cache, which is what the snippet covers.
+* The file change tripwire now watches `uploads` as a fourth selectable surface, only for files with a watched executable extension; non-executable uploads files are never enumerated, hashed or reported, and the walker applies the extension filter while enumerating. A cycle now refuses instead of reporting removals when a selected surface is absent while the manifest still holds entries of it; an absent surface with no stored entries does not block the comparison of the others. The panel warns when alerting is enabled and the last recorded cycle is older than 36 hours or none has been recorded yet, naming the cron hook and the run-now control.
+* Added WordPress core checksum verification against the official WordPress.org manifest for the exact version and locale, in bounded slices (at most 150 entries and 8 MiB per run) with a stored cursor and pass findings in `bastion_security_wp_core_integrity_state`. A manifest that cannot be reached or is unusable leaves the previous progress untouched; a changed, missing, unreadable or skipped file is reported and never repaired.
+* Added a Send test email control to the four email alert tools: one attempt to the saved recipients, refusal without an attempt when no recipient is saved, an honest transport notice, and no change to the stored alert result.
+* Redesigned the admin page on one card, pill, stat, callout and progress design system across all tabs; the file integrity tab adds the core verification panel.
+* The plugin now has its own top-level admin menu entry (Cerrojo Security Toolkit) instead of a Tools submenu; admin redirects and links use `admin.php?page=bastion-security-wp`.
+* Uninstall removes twenty options (adds the stored header verification result and the core checksum pass state).
+* The bundled neutral Spanish catalogue is up to date (491 strings).
+* Upgrade notes: a configuration with no stored surface selection reads as all four surfaces, so the executable files already present in uploads are reported as added on the first compared cycle after upgrading; a stored selection that excludes uploads stays as stored; the option count moved from eighteen to twenty.
 
 = 0.6.1 =
 

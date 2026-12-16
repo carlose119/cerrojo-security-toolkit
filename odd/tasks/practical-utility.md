@@ -58,7 +58,7 @@ Risk: item 3 (contracts others consume) — `add_filter('wp_headers', ...)`, the
 - T13 — Multisite support where applicable (the file-editor lock currently refuses on multisite and says so).
 - T14 — WP-CLI commands (`wp cerrojo scan`, `baseline`, `status`, `headers`).
 - T15 — Onboarding: diagnostics first, one-click suggested safe configuration, global rollback.
-- T16 — Release materials for the version that carries these features: changelog, version pins, `.pot`/catalogue, README/readme.txt.
+- T16 — Release materials for the version that carries these features: changelog, version pins, `.pot`/catalogue, README/readme.txt. Done in the release commit (see `odd/tasks/release-0.7.0.md`): version 0.7.0 in all five pins, `= 0.7.0 =` changelog with the upgrade notes, template and catalogue recompiled.
 
 ## Progress and evidence
 
