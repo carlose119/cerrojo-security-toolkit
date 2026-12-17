@@ -2,7 +2,7 @@
 # This file is distributed under the GPL-2.0-or-later license.
 msgid ""
 msgstr ""
-"Project-Id-Version: Cerrojo Security Toolkit 0.9.2\n"
+"Project-Id-Version: Cerrojo Security Toolkit 0.9.3\n"
 "Report-Msgid-Bugs-To: https://github.com/carlose119/cerrojo-security-toolkit/issues\n"
 "POT-Creation-Date: \n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -203,7 +203,7 @@ msgstr ""
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:362
+#: src/Admin/CoreIntegrityAdmin.php:361
 msgid "Another core verification run is already in progress. No change was made."
 msgstr ""
 
@@ -1809,7 +1809,7 @@ msgstr ""
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:365 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -1817,7 +1817,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:363 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -1849,7 +1849,7 @@ msgstr ""
 msgid "The requested command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:366
+#: src/Admin/CoreIntegrityAdmin.php:365
 msgid "The requested core integrity command is not supported. No change was made."
 msgstr ""
 
@@ -1973,7 +1973,7 @@ msgstr ""
 msgid "The verification run completed and its outcome is recorded below."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:363
+#: src/Admin/CoreIntegrityAdmin.php:362
 msgid "The verification run did not complete and nothing was recorded. No change was made."
 msgstr ""
 
@@ -2297,10 +2297,6 @@ msgstr ""
 msgid "WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened on this run and the previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:361
-msgid "WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened. The previous progress and findings are untouched."
-msgstr ""
-
 #: src/Admin/OnboardingAdmin.php:373 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:135
 msgid "XML-RPC Pingback Protection"
 msgstr ""
@@ -2321,7 +2317,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:367 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:366 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 

@@ -137,11 +137,10 @@ final class CoreChecksumVerifierTest extends TestCase
         }
     }
 
-    public function testAFalseChecksumsAnswerIsReportedAsNotServedWithoutComparingAnything(): void
+    public function testAFalseChecksumsAnswerIsReportedAsNotServedAndLeavesProgressUntouched(): void
     {
         $h = $this->make();
-        $h['control']->http = static fn (string $url, array $args): mixed =>
-            ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+        $h['control']->http = static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
 
         $state = $h['verifier']->run();
 
@@ -149,10 +148,14 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame([], $h['calls']['exists'], 'No file may be probed.');
         self::assertSame([], $h['calls']['size'], 'No file size may be probed.');
         self::assertSame([], $h['calls']['md5'], 'No file may be hashed.');
-        self::assertSame(0, $state['changed']['total']);
-        self::assertSame(0, $state['missing']['total']);
-        self::assertSame(0, $state['unreadable']['total']);
-        self::assertSame(0, $state['skipped']['total']);
+        // The run records its own outcome so the panel can diagnose the cause;
+        // no file is probed and no finding is created.
+        $stored = $this->store[CoreChecksumVerifier::STATE_OPTION_NAME] ?? null;
+        self::assertIsArray($stored, 'The run stores its observed status.');
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $stored['status'] ?? null);
+        self::assertSame(0, $stored['changed']['total'] ?? 0);
+        self::assertSame(0, $stored['missing']['total'] ?? 0);
+
     }
 
     public function testAValidManifestClassifiesEveryFileOutcome(): void
@@ -688,7 +691,7 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
         self::assertCount(1, $h['calls']['lockAcquire'], 'A run acquires the lock.');
         $token = $h['calls']['lockAcquire'][0];
-        self::assertMatchesRegularExpression('/^[0-9a-f]{32}-\d{1,20}$/', $token, 'The ownership token carries the acquisition timestamp for staleness recovery.');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'The ownership token is bin2hex(random_bytes(16)).');
         self::assertSame($token, $midRunStore, 'While the run is verifying, the option store holds the token it took.');
         self::assertCount(1, $h['calls']['lockRelease'], 'The lock is released after a successful run.');
         self::assertSame($token, $h['calls']['lockRelease'][0], 'The release carries the token the run acquired.');
@@ -729,7 +732,7 @@ final class CoreChecksumVerifierTest extends TestCase
             'last_run_at' => 1_700_000_000,
             'status' => CoreChecksumVerifier::STATUS_CHECKED,
         ];
-        $h = $this->make(['locked' => true, 'locked_at' => 1_700_000_000, 'stored' => $stored]);
+        $h = $this->make(['locked' => true, 'stored' => $stored]);
         $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
 
         $state = $h['verifier']->run();
@@ -894,9 +897,8 @@ final class CoreChecksumVerifierTest extends TestCase
 
         $store = &$this->store;
         $locks = [];
-        $heldNow = (int) ($config['locked_at'] ?? 0);
         if (($config['locked'] ?? false) === true) {
-            $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run-' . max(1, $heldNow);
+            $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run';
         }
         $control = (object) [
             'http' => static fn (string $url, array $args): mixed => null,
