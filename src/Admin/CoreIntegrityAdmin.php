@@ -358,6 +358,7 @@ final class CoreIntegrityAdmin
             'verified' => \__('The verification run completed and its outcome is recorded below.', 'cerrojo-security-toolkit'),
             'manifest_unavailable' => \__('The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'manifest_invalid' => \__('The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
+            'manifest_not_served' => \__('WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'busy' => \__('Another core verification run is already in progress. No change was made.', 'cerrojo-security-toolkit'),
             'verify_failed' => \__('The verification run did not complete and nothing was recorded. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_request' => \__('The request was malformed or did not use POST. No change was made.', 'cerrojo-security-toolkit'),

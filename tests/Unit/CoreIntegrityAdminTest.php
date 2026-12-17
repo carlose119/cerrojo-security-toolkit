@@ -417,7 +417,7 @@ namespace BastionSecurityWP\Tests\Unit {
 
         public function testTheBusyOutcomeRedirectsWithItsOwnNoticeAndNeverStoresBusy(): void
         {
-            $h = $this->admin(locked: true);
+            $h = $this->admin(locked: true, locked_at: 1_700_000_000);
             $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
 
             $h['admin']->handle($this->payload('verify'));
@@ -476,6 +476,7 @@ namespace BastionSecurityWP\Tests\Unit {
             string $method = 'POST',
             array $stored = [],
             bool $locked = false,
+            int $locked_at = 0,
         ): array {
             $this->store = [];
             if ($stored !== []) {
@@ -485,7 +486,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $store = &$this->store;
             $locks = [];
             if ($locked) {
-                $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run';
+                $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run-' . max(1, $locked_at);
             }
             $control = (object) [
                 'http' => static fn (string $url, array $args): mixed => null,
