@@ -18,6 +18,37 @@ use PHPUnit\Framework\TestCase;
  */
 final class BootstrapWiringTest extends TestCase
 {
+    public function testBootstrapRegistersTheExactAdminPostActionsIncludingOnboarding(): void
+    {
+        $output = $this->runDashboard('overview');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+
+        $line = $this->scalarMarker($output, 'BASTION_STUB_ACTIONS');
+        $hooks = $line === '' ? [] : explode(',', $line);
+        $adminPost = array_values(array_filter($hooks, static fn (string $hook): bool => str_starts_with($hook, 'admin_post_')));
+
+        self::assertSame(
+            [
+                'admin_post_bastion_security_wp_file_editor_lock',
+                'admin_post_bastion_security_wp_login_protection',
+                'admin_post_bastion_security_wp_xmlrpc_pingback_protection',
+                'admin_post_bastion_security_wp_rest_route_controls',
+                'admin_post_bastion_security_wp_plugin_activity_alerts',
+                'admin_post_bastion_security_wp_administrator_account_alerts',
+                'admin_post_bastion_security_wp_critical_settings_alerts',
+                'admin_post_bastion_security_wp_security_headers',
+                'admin_post_bastion_security_wp_file_integrity_tools',
+                'admin_post_bastion_security_wp_core_integrity',
+                'admin_post_bastion_security_wp_webhook_channels',
+                'admin_post_bastion_security_wp_outdated_software',
+                'admin_post_bastion_security_wp_onboarding',
+            ],
+            $adminPost,
+            'Bootstrap must register the exact admin_post mutation handlers in order, including the onboarding quick setup.'
+        );
+    }
+
     public function testRestApiTabRendersTheExposurePanelFromTheProductionGraph(): void
     {
         $output = $this->runDashboard('rest-api');

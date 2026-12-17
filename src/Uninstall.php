@@ -34,6 +34,7 @@ final class Uninstall
     private const OPTIONS = [
         'bastion_security_wp_administrator_account_alert_result',
         'bastion_security_wp_administrator_account_alerts',
+        'bastion_security_wp_core_integrity_lock',
         'bastion_security_wp_core_integrity_state',
         'bastion_security_wp_critical_settings_alert_result',
         'bastion_security_wp_critical_settings_alerts',

@@ -148,6 +148,8 @@ namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\RestExposurePanel;
     use BastionSecurityWP\Admin\FileEditorAdmin;
     use BastionSecurityWP\Admin\LoginProtectionAdmin;
+    use BastionSecurityWP\Admin\CoreIntegrityAdmin;
+    use BastionSecurityWP\Admin\OnboardingAdmin;
     use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
     use BastionSecurityWP\Admin\SecurityDashboard;
     use BastionSecurityWP\Admin\SecurityHeadersAdmin;
@@ -160,6 +162,8 @@ namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Security\PluginActivityAlertPolicy;
     use BastionSecurityWP\Security\SecurityHeadersPolicy;
     use BastionSecurityWP\Security\XmlRpcPingbackPolicy;
+    use BastionSecurityWP\Security\OnboardingPolicy;
+    use BastionSecurityWP\Security\WebhookChannelsPolicy;
     use BastionSecurityWP\RestRouteCatalog;
     use BastionSecurityWP\RestSurfaceSnapshot;
     use BastionSecurityWP\SiteHealthDiagnostics;
@@ -171,7 +175,7 @@ namespace BastionSecurityWP\Tests\Unit {
     {
         protected function tearDown(): void
         {
-            unset($_GET['tab'], $_GET['bastion_notice'], $_GET['bastion_login_notice'], $_GET['bastion_xmlrpc_pingback_notice'], $_GET['bastion_rest_route_controls_notice'], $_GET['bastion_plugin_alert_notice'], $_GET['bastion_administrator_alert_notice'], $_GET[CriticalSettingsAlertAdmin::NOTICE_QUERY], $_GET[FileIntegrityAdmin::NOTICE_QUERY]);
+            unset($_GET['tab'], $_GET['bastion_notice'], $_GET['bastion_login_notice'], $_GET['bastion_xmlrpc_pingback_notice'], $_GET['bastion_rest_route_controls_notice'], $_GET['bastion_plugin_alert_notice'], $_GET['bastion_administrator_alert_notice'], $_GET[CriticalSettingsAlertAdmin::NOTICE_QUERY], $_GET[FileIntegrityAdmin::NOTICE_QUERY], $_GET[OnboardingAdmin::NOTICE_QUERY], $_GET[CoreIntegrityAdmin::NOTICE_QUERY]);
             unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles']);
         }
 
@@ -316,6 +320,61 @@ namespace BastionSecurityWP\Tests\Unit {
             foreach (['overview', 'hardening', 'headers', 'rest-api'] as $tab) {
                 self::assertStringNotContainsString('File change tripwire', $this->renderTab($tab, integrityAdmin: $admin));
             }
+        }
+
+        public function testOverviewRendersTheWiredOnboardingQuickSetupWithoutMutatingAnything(): void
+        {
+            $store = [
+                FileEditorPolicy::OPTION_NAME => false,
+                LoginProtectionPolicy::CONFIG_OPTION => ['enabled' => false, 'generation' => 1],
+                XmlRpcPingbackPolicy::OPTION_NAME => false,
+                SecurityHeadersPolicy::OPTION_NAME => false,
+                SecurityHeadersPolicy::GROUPS_OPTION_NAME => [],
+            ];
+            $before = $store;
+            $onboardingAdmin = new OnboardingAdmin(
+                new OnboardingPolicy(
+                    fileEditor: static fn (): ?FileEditorPolicy => new FileEditorPolicy(
+                        readOption: static fn (): bool => (bool) ($store[FileEditorPolicy::OPTION_NAME] ?? false),
+                        writeOption: static function (bool $value) use (&$store): bool { $store[FileEditorPolicy::OPTION_NAME] = $value; return true; },
+                        isMultisite: static fn (): bool => false,
+                        constantState: static fn (): array => ['defined' => false, 'value' => null],
+                        defineConstant: static fn (bool $value): bool => true,
+                    ),
+                    loginProtection: static fn (): ?LoginProtectionPolicy => new LoginProtectionPolicy(
+                        readConfig: static fn (): mixed => $store[LoginProtectionPolicy::CONFIG_OPTION] ?? null,
+                        writeConfig: static function (array $value) use (&$store): bool { $store[LoginProtectionPolicy::CONFIG_OPTION] = $value; return true; },
+                    ),
+                    xmlrpcPingback: static fn (): ?XmlRpcPingbackPolicy => new XmlRpcPingbackPolicy(
+                        readOption: static fn (): mixed => $store[XmlRpcPingbackPolicy::OPTION_NAME] ?? null,
+                        writeOption: static function (bool $value) use (&$store): bool { $store[XmlRpcPingbackPolicy::OPTION_NAME] = $value; return true; },
+                    ),
+                    securityHeaders: static fn (): ?SecurityHeadersPolicy => new SecurityHeadersPolicy(
+                        readOption: static fn (): bool => (bool) ($store[SecurityHeadersPolicy::OPTION_NAME] ?? false),
+                        writeOption: static function (bool $value) use (&$store): bool { $store[SecurityHeadersPolicy::OPTION_NAME] = $value; return true; },
+                        readGroupsOption: static fn (): mixed => $store[SecurityHeadersPolicy::GROUPS_OPTION_NAME] ?? null,
+                        writeGroupsOption: static function (array $value) use (&$store): bool { $store[SecurityHeadersPolicy::GROUPS_OPTION_NAME] = $value; return true; },
+                    ),
+                    restRouteControls: static fn (): ?RestRouteControlsPolicy => null,
+                    administratorAccountAlerts: static fn (): ?AdministratorAccountAlertPolicy => null,
+                    criticalSettingsAlerts: static fn (): ?CriticalSettingsAlertPolicy => null,
+                    pluginActivityAlerts: static fn (): ?PluginActivityAlertPolicy => null,
+                    fileIntegrityAlerts: static fn (): ?FileIntegrityAlertPolicy => null,
+                    webhookChannels: static fn (): ?WebhookChannelsPolicy => null,
+                ),
+                currentUserCan: static fn (string $capability): bool => $capability === 'manage_options',
+            );
+
+            $overview = $this->renderTab('overview', onboardingAdmin: $onboardingAdmin);
+
+            self::assertStringContainsString('<section id="bastion-onboarding" class="bastion-tools bastion-onboarding">', $overview, 'The overview renders the wired onboarding section.');
+            self::assertTrue(
+                strpos($overview, 'bastion-onboarding') < strpos($overview, '<details class="bastion-diagnostic">'),
+                'The Quick setup section renders before the diagnostics list.',
+            );
+            self::assertStringContainsString('name="command" value="apply"', $overview, 'The apply command is wired through its form.');
+            self::assertStringContainsString('>Apply suggested safe configuration</button>', $overview, 'The apply button is rendered.');
+            self::assertSame($before, $store, 'Rendering the overview mutates nothing.');
         }
 
         public function testOnlyRestApiTabLoadsTheActiveCatalog(): void
@@ -619,11 +678,11 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('<style>', $dashboard);
         }
 
-        private function renderTab(string $tab, ?RestExposurePanel $panel = null, ?FileIntegrityAdmin $integrityAdmin = null): string
+        private function renderTab(string $tab, ?RestExposurePanel $panel = null, ?FileIntegrityAdmin $integrityAdmin = null, ?OnboardingAdmin $onboardingAdmin = null): string
         {
             $_GET['tab'] = $tab;
             ob_start();
-            $this->dashboard(restExposurePanel: $panel, fileIntegrityAdmin: $integrityAdmin)->render();
+            $this->dashboard(restExposurePanel: $panel, fileIntegrityAdmin: $integrityAdmin, onboardingAdmin: $onboardingAdmin)->render();
 
             return (string) ob_get_clean();
         }
@@ -638,6 +697,7 @@ namespace BastionSecurityWP\Tests\Unit {
             ?array &$observations = null,
             ?RestExposurePanel $restExposurePanel = null,
             ?FileIntegrityAdmin $fileIntegrityAdmin = null,
+            ?OnboardingAdmin $onboardingAdmin = null,
         ): SecurityDashboard {
             $values = [
                 'wp_debug' => false,
@@ -797,6 +857,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 criticalSettingsAlertAdmin: $criticalSettingsAlertAdmin,
                 restExposurePanel: $restExposurePanel,
                 fileIntegrityAdmin: $fileIntegrityAdmin,
+                onboardingAdmin: $onboardingAdmin,
             );
         }
     }

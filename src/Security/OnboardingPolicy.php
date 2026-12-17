@@ -30,6 +30,23 @@ use Throwable;
  */
 final class OnboardingPolicy
 {
+    /**
+     * The closed map of codes a policy reports for a successful operation.
+     * Apply and rollback count their outcomes from it, and the admin panel's
+     * redirect marks failed controls against it: any code outside this map is
+     * a failure. The map is shared so both layers can never disagree about
+     * what counts as a success.
+     */
+    public const SUCCESS_CODES = [
+        'updated' => true,
+        'enabled' => true,
+        'disabled' => true,
+        'saved' => true,
+        'cleared' => true,
+        'reset' => true,
+        'unchanged' => true,
+    ];
+
     /** @var Closure(): ?FileEditorPolicy */
     private Closure $fileEditor;
 
@@ -357,10 +374,10 @@ final class OnboardingPolicy
     /** @return 'changed'|'unchanged'|'failed' */
     private static function outcome(string $code): string
     {
-        return match ($code) {
-            'unchanged' => 'unchanged',
-            'updated', 'enabled', 'disabled', 'saved' => 'changed',
-            default => 'failed',
-        };
+        if (! isset(self::SUCCESS_CODES[$code])) {
+            return 'failed';
+        }
+
+        return $code === 'unchanged' ? 'unchanged' : 'changed';
     }
 }

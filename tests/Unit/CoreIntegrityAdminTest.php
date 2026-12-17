@@ -134,6 +134,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'verified' => [static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]), CoreChecksumVerifier::STATUS_CHECKED],
                 'manifest_unavailable' => [static fn (string $url, array $args): mixed => null, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
                 'manifest_invalid' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => 'not json'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+                'manifest_not_served' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'], CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED],
             ];
 
             foreach ($cases as $notice => [$http, $status]) {
@@ -460,7 +461,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $decoded = html_entity_decode((string) ob_get_clean());
 
             self::assertStringContainsString(
-                'A transient lock prevents two overlapping verification runs; a run that finds the lock taken stops without fetching or probing anything.',
+                'A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it.',
                 $decoded
             );
         }
@@ -484,7 +485,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $store = &$this->store;
             $locks = [];
             if ($locked) {
-                $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = '1';
+                $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run';
             }
             $control = (object) [
                 'http' => static fn (string $url, array $args): mixed => null,
@@ -528,16 +529,22 @@ namespace BastionSecurityWP\Tests\Unit {
                     return true;
                 },
                 pluginVersion: static fn (): string => '0.6.1',
-                lockGet: static function () use (&$locks): mixed {
-                    return $locks[CoreChecksumVerifier::LOCK_TRANSIENT] ?? false;
+                lockRead: static function (string $name) use (&$locks): mixed {
+                    return $locks[$name] ?? false;
                 },
-                lockSet: static function (mixed $value, int $ttl) use (&$locks): bool {
-                    $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = $value;
+                lockAcquire: static function (string $name, string $token) use (&$locks): bool {
+                    if (array_key_exists($name, $locks)) {
+                        return false;
+                    }
+                    $locks[$name] = $token;
 
                     return true;
                 },
-                lockDelete: static function () use (&$locks): bool {
-                    unset($locks[CoreChecksumVerifier::LOCK_TRANSIENT]);
+                lockRelease: static function (string $name, string $token) use (&$locks): bool {
+                    if (($locks[$name] ?? null) !== $token) {
+                        return false;
+                    }
+                    unset($locks[$name]);
 
                     return true;
                 },

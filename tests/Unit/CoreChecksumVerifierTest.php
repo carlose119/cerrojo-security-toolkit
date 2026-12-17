@@ -137,6 +137,27 @@ final class CoreChecksumVerifierTest extends TestCase
         }
     }
 
+    public function testAFalseChecksumsAnswerIsReportedAsNotServedAndLeavesProgressUntouched(): void
+    {
+        $h = $this->make();
+        $h['control']->http = static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $state['status'], 'WordPress.org publishes no manifest for this version and locale.');
+        self::assertSame([], $h['calls']['exists'], 'No file may be probed.');
+        self::assertSame([], $h['calls']['size'], 'No file size may be probed.');
+        self::assertSame([], $h['calls']['md5'], 'No file may be hashed.');
+        // The run records its own outcome so the panel can diagnose the cause;
+        // no file is probed and no finding is created.
+        $stored = $this->store[CoreChecksumVerifier::STATE_OPTION_NAME] ?? null;
+        self::assertIsArray($stored, 'The run stores its observed status.');
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $stored['status'] ?? null);
+        self::assertSame(0, $stored['changed']['total'] ?? 0);
+        self::assertSame(0, $stored['missing']['total'] ?? 0);
+
+    }
+
     public function testAValidManifestClassifiesEveryFileOutcome(): void
     {
         $sizes = [
@@ -651,32 +672,39 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame(1, $calls);
     }
 
-    public function testTheLockIsAcquiredForTheBoundedTtlAndReleasedAfterEveryRun(): void
+    public function testTheOptionLockIsAcquiredWithAnOwnershipTokenAndReleasedAfterEveryRun(): void
     {
-        self::assertSame('bastion_security_wp_core_integrity_lock', CoreChecksumVerifier::LOCK_TRANSIENT);
-        self::assertSame(120, CoreChecksumVerifier::LOCK_SECONDS);
+        self::assertSame('bastion_security_wp_core_integrity_lock', CoreChecksumVerifier::LOCK_OPTION);
 
         $h = $this->make();
-        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+        $midRunStore = null;
+        $h['control']->http = static function (string $url, array $args) use (&$h, &$midRunStore): mixed {
+            $midRunStore = $h['locks'][CoreChecksumVerifier::LOCK_OPTION] ?? null;
+
+            return self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+        };
         $h['control']->size = static fn (string $path): int|false => 10;
         $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
 
         $state = $h['verifier']->run();
 
         self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
-        self::assertCount(1, $h['calls']['lockSet'], 'A run acquires the lock.');
-        self::assertSame(120, $h['calls']['lockSet'][0]['ttl'], 'The lock is held for the bounded TTL.');
-        self::assertCount(1, $h['calls']['lockDelete'], 'The lock is released after a successful run.');
-        self::assertArrayNotHasKey(CoreChecksumVerifier::LOCK_TRANSIENT, $h['locks']);
+        self::assertCount(1, $h['calls']['lockAcquire'], 'A run acquires the lock.');
+        $token = $h['calls']['lockAcquire'][0];
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'The ownership token is bin2hex(random_bytes(16)).');
+        self::assertSame($token, $midRunStore, 'While the run is verifying, the option store holds the token it took.');
+        self::assertCount(1, $h['calls']['lockRelease'], 'The lock is released after a successful run.');
+        self::assertSame($token, $h['calls']['lockRelease'][0], 'The release carries the token the run acquired.');
+        self::assertArrayNotHasKey(CoreChecksumVerifier::LOCK_OPTION, $h['locks']);
 
         $h['control']->http = static fn (string $url, array $args): mixed => null;
 
         $failed = $h['verifier']->run();
 
         self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE, $failed['status']);
-        self::assertCount(2, $h['calls']['lockSet']);
-        self::assertCount(2, $h['calls']['lockDelete'], 'A failing run still releases the lock.');
-        self::assertArrayNotHasKey(CoreChecksumVerifier::LOCK_TRANSIENT, $h['locks']);
+        self::assertCount(2, $h['calls']['lockAcquire']);
+        self::assertCount(2, $h['calls']['lockRelease'], 'A failing run still releases the lock.');
+        self::assertArrayNotHasKey(CoreChecksumVerifier::LOCK_OPTION, $h['locks']);
 
         $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
 
@@ -684,7 +712,7 @@ final class CoreChecksumVerifierTest extends TestCase
 
         self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $next['status'], 'A second sequential run proceeds after the release.');
         self::assertCount(3, $h['calls']['http']);
-        self::assertCount(3, $h['calls']['lockDelete']);
+        self::assertCount(3, $h['calls']['lockRelease']);
     }
 
     public function testALockAlreadyHeldReturnsBusyWithoutFetchingProbingOrWriting(): void
@@ -715,25 +743,26 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame([], $h['calls']['exists'], 'A busy run probes no file.');
         self::assertSame([], $h['calls']['size']);
         self::assertSame([], $h['calls']['md5']);
-        self::assertSame([], $h['calls']['lockSet'], 'A busy run does not acquire the lock.');
-        self::assertSame([], $h['calls']['lockDelete'], 'A busy run does not release a lock it does not own.');
+        self::assertSame([], $h['calls']['lockAcquire'], 'A busy run does not acquire the lock.');
+        self::assertSame([], $h['calls']['lockRelease'], 'A busy run does not release a lock it does not own.');
         self::assertSame($stored, $this->store[CoreChecksumVerifier::STATE_OPTION_NAME], 'A busy run writes no option.');
         self::assertSame($stored, $h['verifier']->read(), 'Busy is never stored.');
-        self::assertArrayHasKey(CoreChecksumVerifier::LOCK_TRANSIENT, $h['locks'], 'The other run keeps its lock.');
+        self::assertArrayHasKey(CoreChecksumVerifier::LOCK_OPTION, $h['locks'], 'The other run keeps its lock.');
     }
 
-    public function testALockAcquisitionFailureOrThrowReturnsBusyWithoutSideEffects(): void
+    public function testALockAcquisitionFailureWithAnAbsentLockIsReportedAsNotRecordedWithoutSideEffects(): void
     {
         $acquisitions = [
-            'returns false' => static fn (mixed $value, int $ttl): bool => false,
-            'throws' => static function (mixed $value, int $ttl): bool {
-                throw new \RuntimeException('transient store unavailable');
+            'returns false' => static fn (string $name, string $token): bool => false,
+            'throws' => static function (string $name, string $token): bool {
+                throw new \RuntimeException('option store unavailable');
             },
         ];
 
-        foreach ($acquisitions as $label => $lockSet) {
+        foreach ($acquisitions as $label => $lockAcquire) {
             $http = 0;
-            $deletes = 0;
+            $reads = 0;
+            $releases = 0;
             $writes = 0;
             $verifier = new CoreChecksumVerifier(
                 http: static function (string $url, array $args) use (&$http): mixed {
@@ -755,10 +784,14 @@ final class CoreChecksumVerifierTest extends TestCase
                     return true;
                 },
                 pluginVersion: static fn (): string => '9.9.9',
-                lockGet: static fn (): mixed => false,
-                lockSet: $lockSet,
-                lockDelete: static function () use (&$deletes): bool {
-                    ++$deletes;
+                lockAcquire: $lockAcquire,
+                lockRead: static function (string $name) use (&$reads): mixed {
+                    ++$reads;
+
+                    return false;
+                },
+                lockRelease: static function (string $name, string $token) use (&$releases): bool {
+                    ++$releases;
 
                     return true;
                 },
@@ -766,11 +799,89 @@ final class CoreChecksumVerifierTest extends TestCase
 
             $state = $verifier->run();
 
-            self::assertSame(['status' => CoreChecksumVerifier::STATUS_BUSY], $state, $label);
+            self::assertSame('not_recorded', CoreChecksumVerifier::STATUS_NOT_RECORDED);
+            self::assertSame(['status' => CoreChecksumVerifier::STATUS_NOT_RECORDED], $state, $label . ' cannot be recorded as a run.');
             self::assertSame(0, $http, $label . ' must fetch no manifest.');
             self::assertSame(0, $writes, $label . ' must write no state.');
-            self::assertSame(0, $deletes, $label . ' must not release a lock it never acquired.');
+            self::assertSame(0, $releases, $label . ' must not release a lock it never acquired.');
+            self::assertSame(2, $reads, $label . ' re-reads the lock once after the failed acquisition.');
         }
+    }
+
+    public function testALockAcquisitionFailureWhileAnotherRunHoldsTheLockReturnsBusy(): void
+    {
+        $http = 0;
+        $writes = 0;
+        $releases = 0;
+        $reads = 0;
+        $verifier = new CoreChecksumVerifier(
+            http: static function (string $url, array $args) use (&$http): mixed {
+                ++$http;
+
+                return ['response' => ['code' => 200], 'body' => '{"checksums":{"wp-includes/version.php":"' . self::MD5_A . '"}}'];
+            },
+            version: static fn (): string => '6.8.1',
+            locale: static fn (): string => 'es_ES',
+            root: static fn (): string => '/site',
+            exists: static fn (string $path): bool => true,
+            sizeOf: static fn (string $path): int|false => 10,
+            md5: static fn (string $path): string|false => self::MD5_A,
+            clock: static fn (): int => 1_700_000_000,
+            readOption: static fn (): mixed => null,
+            writeOption: static function (array $value) use (&$writes): bool {
+                ++$writes;
+
+                return true;
+            },
+            pluginVersion: static fn (): string => '9.9.9',
+            lockAcquire: static fn (string $name, string $token): bool => false,
+            lockRead: static function (string $name) use (&$reads): mixed {
+                ++$reads;
+
+                // The lock option reads back empty before the acquisition and
+                // holds another run's token by the time the run re-reads it.
+                return $reads === 1 ? false : 'a-token-held-by-another-run';
+            },
+            lockRelease: static function (string $name, string $token) use (&$releases): bool {
+                ++$releases;
+
+                return true;
+            },
+        );
+
+        $state = $verifier->run();
+
+        self::assertSame(['status' => CoreChecksumVerifier::STATUS_BUSY], $state, 'A non-empty lock read after the failed acquisition is the lock of another run.');
+        self::assertSame(0, $http, 'A busy run fetches no manifest.');
+        self::assertSame(0, $writes, 'A busy run writes no state.');
+        self::assertSame(0, $releases, 'A busy run does not release a lock it does not own.');
+        self::assertSame(2, $reads, 'The lock is read once before the acquisition and once after it fails.');
+    }
+
+    public function testTheReleaseDeletesOnlyTheRunsOwnTokenAndLeavesAForeignTokenUntouched(): void
+    {
+        $h = $this->make();
+        $h['control']->http = static function (string $url, array $args) use (&$h): mixed {
+            // Another run takes over the lock while this one is verifying: the
+            // stored token is no longer the one this run acquired.
+            $h['locks'][CoreChecksumVerifier::LOCK_OPTION] = 'a-token-from-a-later-run';
+
+            return self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+        };
+        $h['control']->size = static fn (string $path): int|false => 10;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertCount(1, $h['calls']['lockAcquire']);
+        self::assertCount(1, $h['calls']['lockRelease'], 'The release is attempted after the run, whatever its outcome.');
+        self::assertSame(
+            'a-token-from-a-later-run',
+            $h['locks'][CoreChecksumVerifier::LOCK_OPTION] ?? null,
+            'The release deletes only the token the run itself took; a foreign token is left untouched.'
+        );
+        self::assertSame($h['calls']['lockAcquire'][0], $h['calls']['lockRelease'][0], 'The release is checked against the token the run acquired.');
     }
 
     /**
@@ -787,7 +898,7 @@ final class CoreChecksumVerifierTest extends TestCase
         $store = &$this->store;
         $locks = [];
         if (($config['locked'] ?? false) === true) {
-            $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = '1';
+            $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run';
         }
         $control = (object) [
             'http' => static fn (string $url, array $args): mixed => null,
@@ -798,7 +909,7 @@ final class CoreChecksumVerifierTest extends TestCase
             'size' => static fn (string $path): int|false => 100,
             'md5' => static fn (string $path): string|false => self::MD5_A,
         ];
-        $calls = ['http' => [], 'exists' => [], 'size' => [], 'md5' => [], 'lockSet' => [], 'lockDelete' => []];
+        $calls = ['http' => [], 'exists' => [], 'size' => [], 'md5' => [], 'lockAcquire' => [], 'lockRelease' => []];
 
         $verifier = new CoreChecksumVerifier(
             http: static function (string $url, array $args) use (&$calls, $control): mixed {
@@ -834,18 +945,24 @@ final class CoreChecksumVerifierTest extends TestCase
                 return true;
             },
             pluginVersion: static fn (): string => '9.9.9',
-            lockGet: static function () use (&$locks): mixed {
-                return $locks[CoreChecksumVerifier::LOCK_TRANSIENT] ?? false;
+            lockRead: static function (string $name) use (&$locks): mixed {
+                return $locks[$name] ?? false;
             },
-            lockSet: static function (mixed $value, int $ttl) use (&$locks, &$calls): bool {
-                $calls['lockSet'][] = ['value' => $value, 'ttl' => $ttl];
-                $locks[CoreChecksumVerifier::LOCK_TRANSIENT] = $value;
+            lockAcquire: static function (string $name, string $token) use (&$locks, &$calls): bool {
+                $calls['lockAcquire'][] = $token;
+                if (array_key_exists($name, $locks)) {
+                    return false;
+                }
+                $locks[$name] = $token;
 
                 return true;
             },
-            lockDelete: static function () use (&$locks, &$calls): bool {
-                $calls['lockDelete'][] = true;
-                unset($locks[CoreChecksumVerifier::LOCK_TRANSIENT]);
+            lockRelease: static function (string $name, string $token) use (&$locks, &$calls): bool {
+                $calls['lockRelease'][] = $token;
+                if (($locks[$name] ?? null) !== $token) {
+                    return false;
+                }
+                unset($locks[$name]);
 
                 return true;
             },
