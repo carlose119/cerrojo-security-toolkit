@@ -772,6 +772,80 @@ final class FileIntegrityScannerTest extends TestCase
         );
     }
 
+    public function testUploadsWatchesDoubleExtensionFilesWhileOtherSurfacesKeepLastExtensionOnly(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'uploads/shell.php.jpg', '<?php shell;');
+        $this->write($root, 'uploads/x.phtml.png', '<?php x;');
+        $this->write($root, 'uploads/y.htaccess.gif', 'auto_prepend_file=/tmp/x');
+        $this->write($root, 'uploads/deep/z.phar.webp', 'phar');
+        $this->write($root, 'uploads/photo.jpg', 'jpeg');
+        $this->write($root, 'uploads/notes.txt', 'txt');
+        $this->write($root, 'uploads/archive.tar.gz', 'gz');
+        $this->write($root, 'uploads/readme.php', '<?php readme;');
+        $this->write($root, 'plugins/x/shell.php.jpg', '<?php plugin;');
+        $this->write($root, 'plugins/x/real.php', '<?php real;');
+
+        $scanner = $this->makeScanner($root);
+        $uploads = $scanner->scan(null, ['uploads']);
+
+        self::assertSame([
+            'uploads/deep/z.phar.webp',
+            'uploads/readme.php',
+            'uploads/shell.php.jpg',
+            'uploads/x.phtml.png',
+            'uploads/y.htaccess.gif',
+        ], $uploads['paths'], 'Uploads watches an executable extension before the last one, and ignores ordinary data files.');
+        self::assertSame(5, $uploads['total']);
+        self::assertSame(array_keys($uploads['files']), $uploads['paths']);
+
+        $plugins = $scanner->scan(null, ['plugins']);
+        self::assertSame(['plugins/x/real.php'], $plugins['paths'], 'Other surfaces keep last-extension matching only.');
+
+        $enumerated = $scanner->enumerate(['uploads']);
+        self::assertIsArray($enumerated);
+        self::assertSame($uploads['paths'], array_keys($enumerated['paths']), 'enumerate() applies the uploads double-extension rule to any walker.');
+    }
+
+    public function testTheDefaultWalkerWatchesDoubleExtensionFilesOnlyInsideUploads(): void
+    {
+        $root = $this->tempTree();
+        $this->write($root, 'uploads/shell.php.jpg', '<?php shell;');
+        $this->write($root, 'uploads/x.phtml.png', '<?php x;');
+        $this->write($root, 'uploads/y.htaccess.gif', 'auto_prepend_file=/tmp/x');
+        $this->write($root, 'uploads/photo.jpg', 'jpeg');
+        $this->write($root, 'plugins/x/shell.php.jpg', '<?php plugin;');
+        $this->write($root, 'plugins/x/real.php', '<?php real;');
+
+        $method = new \ReflectionMethod(FileIntegrityScanner::class, 'walk');
+        $method->setAccessible(true);
+
+        $relative = static function (array $walked, string $directory): array {
+            $base = str_replace('\\', '/', $directory) . '/';
+
+            return array_map(
+                static fn (string $path): string => substr(str_replace('\\', '/', $path), strlen($base)),
+                $walked,
+            );
+        };
+
+        $uploads = $method->invoke(null, $root . '/uploads');
+        $plugins = $method->invoke(null, $root . '/plugins');
+
+        self::assertIsArray($uploads);
+        self::assertIsArray($plugins);
+        self::assertSame(
+            ['shell.php.jpg', 'x.phtml.png', 'y.htaccess.gif'],
+            $relative($uploads, $root . '/uploads'),
+            'The default walker applies the double-extension rule while recursing into uploads.',
+        );
+        self::assertSame(
+            ['x/real.php'],
+            $relative($plugins, $root . '/plugins'),
+            'The default walker keeps last-extension matching only on other surfaces.',
+        );
+    }
+
     private function makeScanner(
         string $root,
         ?callable $hasher = null,
