@@ -2045,6 +2045,37 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame([], $mails, 'A refused cycle never alerts.');
     }
 
+    public function testTheAbsentSurfaceRefusalReportsTheCountsTheRefusedScanCarried(): void
+    {
+        // The absent-surface refusal is its own branch: it must report the
+        // unreadable and skipped counts the refused scan carried, exactly like
+        // the sibling empty-enumeration refusal, and never read as removals.
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'uploads'];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'uploads/shell.php' => self::HASH_B],
+            [
+                'unreadable' => ['plugins/locked.php', 'uploads/maybe.php'],
+                'skipped' => ['uploads/huge.php'],
+                'surfaces' => [
+                    'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                    'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+                ],
+            ],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('scan_unavailable', $result['status']);
+        self::assertSame(2, $result['unreadable'], 'The refused capture\'s unreadable count must be reported.');
+        self::assertSame(1, $result['skipped'], 'The refused capture\'s skipped count must be reported.');
+        self::assertSame(0, $result['removed'], 'The refused evidence must never be read as removals.');
+        self::assertSame([], $mails, 'A refused cycle must never alert.');
+    }
+
     public function testAnAbsentSelectedSurfaceWithoutStoredEntriesStillComparesTheOtherSurfaces(): void
     {
         $mails = [];
