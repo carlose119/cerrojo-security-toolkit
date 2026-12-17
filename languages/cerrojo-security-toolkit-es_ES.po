@@ -3778,6 +3778,9 @@ msgstr ""
 "comparación en esta ejecución y el progreso y los hallazgos anteriores "
 "quedan intactos."
 
+msgid "WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened. The previous progress and findings are untouched."
+msgstr "WordPress.org no publica un manifiesto de sumas de comprobación para esta versión y configuración regional exactas, así que no se realizó ninguna comparación. El progreso y los hallazgos anteriores quedan intactos."
+
 #: src/Admin/OnboardingAdmin.php:373 src/Admin/XmlRpcPingbackAdmin.php:91
 #: src/Security/OnboardingPolicy.php:135
 msgid "XML-RPC Pingback Protection"
