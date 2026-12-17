@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.9.2
+Stable tag: 0.9.3
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -102,6 +102,15 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-three options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state and its lock, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.3 =
+
+* Race-free webhook last-delivery record: the post-delivery outcome is written against a fresh re-read of the stored configuration, so a concurrent admin save during the delivery window is preserved; disabled, cleared or malformed reads skip the write.
+* WordPress core checksum verification uses an option-based ownership lock instead of a transient: a run that finds the lock held stops with a busy notice without fetching or probing, a failed acquisition with an empty lock reports that the run was not recorded, release deletes only the owning token, and a lock left by a crashed run beyond 600 seconds is treated as stale and replaced, restoring the self-healing the old transient provided.
+* The core verification lock option joins the uninstall inventory (twenty-three options now).
+* The core panel distinguishes a checksums:false answer from an unusable response: when WordPress.org publishes no manifest for the exact version and locale, it says so instead of blaming the response shape (observed live on WordPress 7.2).
+* Onboarding failure accounting validates apply keys against the apply set and rollback keys against the rollback set, with a shared closed map of success codes.
+* Spanish catalogue updated (616 strings).
 
 = 0.9.2 =
 
