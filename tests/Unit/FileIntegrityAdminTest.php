@@ -821,7 +821,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $harness['admin']->renderToolSection();
             $decoded = html_entity_decode((string) ob_get_clean());
 
-            self::assertStringContainsString('The scan could not run, so no comparison happened.', $decoded);
+            self::assertStringContainsString('The scan could not run, so no comparison happened: the scan failed.', $decoded);
+            self::assertStringNotContainsString('The scan could not run, so no comparison happened.</p>', $decoded, 'A refused cycle that stored its cause names the reason instead of the generic sentence.');
             self::assertStringContainsString(
                 'Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared.',
                 $decoded,
@@ -843,6 +844,27 @@ namespace BastionSecurityWP\Tests\Unit {
 
             self::assertStringContainsString(
                 'The scan did not return a usable result or found no watched file, so no baseline was written. No change was made.',
+                $decoded,
+            );
+        }
+
+        public function testTheScanUnavailableCopyNamesTheUnreadableSurfaces(): void
+        {
+            $harness = $this->admin(
+                baselineFiles: ['plugins/a.php' => self::HASH_A],
+                enabled: true,
+                scanExtra: ['failed_surfaces' => ['themes']],
+            );
+
+            $_POST = [];
+            $harness['admin']->handle($this->payload('check'));
+
+            ob_start();
+            $harness['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'The scan could not run, so no comparison happened: a watched surface could not be read (themes).',
                 $decoded,
             );
         }
@@ -1304,6 +1326,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 'pending' => [],
                 'untracked' => 0,
                 'enumerated' => 1,
+                'cause' => '',
+                'cause_surfaces' => [],
             ];
         }
 

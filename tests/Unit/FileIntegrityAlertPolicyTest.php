@@ -36,7 +36,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
         'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
         'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
-        'pending', 'untracked', 'enumerated',
+        'pending', 'untracked', 'enumerated', 'cause', 'cause_surfaces',
     ];
 
     /** @var array<string, mixed> */
@@ -303,7 +303,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         // Downgrade the stored copy to the pre-rotation shape: schema 1, no
         // progress keys, in the legacy key order.
         $legacy = $stored;
-        foreach (['hashed', 'remaining', 'pass_complete', 'pending', 'untracked', 'enumerated'] as $key) {
+        foreach (['hashed', 'remaining', 'pass_complete', 'pending', 'untracked', 'enumerated', 'cause', 'cause_surfaces'] as $key) {
             unset($legacy[$key]);
         }
         $legacy['schema'] = 1;
@@ -329,7 +329,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
         self::assertIsArray($stored);
-        self::assertSame(4, $stored['schema'], 'The stored schema moved to 4 with the signals list on each finding.');
+        self::assertSame(5, $stored['schema'], 'The stored schema moved to 5 with the refusal cause and its surfaces.');
 
         $tampered = $stored;
         $tampered['hashed'] = -1;
@@ -757,7 +757,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         // Downgrade the stored copy to the schema-2 shape: the result predates
         // the pending and footprint-count keys but carries the progress keys.
         $legacy = $stored;
-        foreach (['pending', 'untracked', 'enumerated'] as $key) {
+        foreach (['pending', 'untracked', 'enumerated', 'cause', 'cause_surfaces'] as $key) {
             unset($legacy[$key]);
         }
         $legacy['schema'] = 2;
@@ -1588,6 +1588,162 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertSame($mails[0]['message'], $webhooks[0][1]);
     }
 
+    public function testEachRefusedCycleNamesItsCauseAndTheSurfacesInvolved(): void
+    {
+        $surfaces = FileIntegrityScanner::SURFACES_OPTION_NAME;
+        $mails = [];
+
+        // The scan seam threw: nothing was enumerated, so no surface is named.
+        $this->store = [];
+        $this->store[$surfaces] = ['plugins'];
+        $policy = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            [],
+            scanSeam: static function (): array {
+                throw new \RuntimeException('scanner exploded');
+            },
+        );
+        $failed = $policy->check();
+        self::assertSame('scan_unavailable', $failed['status']);
+        self::assertSame(FileIntegrityAlertPolicy::CAUSE_SCAN_FAILED, $failed['cause']);
+        self::assertSame([], $failed['cause_surfaces'], 'A scan that produced nothing names no surface.');
+        self::assertSame($failed, $policy->lastResult(), 'The cause round-trips through storage.');
+
+        // A surface that threw during enumeration is named.
+        $this->store = [];
+        $this->store[$surfaces] = ['plugins', 'themes'];
+        $unreadable = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            [
+                'failed_surfaces' => ['themes', 'not-a-surface'],
+                'surfaces' => [
+                    'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                    'themes' => ['total' => 0, 'hashed' => 0, 'exists' => true],
+                ],
+            ],
+        )->check();
+        self::assertSame('scan_unavailable', $unreadable['status']);
+        self::assertSame(FileIntegrityAlertPolicy::CAUSE_SURFACE_UNREADABLE, $unreadable['cause']);
+        self::assertSame(['themes'], $unreadable['cause_surfaces'], 'Only known surfaces are named.');
+
+        // A scan without its path set.
+        $this->store = [];
+        $missing = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            ['paths' => null],
+        )->check();
+        self::assertSame('scan_unavailable', $missing['status']);
+        self::assertSame(FileIntegrityAlertPolicy::CAUSE_PATHS_MISSING, $missing['cause']);
+        self::assertSame([], $missing['cause_surfaces']);
+
+        // An absent surface that still holds stored entries: the absent one is named.
+        $this->store = [];
+        $this->store[$surfaces] = ['plugins', 'uploads'];
+        $absent = $this->policy(
+            ['plugins/a.php' => self::HASH_A],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A, 'uploads/shell.php' => self::HASH_B],
+            ['surfaces' => [
+                'plugins' => ['total' => 1, 'hashed' => 1, 'exists' => true],
+                'uploads' => ['total' => 0, 'hashed' => 0, 'exists' => false],
+            ]],
+        )->check();
+        self::assertSame('scan_unavailable', $absent['status']);
+        self::assertSame(FileIntegrityAlertPolicy::CAUSE_SURFACE_ABSENT, $absent['cause']);
+        self::assertSame(['uploads'], $absent['cause_surfaces'], 'The surface holding entries is the one named.');
+
+        // An empty enumeration where a selected surface cannot be proven present.
+        $this->store = [];
+        $this->store[$surfaces] = ['plugins', 'uploads'];
+        $unknown = $this->policy(
+            [],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+            ['paths' => [], 'surfaces' => [
+                'plugins' => ['total' => 0, 'hashed' => 0, 'exists' => true],
+            ]],
+        )->check();
+        self::assertSame('scan_unavailable', $unknown['status']);
+        self::assertSame(FileIntegrityAlertPolicy::CAUSE_SURFACE_UNKNOWN, $unknown['cause']);
+        self::assertSame(['uploads'], $unknown['cause_surfaces'], 'The surface whose presence was never reported is named.');
+    }
+
+    public function testAComparedCycleCarriesNoCause(): void
+    {
+        $mails = [];
+        $policy = $this->policy(
+            ['plugins/a.php' => self::HASH_B],
+            true,
+            $mails,
+            ['plugins/a.php' => self::HASH_A],
+        );
+
+        $result = $policy->check();
+
+        self::assertSame('checked', $result['status']);
+        self::assertSame('', $result['cause'], 'A compared cycle refused nothing, so it names no cause.');
+        self::assertSame([], $result['cause_surfaces']);
+    }
+
+    public function testASchemaFourStoredResultUpgradesWithAnEmptyCauseInTheDocumentedKeyOrder(): void
+    {
+        $mails = [];
+        $policy = $this->policy([], enabled: true, mails: $mails);
+        $policy->check();
+
+        $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
+        self::assertIsArray($stored);
+        self::assertSame(FileIntegrityAlertPolicy::RESULT_SCHEMA_VERSION, $stored['schema']);
+
+        $legacy = $stored;
+        unset($legacy['cause'], $legacy['cause_surfaces']);
+        $legacy['schema'] = 4;
+        $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $legacy;
+
+        $result = $policy->lastResult();
+
+        self::assertIsArray($result, 'A schema-4 result must upgrade instead of blanking the panel section.');
+        self::assertSame(self::RESULT_KEYS, array_keys($result), 'The upgraded result must carry the new key order.');
+        self::assertSame('', $result['cause'], 'A result stored before the cause existed names no cause.');
+        self::assertSame([], $result['cause_surfaces']);
+        self::assertSame(4, $result['schema'], 'The upgraded result keeps the schema it was stored with.');
+    }
+
+    public function testLastResultRejectsATamperedCauseOrSurfaceList(): void
+    {
+        $mails = [];
+        $policy = $this->policy([], enabled: true, mails: $mails);
+        $policy->check();
+
+        $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
+        self::assertIsArray($stored);
+
+        $cases = [
+            'an unknown cause code' => ['cause' => 'made_up'],
+            'a non-string cause' => ['cause' => 7],
+            'a surface outside the watch set' => ['cause_surfaces' => ['not-a-surface']],
+            'a duplicated surface' => ['cause_surfaces' => ['plugins', 'plugins']],
+            'a non-list surface value' => ['cause_surfaces' => 'plugins'],
+        ];
+
+        foreach ($cases as $label => $change) {
+            $tampered = array_merge($stored, $change);
+            $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME] = $tampered;
+            self::assertNull($policy->lastResult(), 'Refused: ' . $label . '.');
+        }
+    }
+
     private function policy(
         array $scanFiles,
         bool $enabled,
@@ -1604,6 +1760,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         ?callable $contentDir = null,
         ?callable $readContent = null,
         ?callable $heuristic = null,
+        ?callable $scanSeam = null,
     ): FileIntegrityAlertPolicy {
         if ($baselineFiles !== null) {
             $this->seedManifest($baselineFiles);
@@ -1660,7 +1817,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         return new FileIntegrityAlertPolicy(
             $baseline,
-            static function (?string $cursor = null) use ($scan): array {
+            $scanSeam ?? static function (?string $cursor = null) use ($scan): array {
                 return $scan;
             },
             readOption: static function (string $name) use (&$store): mixed {
@@ -2018,6 +2175,8 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             'pending' => [],
             'untracked' => 0,
             'enumerated' => 1,
+            'cause' => '',
+            'cause_surfaces' => [],
         ];
     }
 
@@ -2384,11 +2543,12 @@ final class FileIntegrityAlertPolicyTest extends TestCase
 
         $stored = $this->store[FileIntegrityAlertPolicy::RESULT_OPTION_NAME];
         self::assertIsArray($stored);
-        self::assertSame(4, $stored['schema'], 'The stored schema moved to 4 with the signals list on each finding.');
+        self::assertSame(5, $stored['schema'], 'The stored schema moved to 5 with the refusal cause and its surfaces.');
 
         // Downgrade the stored copy to the schema-3 shape: every finding carried
         // three keys, findings and pending retries alike.
         $legacy = $stored;
+        unset($legacy['cause'], $legacy['cause_surfaces']);
         $legacy['schema'] = 3;
         $legacy['findings'] = [
             ['path' => 'plugins/a.php', 'change' => 'changed', 'hash' => self::HASH_B],

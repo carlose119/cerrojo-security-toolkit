@@ -442,7 +442,7 @@ final class FileIntegrityAdmin
             'baseline_unsigned' => \__('The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it. Its hashes are not reused: capture a new baseline to restore the comparison, and expect the next hashing pass to re-hash every watched file.', 'cerrojo-security-toolkit'),
             'baseline_tampered' => \__('The stored baseline failed its signature check, so this cycle refused to compare and did not overwrite it. This happens when the site salts in wp-config.php change, and also when the baseline was rewritten outside Cerrojo. Review what changed, then capture a new baseline.', 'cerrojo-security-toolkit'),
             'baseline_unavailable' => \__('The cycle could not store a baseline, so no comparison happened.', 'cerrojo-security-toolkit'),
-            'scan_unavailable' => \__('The scan could not run, so no comparison happened.', 'cerrojo-security-toolkit'),
+            'scan_unavailable' => self::scanUnavailableMessage($result),
             default => '',
         };
         if ($message === '') {
@@ -451,6 +451,46 @@ final class FileIntegrityAdmin
 
         $tone = $this->statusTone(is_string($status) ? $status : '');
         echo '<div class="bastion-callout bastion-callout--' . \esc_attr($tone === 'neutral' ? 'info' : $tone) . '"><p>' . \esc_html($message) . '</p></div>';
+    }
+
+    /**
+     * The `scan_unavailable` sentence: names the stored refusal reason and, when
+     * present, the surfaces involved; falls back to the generic sentence when
+     * the stored result predates or names no cause.
+     *
+     * @param array<string, mixed> $result
+     */
+    private static function scanUnavailableMessage(array $result): string
+    {
+        $cause = is_string($result['cause'] ?? null) ? $result['cause'] : '';
+        $reason = FileIntegrityAlertPolicy::causeLabel($cause);
+        if ($reason === '') {
+            return \__('The scan could not run, so no comparison happened.', 'cerrojo-security-toolkit');
+        }
+
+        $selected = [];
+        if (is_array($result['cause_surfaces'] ?? null)) {
+            foreach ($result['cause_surfaces'] as $surface) {
+                if (is_string($surface) && in_array($surface, FileIntegrityScanner::SURFACES, true)) {
+                    $selected[$surface] = true;
+                }
+            }
+        }
+
+        $surfaces = array_values(array_filter(
+            FileIntegrityScanner::SURFACES,
+            static fn (string $surface): bool => isset($selected[$surface]),
+        ));
+
+        if ($surfaces === []) {
+            return \sprintf(\__('The scan could not run, so no comparison happened: %s.', 'cerrojo-security-toolkit'), $reason);
+        }
+
+        return \sprintf(
+            \__('The scan could not run, so no comparison happened: %1$s (%2$s).', 'cerrojo-security-toolkit'),
+            $reason,
+            implode(', ', $surfaces),
+        );
     }
 
     /**

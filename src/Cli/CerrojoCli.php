@@ -229,6 +229,29 @@ final class CerrojoCli
             : __('unknown', 'cerrojo-security-toolkit');
 
         ($this->line)(sprintf(__('Status: %s', 'cerrojo-security-toolkit'), $status));
+
+        $cause = is_string($result['cause'] ?? null) ? $result['cause'] : '';
+        $reason = FileIntegrityAlertPolicy::causeLabel($cause);
+        if ($reason !== '') {
+            $selected = [];
+            if (is_array($result['cause_surfaces'] ?? null)) {
+                foreach ($result['cause_surfaces'] as $surface) {
+                    if (is_string($surface) && in_array($surface, FileIntegrityScanner::SURFACES, true)) {
+                        $selected[$surface] = true;
+                    }
+                }
+            }
+
+            $surfaces = array_values(array_filter(
+                FileIntegrityScanner::SURFACES,
+                static fn (string $surface): bool => isset($selected[$surface]),
+            ));
+
+            ($this->line)($surfaces === []
+                ? sprintf(__('Reason: %s', 'cerrojo-security-toolkit'), $reason)
+                : sprintf(__('Reason: %1$s (%2$s)', 'cerrojo-security-toolkit'), $reason, implode(', ', $surfaces)));
+        }
+
         ($this->line)(sprintf(
             __('Added: %d, removed: %d, changed: %d', 'cerrojo-security-toolkit'),
             self::countOf($result['added'] ?? null),
