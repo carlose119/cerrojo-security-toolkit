@@ -2107,6 +2107,14 @@ msgstr "Los controles de rutas REST se actualizaron."
 msgid "REST surface baseline"
 msgstr "Línea base de la superficie REST"
 
+#: src/Cli/CerrojoCli.php:252
+msgid "Reason: %1$s (%2$s)"
+msgstr "Motivo: %1$s (%2$s)"
+
+#: src/Cli/CerrojoCli.php:251
+msgid "Reason: %s"
+msgstr "Motivo: %s"
+
 #: src/Admin/AdministratorAccountAlertAdmin.php:121
 #: src/Admin/CriticalSettingsAlertAdmin.php:129
 #: src/Admin/FileIntegrityAdmin.php:677
@@ -3100,6 +3108,18 @@ msgid "The scan could not run, so no comparison happened."
 msgstr ""
 "El análisis no pudo ejecutarse, así que no se realizó ninguna comparación."
 
+#: src/Admin/FileIntegrityAdmin.php:490
+msgid "The scan could not run, so no comparison happened: %1$s (%2$s)."
+msgstr ""
+"El análisis no pudo ejecutarse, así que no se realizó ninguna comparación: "
+"%1$s (%2$s)."
+
+#: src/Admin/FileIntegrityAdmin.php:486
+msgid "The scan could not run, so no comparison happened: %s."
+msgstr ""
+"El análisis no pudo ejecutarse, así que no se realizó ninguna comparación: "
+"%s."
+
 #: src/Admin/FileIntegrityAdmin.php:754
 msgid ""
 "The scan did not return a usable result or found no watched file, so no "
@@ -3821,6 +3841,16 @@ msgstr ""
 msgid "[%1$s] Test email: %2$s"
 msgstr "[%1$s] Correo de prueba: %2$s"
 
+#: src/Security/FileIntegrityAlertPolicy.php:218
+msgid "a watched surface could not be read"
+msgstr "no se pudo leer una superficie vigilada"
+
+#: src/Security/FileIntegrityAlertPolicy.php:220
+msgid "a watched surface is absent while its stored entries remain"
+msgstr ""
+"una superficie vigilada está ausente mientras sus entradas almacenadas "
+"permanecen"
+
 #: src/Admin/FileIntegrityAdmin.php:611
 msgid ""
 "already known (reported earlier or acknowledged); it will not alert again "
@@ -3977,6 +4007,18 @@ msgid ""
 msgstr ""
 "el límite de huella almacenado acotó la captura, por lo que algunas rutas "
 "vigiladas no se compararon"
+
+#: src/Security/FileIntegrityAlertPolicy.php:221
+msgid "the presence of a watched surface could not be confirmed"
+msgstr "no se pudo confirmar la presencia de una superficie vigilada"
+
+#: src/Security/FileIntegrityAlertPolicy.php:217
+msgid "the scan failed"
+msgstr "el análisis falló"
+
+#: src/Security/FileIntegrityAlertPolicy.php:219
+msgid "the scan returned no path list"
+msgstr "el análisis no devolvió una lista de rutas"
 
 #: src/Security/PluginActivityAlertPolicy.php:230
 #: src/Security/PluginActivityAlertPolicy.php:232
