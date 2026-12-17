@@ -691,7 +691,7 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
         self::assertCount(1, $h['calls']['lockAcquire'], 'A run acquires the lock.');
         $token = $h['calls']['lockAcquire'][0];
-        self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'The ownership token is bin2hex(random_bytes(16)).');
+        self::assertMatchesRegularExpression('/^[0-9a-f]{32}-[0-9]{1,20}$/', $token, 'The ownership token is bin2hex(random_bytes(16)) with its acquisition timestamp for staleness recovery.');
         self::assertSame($token, $midRunStore, 'While the run is verifying, the option store holds the token it took.');
         self::assertCount(1, $h['calls']['lockRelease'], 'The lock is released after a successful run.');
         self::assertSame($token, $h['calls']['lockRelease'][0], 'The release carries the token the run acquired.');
@@ -732,7 +732,7 @@ final class CoreChecksumVerifierTest extends TestCase
             'last_run_at' => 1_700_000_000,
             'status' => CoreChecksumVerifier::STATUS_CHECKED,
         ];
-        $h = $this->make(['locked' => true, 'stored' => $stored]);
+        $h = $this->make(['locked' => true, 'locked_at' => 1_700_000_000, 'stored' => $stored]);
         $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
 
         $state = $h['verifier']->run();
@@ -840,7 +840,7 @@ final class CoreChecksumVerifierTest extends TestCase
 
                 // The lock option reads back empty before the acquisition and
                 // holds another run's token by the time the run re-reads it.
-                return $reads === 1 ? false : 'a-token-held-by-another-run';
+                return $reads === 1 ? false : 'a-token-held-by-another-run-' . (string) (int) (1_700_000_000);
             },
             lockRelease: static function (string $name, string $token) use (&$releases): bool {
                 ++$releases;
@@ -897,8 +897,9 @@ final class CoreChecksumVerifierTest extends TestCase
 
         $store = &$this->store;
         $locks = [];
+        $heldAt = (int) ($config['locked_at'] ?? 0);
         if (($config['locked'] ?? false) === true) {
-            $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run';
+            $locks[CoreChecksumVerifier::LOCK_OPTION] = 'a-token-held-by-another-run-' . max(1, $heldAt);
         }
         $control = (object) [
             'http' => static fn (string $url, array $args): mixed => null,
