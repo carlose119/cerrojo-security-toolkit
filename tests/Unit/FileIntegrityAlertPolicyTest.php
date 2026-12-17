@@ -1101,26 +1101,129 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertTrue($result['truncated'], 'The written manifest exceeds the footprint guard even though the enumeration does not.');
     }
 
-    public function testWatchingASurfaceForTheFirstTimeReportsItsExistingFilesAsAdded(): void
+    public function testWatchingASurfaceForTheFirstTimeAbsorbsItsExistingFilesWithoutAdditions(): void
     {
-        // A surface with no stored entries has no reference to compare against, so
-        // its existing files did just appear to this watcher: one burst of
-        // additions, which is the first-watch semantics the manifest inherits.
         $mails = [];
-        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['themes'];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'themes'];
+        $this->seedManifest(['plugins/old.php' => self::HASH_A], null, 1_700_000_000, ['plugins']);
 
         $policy = $this->policy(
-            ['themes/one.php' => str_repeat('a', 64), 'themes/two.php' => str_repeat('b', 64)],
+            ['plugins/old.php' => self::HASH_A, 'themes/one.php' => self::HASH_A, 'themes/two.php' => self::HASH_B],
             false,
             $mails,
-            ['plugins/old.php' => str_repeat('c', 64)],
-            ['paths' => ['themes/one.php', 'themes/two.php'], 'total' => 2, 'hashed' => 2, 'remaining' => 0, 'pass_complete' => true],
+            null,
+            ['paths' => ['plugins/old.php', 'themes/one.php', 'themes/two.php'], 'total' => 3, 'hashed' => 3, 'remaining' => 0, 'pass_complete' => true],
         );
         $result = $policy->check();
 
-        self::assertSame(2, $result['added'], 'First watch of a surface reports the files it finds.');
-        self::assertSame(0, $result['removed'], 'The unwatched surface entry is frozen, never removed.');
-        self::assertSame(2, $result['findings_total']);
+        self::assertSame('checked', $result['status']);
+        self::assertSame(0, $result['added'], 'First watch of a surface absorbs the files it already holds.');
+        self::assertSame(0, $result['removed']);
+        self::assertSame(0, $result['changed']);
+        self::assertSame(0, $result['findings_total']);
+        self::assertSame([], $mails);
+
+        $stored = $this->storedBaseline();
+        self::assertSame(
+            ['plugins/old.php' => self::HASH_A, 'themes/one.php' => self::HASH_A, 'themes/two.php' => self::HASH_B],
+            $stored['files'],
+            'The capture stores the absorbed paths for the next cycle.',
+        );
+        self::assertSame(['plugins', 'themes'], $stored['surfaces'], 'The capture stores the new watched-surface selection.');
+    }
+
+    public function testAnAdditionOnAFirstWatchedSurfaceAfterAbsorptionIsReported(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'themes'];
+        $this->seedManifest(['plugins/old.php' => self::HASH_A], null, 1_700_000_000, ['plugins']);
+
+        $first = $this->policy(
+            ['plugins/old.php' => self::HASH_A, 'themes/one.php' => self::HASH_A],
+            false,
+            $mails,
+            null,
+            ['paths' => ['plugins/old.php', 'themes/one.php'], 'total' => 2, 'hashed' => 2, 'remaining' => 0, 'pass_complete' => true],
+        );
+        self::assertSame(0, $first->check()['added'], 'The first-watch cycle absorbs the existing files.');
+
+        $second = $this->policy(
+            ['plugins/old.php' => self::HASH_A, 'themes/one.php' => self::HASH_A, 'themes/new.php' => self::HASH_B],
+            false,
+            $mails,
+            null,
+            ['paths' => ['plugins/old.php', 'themes/one.php', 'themes/new.php'], 'total' => 3, 'hashed' => 3, 'remaining' => 0, 'pass_complete' => true],
+        );
+        $result = $second->check();
+
+        self::assertSame(1, $result['added'], 'A later addition on the absorbed surface is reported.');
+        self::assertSame(
+            ['path' => 'themes/new.php', 'change' => 'added', 'hash' => self::HASH_B, 'signals' => []],
+            $result['findings'][0],
+        );
+    }
+
+    public function testACoveredSurfaceWhoseEntriesWereRemovedAndRepopulatedStillReportsAdditions(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['themes'];
+        $this->seedManifest(['themes/old.php' => self::HASH_A], null, 1_700_000_000, ['themes']);
+
+        $empty = $this->policy(
+            [],
+            false,
+            $mails,
+            null,
+            [
+                'paths' => [],
+                'total' => 0,
+                'hashed' => 0,
+                'remaining' => 0,
+                'pass_complete' => true,
+                'surfaces' => ['themes' => ['total' => 0, 'hashed' => 0, 'exists' => true]],
+            ],
+        );
+        $removed = $empty->check();
+        self::assertSame(1, $removed['removed'], 'The covered surface reports its stored entry as removed.');
+        self::assertSame(['themes'], $this->storedBaseline()['surfaces']);
+
+        $repopulated = $this->policy(
+            ['themes/new.php' => self::HASH_B],
+            false,
+            $mails,
+            null,
+            ['paths' => ['themes/new.php'], 'total' => 1, 'hashed' => 1, 'remaining' => 0, 'pass_complete' => true],
+        );
+        $result = $repopulated->check();
+
+        self::assertSame(1, $result['added'], 'A covered surface with no entries left still reports a later addition.');
+        self::assertSame(
+            ['path' => 'themes/new.php', 'change' => 'added', 'hash' => self::HASH_B, 'signals' => []],
+            $result['findings'][0],
+        );
+    }
+
+    public function testAnUpgradedManifestWithNullSurfacesCoversOnlySurfacesThatHoldEntries(): void
+    {
+        $mails = [];
+        $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME] = ['plugins', 'themes'];
+        $this->seedManifest(['plugins/old.php' => self::HASH_A], null, 1_700_000_000, null);
+
+        $policy = $this->policy(
+            ['plugins/old.php' => self::HASH_A, 'plugins/new.php' => self::HASH_B, 'themes/existing.php' => self::HASH_A],
+            false,
+            $mails,
+            null,
+            ['paths' => ['plugins/old.php', 'plugins/new.php', 'themes/existing.php'], 'total' => 3, 'hashed' => 3, 'remaining' => 0, 'pass_complete' => true],
+        );
+        $result = $policy->check();
+
+        self::assertSame(1, $result['added'], 'Only the surface already holding entries compares; the other first-watch surface is absorbed.');
+        self::assertSame(
+            ['path' => 'plugins/new.php', 'change' => 'added', 'hash' => self::HASH_B, 'signals' => []],
+            $result['findings'][0],
+        );
+        self::assertSame(['plugins', 'themes'], $this->storedBaseline()['surfaces']);
     }
 
     public function testAdditionsTheWrittenManifestHoldsAreReportedEvenWhenThePreviousSetContributesRemovals(): void
@@ -1337,7 +1440,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
      *
      * @param array<string, string|null> $files
      */
-    private function seedManifest(array $files, ?string $cursor = null, int $capturedAt = 1_700_000_000): void
+    private function seedManifest(array $files, ?string $cursor = null, int $capturedAt = 1_700_000_000, ?array $surfaces = FileIntegrityScanner::SURFACES): void
     {
         $store = &$this->store;
         $baseline = new FileIntegrityBaseline(
@@ -1353,7 +1456,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
             salt: self::signingSalt(),
         );
         self::assertTrue(
-            $baseline->capture($files, array_keys($files), $cursor, $capturedAt),
+            $baseline->capture($files, array_keys($files), $cursor, $capturedAt, $surfaces),
             'The seed must be a genuinely signed capture, not a loose array.',
         );
     }
@@ -1453,7 +1556,7 @@ final class FileIntegrityAlertPolicyTest extends TestCase
         self::assertIsArray($signed);
 
         $legacy = $signed;
-        unset($legacy['signature']);
+        unset($legacy['signature'], $legacy['surfaces']);
         $legacy['schema'] = 3;
         $tampered = $signed;
         $tampered['files'] = ['plugins/a.php' => self::HASH_B];

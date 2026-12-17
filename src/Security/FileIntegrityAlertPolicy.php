@@ -595,6 +595,53 @@ final class FileIntegrityAlertPolicy
             return $this->record($refused);
         }
 
+        // A selected surface the previous manifest never covered is first-watch:
+        // its current paths are absorbed with the hash this cycle produced (or
+        // null until their turn) instead of appearing together as one burst of
+        // additions. A covered surface compares exactly as before, including when
+        // its stored entries were removed and later repopulated.
+        if (is_array($previous)) {
+            $coveredSurfaces = [];
+            if (is_array($previous['surfaces'] ?? null)) {
+                foreach ($previous['surfaces'] as $surface) {
+                    if (is_string($surface)) {
+                        $coveredSurfaces[$surface] = true;
+                    }
+                }
+            }
+
+            foreach ($previous['files'] as $path => $hash) {
+                if (! is_string($path)) {
+                    continue;
+                }
+
+                $surface = FileIntegrityBaseline::surfaceOf($path);
+                if ($surface !== null) {
+                    $coveredSurfaces[$surface] = true;
+                }
+            }
+
+            $firstWatch = [];
+            foreach ($surfaces as $surface) {
+                if (! isset($coveredSurfaces[$surface])) {
+                    $firstWatch[$surface] = true;
+                }
+            }
+
+            if ($firstWatch !== []) {
+                $scanFiles = is_array($scan['files'] ?? null) ? $scan['files'] : [];
+                foreach ($enumeratedPaths as $path) {
+                    $surface = FileIntegrityBaseline::surfaceOf($path);
+                    if ($surface === null || ! isset($firstWatch[$surface])) {
+                        continue;
+                    }
+
+                    $hash = $scanFiles[$path] ?? null;
+                    $previousFiles[$path] = is_string($hash) ? $hash : null;
+                }
+            }
+        }
+
         ksort($writeSet, SORT_STRING);
         $storable = array_fill_keys(array_slice(array_keys($writeSet), 0, FileIntegrityBaseline::MAX_PATHS), true);
         $untracked = max(0, count($writeSet) - FileIntegrityBaseline::MAX_PATHS);
