@@ -5,6 +5,7 @@ Patch release: the webhook last-delivery record is written against a fresh re-re
 ## Evidence
 
 - Slices on `fix/advisory-race-lock`: `0d00d2b`/amended `150a8352` (webhook fresh record + ownership lock; reviews `review-538cbb25e1e78ceb`, `review-c515004ecab5455b`), `8d99532` uninstall, `9ede030` manifest_not_served, `778c4b2` docs.
+- Published: PR #17 merged to `master` as `86e4f60` (CI run 50053117902 green incl. woocommerce-compatibility, which had failed externally on Docker Hub in the previous release); PR #18 (version bump, release commit `6f85844`) merged as `af7251d`; master CI run 50055547061 green; tag `v0.9.3` on `af7251d`; GitHub release `v0.9.3` from that run's artifact: `cerrojo-security-toolkit.zip`, 329,652 bytes, `sha256:619836e208e6b830db959315829fbc096f46f85e46933707bcabca454e4405a5`, 73 files, `Version: 0.9.3`; WordPress.org SVN `trunk` r3875086 and `tags/0.9.3` r3875087, verified with `svn cat` showing `Version: 0.9.3` and `Stable tag: 0.9.3`. Release process correction: the first release attempt published an artifact still labeled 0.9.2 because the version bump was committed after the merge; the release was deleted, the bump merged through PR #18 and the tag/release recreated from the correct run.
 
 ## Log
 
