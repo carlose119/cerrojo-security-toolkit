@@ -206,6 +206,62 @@ final class CerrojoCliTest extends TestCase
         $this->assertNoOutputOn($out, 'success', 'warning', 'error');
     }
 
+    public function testScanRefusedCyclePrintsTheStoredReasonAndItsSurfaces(): void
+    {
+        $out = $this->emptyOutput();
+        $seams = $this->outputSeams($out);
+
+        $cli = new CerrojoCli(
+            line: $seams['line'],
+            success: $seams['success'],
+            warning: $seams['warning'],
+            error: $seams['error'],
+            tripwireEnabled: static fn (): bool => true,
+            tripwireCheck: static fn (): array => [
+                'status' => 'scan_unavailable',
+                'added' => 0,
+                'removed' => 0,
+                'changed' => 0,
+                'cause' => 'surface_unreadable',
+                'cause_surfaces' => ['themes'],
+            ],
+        );
+
+        self::assertSame(1, $cli->scan());
+        self::assertSame([
+            'Status: scan_unavailable',
+            'Reason: a watched surface could not be read (themes)',
+            'Added: 0, removed: 0, changed: 0',
+        ], $out['line']);
+        $this->assertNoOutputOn($out, 'success', 'warning', 'error');
+
+        $out = $this->emptyOutput();
+        $seams = $this->outputSeams($out);
+        $cli = new CerrojoCli(
+            line: $seams['line'],
+            success: $seams['success'],
+            warning: $seams['warning'],
+            error: $seams['error'],
+            tripwireEnabled: static fn (): bool => true,
+            tripwireCheck: static fn (): array => [
+                'status' => 'scan_unavailable',
+                'added' => 0,
+                'removed' => 0,
+                'changed' => 0,
+                'cause' => 'scan_failed',
+                'cause_surfaces' => [],
+            ],
+        );
+
+        self::assertSame(1, $cli->scan());
+        self::assertSame([
+            'Status: scan_unavailable',
+            'Reason: the scan failed',
+            'Added: 0, removed: 0, changed: 0',
+        ], $out['line']);
+        $this->assertNoOutputOn($out, 'success', 'warning', 'error');
+    }
+
     public function testBaselineWithoutYesRefusesBeforeAnyReadScanOrCapture(): void
     {
         $out = $this->emptyOutput();

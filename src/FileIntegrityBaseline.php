@@ -26,10 +26,12 @@ use Throwable;
 final class FileIntegrityBaseline
 {
     public const OPTION_NAME = 'bastion_security_wp_file_integrity_baseline';
-    public const SCHEMA_VERSION = 4;
+    public const SCHEMA_VERSION = 5;
 
     /** The stored key order of a signed manifest; any other order is not this schema. */
-    private const SIGNED_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'];
+    private const SIGNED_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'surfaces', 'signature'];
+    /** The schema-4 signed key order: no recorded watched-surface selection. */
+    private const LEGACY_SIGNED_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'];
     /** The schema-3 key order: a rotation cursor, no signature. */
     private const CURSOR_KEYS = ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor'];
     /** The schema-1 key order: no cursor, no signature. */
@@ -110,11 +112,11 @@ final class FileIntegrityBaseline
                 return false;
             }
 
+            $recordedSurfaces = null;
             if ($surfaces !== null) {
-                foreach ($surfaces as $surface) {
-                    if (! is_string($surface)) {
-                        return false;
-                    }
+                $recordedSurfaces = self::normalizeSurfaceSelection($surfaces);
+                if ($recordedSurfaces === null) {
+                    return false;
                 }
             }
 
@@ -149,14 +151,14 @@ final class FileIntegrityBaseline
             // surface is outside the selection (or whose surface cannot be read
             // from its path) is carried into the merged manifest untouched, so
             // deselecting a surface neither drops nor refreshes its hashes.
-            if ($surfaces !== null) {
+            if ($recordedSurfaces !== null) {
                 foreach ($previousFiles as $path => $hash) {
                     if (array_key_exists($path, $merged)) {
                         continue;
                     }
 
                     $surface = self::surfaceOf((string) $path);
-                    if ($surface === null || ! in_array($surface, $surfaces, true)) {
+                    if ($surface === null || ! in_array($surface, $recordedSurfaces, true)) {
                         $merged[$path] = $hash;
                     }
                 }
@@ -171,6 +173,7 @@ final class FileIntegrityBaseline
                 'total' => $normalized['total'],
                 'truncated' => $normalized['truncated'],
                 'cursor' => $cursor,
+                'surfaces' => $recordedSurfaces,
             ];
 
             $signature = self::sign($payload, ($this->salt)());
@@ -204,7 +207,7 @@ final class FileIntegrityBaseline
      * pre-upgrade manifest for an absent one. A read never writes: no option
      * value is updated or deleted by this method.
      *
-     * @return array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string, trust: 'signed'|'tampered'|'legacy'}|null
+     * @return array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string, surfaces: list<string>|null, trust: 'signed'|'tampered'|'legacy'}|null
      */
     public function read(): ?array
     {
@@ -216,22 +219,29 @@ final class FileIntegrityBaseline
 
             $keys = array_keys($stored);
             $signed = $keys === self::SIGNED_KEYS;
+            $legacySigned = $keys === self::LEGACY_SIGNED_KEYS;
             $cursorShape = $keys === self::CURSOR_KEYS;
             $unsigned = $keys === self::UNSIGNED_KEYS;
 
-            if (! $signed && ! $cursorShape && ! $unsigned) {
+            if (! $signed && ! $legacySigned && ! $cursorShape && ! $unsigned) {
                 return null;
             }
 
             // A schema-1 manifest predates rotation: no cursor, so the next pass
             // simply starts from the beginning instead of being discarded.
-            $allowedSchema = $signed ? [self::SCHEMA_VERSION] : ($unsigned ? [1] : [2, 3]);
+            $allowedSchema = $signed
+                ? [self::SCHEMA_VERSION]
+                : ($legacySigned ? [4] : ($unsigned ? [1] : [2, 3]));
 
             if (! in_array($stored['schema'], $allowedSchema, true)) {
                 return null;
             }
 
-            if (($cursorShape || $signed) && $stored['cursor'] !== null && ! self::isSafePath($stored['cursor'])) {
+            if (($cursorShape || $signed || $legacySigned) && $stored['cursor'] !== null && ! self::isSafePath($stored['cursor'])) {
+                return null;
+            }
+
+            if ($signed && $stored['surfaces'] !== null && self::normalizeSurfaceSelection($stored['surfaces']) === null) {
                 return null;
             }
 
@@ -259,7 +269,7 @@ final class FileIntegrityBaseline
                     return null;
                 }
 
-                if (in_array($stored['schema'], [3, self::SCHEMA_VERSION], true)) {
+                if (in_array($stored['schema'], [3, 4, self::SCHEMA_VERSION], true)) {
                     if ($hash !== null && ! self::isSha256($hash)) {
                         return null;
                     }
@@ -287,22 +297,30 @@ final class FileIntegrityBaseline
                 return null;
             }
 
-            $stored['schema'] = self::SCHEMA_VERSION;
-            $stored['cursor'] = $cursorShape || $signed ? $stored['cursor'] : null;
+            if ($signed || $legacySigned) {
+                $signature = $stored['signature'];
+                unset($stored['signature']);
 
-            if (! $signed) {
-                $stored['trust'] = 'legacy';
+                // A schema-4 signed manifest has no surfaces key, so sign()
+                // hashes exactly the message it was originally signed with.
+                $expected = self::sign($stored, ($this->salt)());
+                $trust = is_string($signature) && $expected !== null && hash_equals($expected, $signature)
+                    ? 'signed'
+                    : 'tampered';
+
+                $stored['schema'] = self::SCHEMA_VERSION;
+                if ($legacySigned) {
+                    $stored['surfaces'] = null;
+                }
+                $stored['trust'] = $trust;
 
                 return $stored;
             }
 
-            $signature = $stored['signature'];
-            unset($stored['signature']);
-
-            $expected = self::sign($stored, ($this->salt)());
-            $stored['trust'] = is_string($signature) && $expected !== null && hash_equals($expected, $signature)
-                ? 'signed'
-                : 'tampered';
+            $stored['schema'] = self::SCHEMA_VERSION;
+            $stored['cursor'] = $cursorShape ? $stored['cursor'] : null;
+            $stored['surfaces'] = null;
+            $stored['trust'] = 'legacy';
 
             return $stored;
         } catch (Throwable) {
@@ -371,7 +389,7 @@ final class FileIntegrityBaseline
      * be crafted to collide with another field's boundary, and no JSON encoder
      * that would reject a non-UTF-8 filename.
      *
-     * @param array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string} $payload
+     * @param array{schema: int, captured_at: int, files: array<string, string|null>, total: int, truncated: bool, cursor: ?string, surfaces?: list<string>|null} $payload
      */
     private static function message(array $payload): string
     {
@@ -382,6 +400,11 @@ final class FileIntegrityBaseline
             'truncated:' . ($payload['truncated'] ? '1' : '0'),
             'cursor:' . ($payload['cursor'] === null ? '-' : strlen($payload['cursor']) . ':' . $payload['cursor']),
         ];
+
+        if (array_key_exists('surfaces', $payload)) {
+            $surfaces = $payload['surfaces'];
+            $parts[] = 'surfaces:' . ($surfaces === null ? '-' : count($surfaces) . ':' . implode(',', $surfaces));
+        }
 
         foreach ($payload['files'] as $path => $hash) {
             $parts[] = strlen($path) . ':' . $path . '=' . ($hash ?? '-');
@@ -427,7 +450,36 @@ final class FileIntegrityBaseline
             && $stored['files'] === $payload['files']
             && $stored['total'] === $payload['total']
             && $stored['truncated'] === $payload['truncated']
-            && $stored['cursor'] === $payload['cursor'];
+            && $stored['cursor'] === $payload['cursor']
+            && $stored['surfaces'] === $payload['surfaces'];
+    }
+
+    /**
+     * Validate a raw watched-surface list and return it in canonical SURFACES
+     * order. Unknown, non-string, duplicated or non-list values yield null so a
+     * caller refuses to write them or read them as a valid manifest.
+     *
+     * @return list<string>|null
+     */
+    private static function normalizeSurfaceSelection(mixed $surfaces): ?array
+    {
+        if (! is_array($surfaces) || ! array_is_list($surfaces)) {
+            return null;
+        }
+
+        $selected = [];
+        foreach ($surfaces as $surface) {
+            if (! is_string($surface) || ! in_array($surface, FileIntegrityScanner::SURFACES, true) || isset($selected[$surface])) {
+                return null;
+            }
+
+            $selected[$surface] = true;
+        }
+
+        return array_values(array_filter(
+            FileIntegrityScanner::SURFACES,
+            static fn (string $surface): bool => isset($selected[$surface]),
+        ));
     }
 
     /**

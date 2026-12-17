@@ -15,7 +15,7 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "X-Domain: cerrojo-security-toolkit\n"
 
-#: src/Admin/FileIntegrityAdmin.php:530 src/Admin/FileIntegrityAdmin.php:563
+#: src/Admin/FileIntegrityAdmin.php:570 src/Admin/FileIntegrityAdmin.php:603
 msgid "%1$d watched path(s) cannot be tracked at the stored footprint bound, so movements of those paths are not compared."
 msgstr ""
 
@@ -23,7 +23,7 @@ msgstr ""
 msgid "%1$s: %2$s"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:390
+#: src/Cli/CerrojoCli.php:413
 msgid "%1$s: %2$s (expected %3$s, observed %4$s)"
 msgstr ""
 
@@ -31,23 +31,23 @@ msgstr ""
 msgid "%d change(s) are currently marked known."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1127
+#: src/Security/FileIntegrityAlertPolicy.php:1261
 msgid "%d file(s) could not be read and are unverifiable, not unchanged: %s"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1135
+#: src/Security/FileIntegrityAlertPolicy.php:1269
 msgid "%d file(s) were skipped for exceeding the size bound: %s"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:569
+#: src/Admin/FileIntegrityAdmin.php:609
 msgid "%d watched file(s) could not be read, so those files are unverifiable, not a match with the baseline."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:573
+#: src/Admin/FileIntegrityAdmin.php:613
 msgid "%d watched file(s) were skipped for exceeding the size bound."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:994
+#: src/Security/FileIntegrityAlertPolicy.php:1128
 msgid "... and %d more."
 msgstr ""
 
@@ -67,7 +67,7 @@ msgstr ""
 msgid "A file larger than 8 MiB is skipped as unverifiable, never as a match, and a file whose md5 cannot be computed is unreadable, also never a match."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:619
+#: src/Admin/FileIntegrityAdmin.php:659
 msgid "A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be."
 msgstr ""
 
@@ -91,11 +91,11 @@ msgstr ""
 msgid "A new REST surface baseline was captured."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:752
+#: src/Admin/FileIntegrityAdmin.php:792
 msgid "A new baseline was captured, continuing from the stored rotation cursor."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:751
+#: src/Admin/FileIntegrityAdmin.php:791
 msgid "A new check cycle ran and its outcome is recorded below."
 msgstr ""
 
@@ -127,7 +127,7 @@ msgstr ""
 msgid "A structural diff reports registration movement only; it does not describe authorization quality."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:717
+#: src/Admin/FileIntegrityAdmin.php:757
 msgid "Acknowledge reported changes"
 msgstr ""
 
@@ -135,11 +135,11 @@ msgstr ""
 msgid "Acknowledge the temporary legitimate-user and shared-proxy lockout risk before enabling Login Protection."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:174 src/Admin/CriticalSettingsAlertAdmin.php:182 src/Admin/FileIntegrityAdmin.php:761 src/Admin/PluginActivityAlertAdmin.php:172
+#: src/Admin/AdministratorAccountAlertAdmin.php:174 src/Admin/CriticalSettingsAlertAdmin.php:182 src/Admin/FileIntegrityAdmin.php:801 src/Admin/PluginActivityAlertAdmin.php:172
 msgid "Add at least one valid recipient before enabling alerts."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:315 src/Admin/FileIntegrityAdmin.php:658 src/Admin/RestExposurePanel.php:227
+#: src/Admin/FileIntegrityAdmin.php:315 src/Admin/FileIntegrityAdmin.php:698 src/Admin/RestExposurePanel.php:227
 msgid "Added"
 msgstr ""
 
@@ -147,11 +147,11 @@ msgstr ""
 msgid "Added route keys"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:963
+#: src/Security/FileIntegrityAlertPolicy.php:1097
 msgid "Added: %d"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:233
+#: src/Cli/CerrojoCli.php:256
 msgid "Added: %d, removed: %d, changed: %d"
 msgstr ""
 
@@ -199,7 +199,7 @@ msgstr ""
 msgid "Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert. %1$d undelivered finding(s) are kept waiting for a configured recipient. Each cycle still hashes its next rotation slice."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:757
+#: src/Admin/FileIntegrityAdmin.php:797
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
@@ -227,7 +227,7 @@ msgstr ""
 msgid "Baseline captured on %s, holding %d watched path(s)."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:309
+#: src/Cli/CerrojoCli.php:332
 msgid "Baseline captured."
 msgstr ""
 
@@ -275,11 +275,11 @@ msgstr ""
 msgid "Capture REST surface baseline"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:709
+#: src/Admin/FileIntegrityAdmin.php:749
 msgid "Capture a new baseline"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1052
+#: src/Security/FileIntegrityAlertPolicy.php:1186
 msgid "Capture a new baseline from Cerrojo Security Toolkit > File integrity to restore the comparison. Its hashes are not reused, so expect the next full pass to re-hash every watched file."
 msgstr ""
 
@@ -295,7 +295,7 @@ msgstr ""
 msgid "Capturing replaces any stored baseline with the current surface. Clearing removes the stored baseline. Only the baseline option is written or deleted; no route, callback, or permission value is stored or executed."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:711
+#: src/Admin/FileIntegrityAdmin.php:751
 msgid "Capturing replaces the stored baseline with the current enumeration and the next rotation slice of hashes, continuing where the last cycle's hashing stopped: the other watched paths are carried forward without re-hashing, so the baseline is not a freshly verified copy of every watched file. Finding reports against the replaced baseline stop. Capture deliberately, for example after you reviewed and accepted the current files."
 msgstr ""
 
@@ -319,7 +319,7 @@ msgstr ""
 msgid "Cerrojo attempts wp_mail delivery independently for each recipient, continues after a failed send, does not retry, and does not prove delivery. The tool does not block or roll back account changes."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:959
+#: src/Security/FileIntegrityAlertPolicy.php:1093
 msgid "Cerrojo compared the watched code files (%s) with the stored baseline."
 msgstr ""
 
@@ -339,11 +339,11 @@ msgstr ""
 msgid "Cerrojo diagnostics"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1057
+#: src/Security/FileIntegrityAlertPolicy.php:1191
 msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1050
+#: src/Security/FileIntegrityAlertPolicy.php:1184
 msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it."
 msgstr ""
 
@@ -367,21 +367,21 @@ msgstr ""
 msgid "Cerrojo stores one WordPress option per site. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:948
+#: src/Security/FileIntegrityAlertPolicy.php:1082
 msgid "Cerrojo: %d watched code file changed"
 msgid_plural "Cerrojo: %d watched code files changed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1055
+#: src/Security/FileIntegrityAlertPolicy.php:1189
 msgid "Cerrojo: the stored file-integrity baseline did not verify"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1048
+#: src/Security/FileIntegrityAlertPolicy.php:1182
 msgid "Cerrojo: the stored file-integrity baseline predates signing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:225 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:660
+#: src/Admin/CoreIntegrityAdmin.php:225 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:700
 msgid "Changed"
 msgstr ""
 
@@ -389,7 +389,7 @@ msgstr ""
 msgid "Changed files"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:964
+#: src/Security/FileIntegrityAlertPolicy.php:1098
 msgid "Changed: %d"
 msgstr ""
 
@@ -429,11 +429,11 @@ msgstr ""
 msgid "Clearing removes every stored channel and disables webhook delivery. Stored endpoints and tokens are not displayed and cannot be recovered after clearing."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:726
+#: src/Admin/FileIntegrityAdmin.php:766
 msgid "Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:343 src/Admin/FileIntegrityAdmin.php:671 src/Admin/OutdatedSoftwareAdmin.php:306
+#: src/Admin/CoreIntegrityAdmin.php:343 src/Admin/FileIntegrityAdmin.php:711 src/Admin/OutdatedSoftwareAdmin.php:306
 msgid "Commands"
 msgstr ""
 
@@ -501,23 +501,23 @@ msgstr ""
 msgid "Coverage is limited to the"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:579
+#: src/Admin/FileIntegrityAdmin.php:619
 msgid "Coverage was incomplete:"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:552
+#: src/Admin/FileIntegrityAdmin.php:592
 msgid "Coverage: complete for the watched surfaces in this capture."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1114
+#: src/Security/FileIntegrityAlertPolicy.php:1248
 msgid "Coverage: complete for the watched surfaces."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1141
+#: src/Security/FileIntegrityAlertPolicy.php:1275
 msgid "Coverage: incomplete — %s."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:528
+#: src/Admin/FileIntegrityAdmin.php:568
 msgid "Coverage: this cycle stored the first baseline; no comparison was made yet."
 msgstr ""
 
@@ -525,11 +525,11 @@ msgstr ""
 msgid "Coverage: this group is emitted only on eligible wp_headers front-end responses; verify the final response at every serving edge."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:512
+#: src/Admin/FileIntegrityAdmin.php:552
 msgid "Coverage: unknown for this cycle — the capture could not run or found no watched file, so nothing was compared."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:518
+#: src/Admin/FileIntegrityAdmin.php:558
 msgid "Coverage: unknown for this cycle — the stored baseline did not verify, so nothing was compared and nothing was overwritten."
 msgstr ""
 
@@ -701,7 +701,7 @@ msgstr ""
 msgid "Enable administrator account alerts"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:676
+#: src/Admin/FileIntegrityAdmin.php:716
 msgid "Enable file change email alerts"
 msgstr ""
 
@@ -737,7 +737,7 @@ msgstr ""
 msgid "Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:679
+#: src/Admin/FileIntegrityAdmin.php:719
 msgid "Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient. Disabling preserves the configured recipient list and clears the scheduled daily check."
 msgstr ""
 
@@ -749,11 +749,11 @@ msgstr ""
 msgid "Event: %s"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:755
+#: src/Admin/FileIntegrityAdmin.php:795
 msgid "Every listed finding from the last cycle that has a content hash was marked known; the corresponding alert stops until the acknowledgements are cleared. A listed finding without a content hash cannot be acknowledged, because there is no content hash to acknowledge."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:173 src/Admin/CriticalSettingsAlertAdmin.php:181 src/Admin/FileIntegrityAdmin.php:758 src/Admin/PluginActivityAlertAdmin.php:171
+#: src/Admin/AdministratorAccountAlertAdmin.php:173 src/Admin/CriticalSettingsAlertAdmin.php:181 src/Admin/FileIntegrityAdmin.php:798 src/Admin/PluginActivityAlertAdmin.php:171
 msgid "Every recipient must be a valid email address. No change was made."
 msgstr ""
 
@@ -761,7 +761,7 @@ msgstr ""
 msgid "Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:550
+#: src/Admin/FileIntegrityAdmin.php:590
 msgid "Every watched surface existed and enumerated no watched file, so every stored entry of the watched surfaces is reported as removed: this is how a total wipe of the watched set is reported."
 msgstr ""
 
@@ -781,23 +781,23 @@ msgstr ""
 msgid "Failure thresholds"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:380 src/Security/FileIntegrityAlertPolicy.php:339
+#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:380 src/Security/FileIntegrityAlertPolicy.php:380
 msgid "File change tripwire"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:749
+#: src/Admin/FileIntegrityAdmin.php:789
 msgid "File change tripwire alerting was disabled. Configured recipients were preserved and the scheduled daily check was cleared."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:748
+#: src/Admin/FileIntegrityAdmin.php:788
 msgid "File change tripwire alerting was enabled. A daily check is scheduled while alerting stays enabled."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:675
+#: src/Admin/FileIntegrityAdmin.php:715
 msgid "File change tripwire settings"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:750
+#: src/Admin/FileIntegrityAdmin.php:790
 msgid "File change tripwire settings were already in the requested state."
 msgstr ""
 
@@ -805,7 +805,7 @@ msgstr ""
 msgid "File integrity"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:968
+#: src/Security/FileIntegrityAlertPolicy.php:1102
 msgid "Files reported now (showing up to %d of %d):"
 msgstr ""
 
@@ -813,7 +813,7 @@ msgstr ""
 msgid "Findings accumulated in this pass"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:586
+#: src/Admin/FileIntegrityAdmin.php:626
 msgid "Findings from this cycle"
 msgstr ""
 
@@ -821,7 +821,7 @@ msgstr ""
 msgid "Forces future browser requests to HTTPS for 24 hours. A broken HTTPS deployment can make the site unreachable to returning browsers."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:730
+#: src/Admin/FileIntegrityAdmin.php:770
 msgid "Forget acknowledgements"
 msgstr ""
 
@@ -845,7 +845,7 @@ msgstr ""
 msgid "HTTP security header policies"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:373
+#: src/Cli/CerrojoCli.php:396
 msgid "HTTP status: %d"
 msgstr ""
 
@@ -853,11 +853,11 @@ msgstr ""
 msgid "Hardening"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:488
+#: src/Admin/FileIntegrityAdmin.php:528
 msgid "Hashing pass: this cycle hashed %1$d of %2$d watched files and completed a full pass."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:493
+#: src/Admin/FileIntegrityAdmin.php:533
 msgid "Hashing pass: this cycle hashed %1$d of %2$d watched files; %3$d remain before every watched file has had a turn. Paths that appear or vanish are reported on the cycle they change. A watched file's content change is detected when that file's turn comes and the stored baseline already holds its content hash; the turn that records a file's first hash only records it, and comparisons for that file start from the following turn."
 msgstr ""
 
@@ -985,7 +985,7 @@ msgstr ""
 msgid "Manage reversible WordPress hardening controls."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:719
+#: src/Admin/FileIntegrityAdmin.php:759
 msgid "Marks every finding listed above as known, so it stops alerting until the acknowledgements are cleared. Acknowledging states that you reviewed a change and consider it expected; it is not a statement that the file is safe."
 msgstr ""
 
@@ -1081,7 +1081,7 @@ msgstr ""
 msgid "No CSP"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:343
+#: src/Cli/CerrojoCli.php:366
 msgid "No Cerrojo security header is currently configured, so no request was made."
 msgstr ""
 
@@ -1129,7 +1129,7 @@ msgstr ""
 msgid "No recipient is configured. Enabling requires at least one valid recipient; a cycle without a recipient cannot send any alert."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:183 src/Admin/CriticalSettingsAlertAdmin.php:191 src/Admin/FileIntegrityAdmin.php:770 src/Admin/PluginActivityAlertAdmin.php:181
+#: src/Admin/AdministratorAccountAlertAdmin.php:183 src/Admin/CriticalSettingsAlertAdmin.php:191 src/Admin/FileIntegrityAdmin.php:810 src/Admin/PluginActivityAlertAdmin.php:181
 msgid "No recipient is saved, so no test email was sent. Add and save at least one valid recipient first."
 msgstr ""
 
@@ -1205,7 +1205,7 @@ msgstr ""
 msgid "Only the current site context is observed. On multisite, remove_user_from_blog may bypass the role-removal hook through remove_all_caps. Cross-site fan-out, network deletion, and super-admin grants and revocations are outside this tool."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:686
+#: src/Admin/FileIntegrityAdmin.php:726
 msgid "Only the selected surfaces are enumerated, hashed and compared. A deselected surface is not watched: its changes are not detected until it is selected again. Its stored hashes are kept, so a change made while it was deselected is reported when it is turned back on. At least one surface must stay selected."
 msgstr ""
 
@@ -1329,7 +1329,15 @@ msgstr ""
 msgid "REST surface baseline"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:121 src/Admin/CriticalSettingsAlertAdmin.php:129 src/Admin/FileIntegrityAdmin.php:677 src/Admin/PluginActivityAlertAdmin.php:118
+#: src/Cli/CerrojoCli.php:252
+msgid "Reason: %1$s (%2$s)"
+msgstr ""
+
+#: src/Cli/CerrojoCli.php:251
+msgid "Reason: %s"
+msgstr ""
+
+#: src/Admin/AdministratorAccountAlertAdmin.php:121 src/Admin/CriticalSettingsAlertAdmin.php:129 src/Admin/FileIntegrityAdmin.php:717 src/Admin/PluginActivityAlertAdmin.php:118
 msgid "Recipients"
 msgstr ""
 
@@ -1341,7 +1349,7 @@ msgstr ""
 msgid "Recommended action"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:264
+#: src/Cli/CerrojoCli.php:287
 msgid "Refusing to replace the baseline without --yes."
 msgstr ""
 
@@ -1349,7 +1357,7 @@ msgstr ""
 msgid "Registered REST route handlers:"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:317 src/Admin/FileIntegrityAdmin.php:659 src/Admin/RestExposurePanel.php:228
+#: src/Admin/FileIntegrityAdmin.php:317 src/Admin/FileIntegrityAdmin.php:699 src/Admin/RestExposurePanel.php:228
 msgid "Removed"
 msgstr ""
 
@@ -1357,7 +1365,7 @@ msgstr ""
 msgid "Removed route keys"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:965
+#: src/Security/FileIntegrityAlertPolicy.php:1099
 msgid "Removed: %d"
 msgstr ""
 
@@ -1417,11 +1425,11 @@ msgstr ""
 msgid "Route templates"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:369 src/Admin/FileIntegrityAdmin.php:392 src/Admin/FileIntegrityAdmin.php:701
+#: src/Admin/FileIntegrityAdmin.php:369 src/Admin/FileIntegrityAdmin.php:392 src/Admin/FileIntegrityAdmin.php:741
 msgid "Run a check now"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:703
+#: src/Admin/FileIntegrityAdmin.php:743
 msgid "Runs one bounded capture and compares it with the stored baseline. If no baseline exists, the cycle creates one and alerts nobody."
 msgstr ""
 
@@ -1449,7 +1457,7 @@ msgstr ""
 msgid "Save administrator account alert settings"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:687
+#: src/Admin/FileIntegrityAdmin.php:727
 msgid "Save file change tripwire settings"
 msgstr ""
 
@@ -1469,7 +1477,7 @@ msgstr ""
 msgid "Security headers"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:760
+#: src/Admin/FileIntegrityAdmin.php:800
 msgid "Select at least one watched surface. No change was made."
 msgstr ""
 
@@ -1497,11 +1505,11 @@ msgstr ""
 msgid "Send test"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:136 src/Admin/CriticalSettingsAlertAdmin.php:144 src/Admin/FileIntegrityAdmin.php:693 src/Admin/PluginActivityAlertAdmin.php:133
+#: src/Admin/AdministratorAccountAlertAdmin.php:136 src/Admin/CriticalSettingsAlertAdmin.php:144 src/Admin/FileIntegrityAdmin.php:733 src/Admin/PluginActivityAlertAdmin.php:133
 msgid "Send test email"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:138 src/Admin/CriticalSettingsAlertAdmin.php:146 src/Admin/FileIntegrityAdmin.php:695 src/Admin/PluginActivityAlertAdmin.php:135
+#: src/Admin/AdministratorAccountAlertAdmin.php:138 src/Admin/CriticalSettingsAlertAdmin.php:146 src/Admin/FileIntegrityAdmin.php:735 src/Admin/PluginActivityAlertAdmin.php:135
 msgid "Sends one test email to the saved recipients. It does not change the stored alert result, and acceptance by the mail transport is not proof of delivery."
 msgstr ""
 
@@ -1525,7 +1533,7 @@ msgstr ""
 msgid "Showing %1$d of %2$d changed file(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:617
+#: src/Admin/FileIntegrityAdmin.php:657
 msgid "Showing %1$d of %2$d findings; the remainder is omitted for length."
 msgstr ""
 
@@ -1617,7 +1625,7 @@ msgstr ""
 msgid "Surface delta since the baseline"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:620
+#: src/Admin/FileIntegrityAdmin.php:660
 msgid "Suspicious-code signals come from a bounded heuristic over a changed file's content: a signal is a reason to review the file, not malware detection and not proof of a compromise. When a changed file cannot be read or is larger than the size bound, its content was not verified and the finding says so instead of reading as clean."
 msgstr ""
 
@@ -1633,15 +1641,15 @@ msgstr ""
 msgid "Temporary Login Protection blocks were reset. Aggregate metrics were preserved."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:180 src/Admin/CriticalSettingsAlertAdmin.php:188 src/Admin/FileIntegrityAdmin.php:767 src/Admin/PluginActivityAlertAdmin.php:178
+#: src/Admin/AdministratorAccountAlertAdmin.php:180 src/Admin/CriticalSettingsAlertAdmin.php:188 src/Admin/FileIntegrityAdmin.php:807 src/Admin/PluginActivityAlertAdmin.php:178
 msgid "Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:181 src/Admin/CriticalSettingsAlertAdmin.php:189 src/Admin/FileIntegrityAdmin.php:768 src/Admin/PluginActivityAlertAdmin.php:179
+#: src/Admin/AdministratorAccountAlertAdmin.php:181 src/Admin/CriticalSettingsAlertAdmin.php:189 src/Admin/FileIntegrityAdmin.php:808 src/Admin/PluginActivityAlertAdmin.php:179
 msgid "Test email: the mail transport did not accept the message. Check the site's mail configuration."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:182 src/Admin/CriticalSettingsAlertAdmin.php:190 src/Admin/FileIntegrityAdmin.php:769 src/Admin/PluginActivityAlertAdmin.php:180
+#: src/Admin/AdministratorAccountAlertAdmin.php:182 src/Admin/CriticalSettingsAlertAdmin.php:190 src/Admin/FileIntegrityAdmin.php:809 src/Admin/PluginActivityAlertAdmin.php:180
 msgid "Test email: the mail transport raised an error while sending the message."
 msgstr ""
 
@@ -1713,11 +1721,11 @@ msgstr ""
 msgid "The address dimension is applied for this request. The address itself is never displayed."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:304
+#: src/Cli/CerrojoCli.php:327
 msgid "The baseline could not be captured."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:753
+#: src/Admin/FileIntegrityAdmin.php:793
 msgid "The baseline could not be stored. No baseline was changed."
 msgstr ""
 
@@ -1785,7 +1793,7 @@ msgstr ""
 msgid "The file editor is disabled by Cerrojo for this request."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:290
+#: src/Cli/CerrojoCli.php:313
 msgid "The file scan did not return a usable capture."
 msgstr ""
 
@@ -1809,7 +1817,7 @@ msgstr ""
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:365 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:764 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:365 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:804 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -1817,7 +1825,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:763 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:803 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -1853,7 +1861,7 @@ msgstr ""
 msgid "The requested core integrity command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:765
+#: src/Admin/FileIntegrityAdmin.php:805
 msgid "The requested file integrity command is not supported. No change was made."
 msgstr ""
 
@@ -1901,15 +1909,23 @@ msgstr ""
 msgid "The runtime DISALLOW_FILE_EDIT definition applies to requests of the site where the Cerrojo preference is enabled; unless wp-config.php defines it externally, the definition disappears when the plugin is disabled or deleted. On a network each site stores its own preference, so enabling it on another site changes nothing on this one. No configuration file is edited."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:445
+#: src/Admin/FileIntegrityAdmin.php:468
 msgid "The scan could not run, so no comparison happened."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:754
+#: src/Admin/FileIntegrityAdmin.php:490
+msgid "The scan could not run, so no comparison happened: %1$s (%2$s)."
+msgstr ""
+
+#: src/Admin/FileIntegrityAdmin.php:486
+msgid "The scan could not run, so no comparison happened: %s."
+msgstr ""
+
+#: src/Admin/FileIntegrityAdmin.php:794
 msgid "The scan did not return a usable result or found no watched file, so no baseline was written. No change was made."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:323 src/Cli/CerrojoCli.php:337
+#: src/Cli/CerrojoCli.php:346 src/Cli/CerrojoCli.php:360
 msgid "The security header policy could not be read."
 msgstr ""
 
@@ -1957,7 +1973,7 @@ msgstr ""
 msgid "The verification request did not reach the site. The transport error is shown below and no header could be observed."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:365
+#: src/Cli/CerrojoCli.php:388
 msgid "The verification request did not reach the site: %s"
 msgstr ""
 
@@ -1965,7 +1981,7 @@ msgstr ""
 msgid "The verification request ran, but WordPress could not store the result. No verification result is shown below."
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:351 src/Cli/CerrojoCli.php:357
+#: src/Cli/CerrojoCli.php:374 src/Cli/CerrojoCli.php:380
 msgid "The verification request returned an unusable result."
 msgstr ""
 
@@ -1977,7 +1993,7 @@ msgstr ""
 msgid "The verification run did not complete and nothing was recorded. No change was made."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:759
+#: src/Admin/FileIntegrityAdmin.php:799
 msgid "The watched surfaces were saved. From the next cycle on, only the selected surfaces are enumerated, hashed and compared."
 msgstr ""
 
@@ -1993,7 +2009,7 @@ msgstr ""
 msgid "Theme"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:756
+#: src/Admin/FileIntegrityAdmin.php:796
 msgid "There are no valid listed findings to acknowledge. No change was made."
 msgstr ""
 
@@ -2009,11 +2025,11 @@ msgstr ""
 msgid "These server lines cover responses served without PHP, such as a page cache or CDN edge."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:591
+#: src/Admin/FileIntegrityAdmin.php:631
 msgid "This cycle reported no individual findings against the baseline."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1059
+#: src/Security/FileIntegrityAlertPolicy.php:1193
 msgid "This happens when the site salts in wp-config.php change, and also when the stored baseline was rewritten outside Cerrojo. Open Cerrojo Security Toolkit > File integrity, review what changed, and capture a new baseline to restore the comparison."
 msgstr ""
 
@@ -2029,7 +2045,7 @@ msgstr ""
 msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and a comparison that reports nothing is not proof that the site is clean. Uploads is watched only when its surface is checked, and then only for files with a watched executable extension: non-executable uploads files are not watched. WordPress core files are not watched by this tripwire, and a bounded scan can leave coverage incomplete."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1000
+#: src/Security/FileIntegrityAlertPolicy.php:1134
 msgid "This is a tripwire, not an integrity guarantee: a change is not proof of a compromise, and an unchanged list is not proof that the site is clean. Review the file before restoring or removing anything."
 msgstr ""
 
@@ -2173,7 +2189,7 @@ msgstr ""
 msgid "Watch the selected WordPress code surfaces for additions, removals and changes against a stored baseline, and compare WordPress core files against the official checksum manifest; the tripwire section below names which surfaces are watched."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:680
+#: src/Admin/FileIntegrityAdmin.php:720
 msgid "Watched surfaces"
 msgstr ""
 
@@ -2281,7 +2297,7 @@ msgstr ""
 msgid "WordPress could not write the REST surface baseline. No baseline was stored."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:762
+#: src/Admin/FileIntegrityAdmin.php:802
 msgid "WordPress did not store every change from this save. Any setting that failed to save keeps its prior value."
 msgstr ""
 
@@ -2321,7 +2337,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:367 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:766 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:367 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:806 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 
@@ -2329,27 +2345,35 @@ msgstr ""
 msgid "[%1$s] Test email: %2$s"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:611
+#: src/Security/FileIntegrityAlertPolicy.php:218
+msgid "a watched surface could not be read"
+msgstr ""
+
+#: src/Security/FileIntegrityAlertPolicy.php:220
+msgid "a watched surface is absent while its stored entries remain"
+msgstr ""
+
+#: src/Admin/FileIntegrityAdmin.php:651
 msgid "already known (reported earlier or acknowledged); it will not alert again until the acknowledgements are cleared."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1148
+#: src/Security/FileIntegrityAlertPolicy.php:1282
 msgid "and %d more"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:192
+#: src/Security/FileIntegrityAlertPolicy.php:233
 msgid "assert()"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:193
+#: src/Security/FileIntegrityAlertPolicy.php:234
 msgid "base64_decode()"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:194
+#: src/Security/FileIntegrityAlertPolicy.php:235
 msgid "content not verified"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:195
+#: src/Security/FileIntegrityAlertPolicy.php:236
 msgid "create_function()"
 msgstr ""
 
@@ -2357,7 +2381,7 @@ msgstr ""
 msgid "directives in trial mode."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:196
+#: src/Security/FileIntegrityAlertPolicy.php:237
 msgid "eval()"
 msgstr ""
 
@@ -2365,7 +2389,7 @@ msgstr ""
 msgid "expected %1$s, found %2$s"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:197
+#: src/Security/FileIntegrityAlertPolicy.php:238
 msgid "gzinflate()"
 msgstr ""
 
@@ -2381,11 +2405,11 @@ msgstr ""
 msgid "isolation"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:609
+#: src/Admin/FileIntegrityAdmin.php:649
 msgid "its content has not been hashed yet; it is recorded at that file's first turn and compared from the turn after that."
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:608
+#: src/Admin/FileIntegrityAdmin.php:648
 msgid "its content was never hashed, so this reports that the path left the watched set, not that its content changed."
 msgstr ""
 
@@ -2397,7 +2421,7 @@ msgstr ""
 msgid "nginx"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:612
+#: src/Admin/FileIntegrityAdmin.php:652
 msgid "not known yet; it alerts again on the next cycle until it is acknowledged."
 msgstr ""
 
@@ -2405,7 +2429,7 @@ msgstr ""
 msgid "now"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:198
+#: src/Security/FileIntegrityAlertPolicy.php:239
 msgid "obfuscated blob"
 msgstr ""
 
@@ -2433,7 +2457,7 @@ msgstr ""
 msgid "policy without a configured reporting endpoint."
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:199
+#: src/Security/FileIntegrityAlertPolicy.php:240
 msgid "preg_replace /e"
 msgstr ""
 
@@ -2441,19 +2465,31 @@ msgstr ""
 msgid "recorded"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:200
+#: src/Security/FileIntegrityAlertPolicy.php:241
 msgid "remote include"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:986
+#: src/Security/FileIntegrityAlertPolicy.php:1120
 msgid "signals: %s"
 msgstr ""
 
-#: src/Security/FileIntegrityAlertPolicy.php:1120
+#: src/Security/FileIntegrityAlertPolicy.php:1254
 msgid "the footprint guard leaves %d watched path(s) untracked, so their movements were not compared"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:564
+#: src/Security/FileIntegrityAlertPolicy.php:221
+msgid "the presence of a watched surface could not be confirmed"
+msgstr ""
+
+#: src/Security/FileIntegrityAlertPolicy.php:217
+msgid "the scan failed"
+msgstr ""
+
+#: src/Security/FileIntegrityAlertPolicy.php:219
+msgid "the scan returned no path list"
+msgstr ""
+
+#: src/Admin/FileIntegrityAdmin.php:604
 msgid "the stored footprint guard bounded the capture, so some watched paths were not compared"
 msgstr ""
 
@@ -2465,7 +2501,7 @@ msgstr ""
 msgid "unknown"
 msgstr ""
 
-#: src/Cli/CerrojoCli.php:366
+#: src/Cli/CerrojoCli.php:389
 msgid "unknown transport error"
 msgstr ""
 

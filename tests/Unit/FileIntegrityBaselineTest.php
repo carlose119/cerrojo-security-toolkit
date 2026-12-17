@@ -146,9 +146,9 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertSame(1, $store->writes);
         self::assertIsArray($store->value);
         self::assertSame(
-            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'],
+            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'surfaces', 'signature'],
             array_keys($store->value),
-            'The stored payload must keep the documented exact key order, signature last.',
+            'The stored payload must keep the documented exact key order, with surfaces before the signature.',
         );
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $store->value['signature']);
         $signature = $store->value['signature'];
@@ -164,6 +164,7 @@ final class FileIntegrityBaselineTest extends TestCase
             'total' => 4,
             'truncated' => false,
             'cursor' => null,
+            'surfaces' => null,
             'signature' => $signature,
         ], $store->value);
 
@@ -295,8 +296,9 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertFalse($store->value['truncated']);
         self::assertNull($store->value['cursor']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $store->value['signature']);
+        self::assertNull($store->value['surfaces']);
         self::assertSame(
-            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'signature'],
+            ['schema', 'captured_at', 'files', 'total', 'truncated', 'cursor', 'surfaces', 'signature'],
             array_keys($store->value),
             'Even the empty baseline is stored signed, in the exact documented key order.',
         );
@@ -564,9 +566,9 @@ final class FileIntegrityBaselineTest extends TestCase
         $store->value = $payload;
 
         self::assertSame(
-            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'surfaces' => null, 'trust' => 'legacy']),
             $reader->read(),
-            'A valid stored payload yields every stored field unchanged, with the current schema and its trust added.',
+            'A valid stored payload yields every stored field unchanged, with the current schema, null surfaces and its trust added.',
         );
         self::assertSame(0, $store->writes);
 
@@ -574,7 +576,7 @@ final class FileIntegrityBaselineTest extends TestCase
         [$reader, $store] = $this->baseline();
         $store->value = $truncated;
         self::assertSame(
-            array_merge($truncated, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            array_merge($truncated, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'surfaces' => null, 'trust' => 'legacy']),
             $reader->read(),
         );
     }
@@ -596,7 +598,7 @@ final class FileIntegrityBaselineTest extends TestCase
         $store->value = $payload;
 
         self::assertSame(
-            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'trust' => 'legacy']),
+            array_merge($payload, ['schema' => FileIntegrityBaseline::SCHEMA_VERSION, 'surfaces' => null, 'trust' => 'legacy']),
             $reader->read(),
             'A watched path without a hash is a valid rolling manifest state, still readable before the upgrade to signing.',
         );
@@ -622,6 +624,7 @@ final class FileIntegrityBaselineTest extends TestCase
         self::assertSame('legacy', $read['trust'], 'The upgraded manifest reads as unsigned, never silently trusted.');
         self::assertSame(['plugins/a.php' => str_repeat('a', 64)], $read['files']);
         self::assertSame('plugins/a.php', $read['cursor']);
+        self::assertNull($read['surfaces'], 'A manifest written before surfaces existed reads with null surfaces.');
         self::assertSame(0, $store->writes, 'Upgrading a manifest must not rewrite the option.');
     }
 
@@ -796,6 +799,80 @@ final class FileIntegrityBaselineTest extends TestCase
             'themes/twentytwentyfour/functions.php' => 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
         ], $store->value['files'], 'The previous entries of an unselected surface must stay byte-identical.');
         self::assertSame(3, $store->value['total'], 'The total keeps describing the manifest, frozen entries included.');
+        self::assertSame(['plugins'], $store->value['surfaces'], 'The captured manifest records the watched-surface selection it covers.');
+    }
+
+    public function testCaptureRecordsTheCanonicalWatchedSurfaceSelectionAndReadReturnsIt(): void
+    {
+        [$baseline, $store] = $this->baseline();
+
+        self::assertTrue($baseline->capture(['themes/t.php' => str_repeat('a', 64)], ['themes/t.php'], null, self::CLOCK, ['themes', 'plugins']));
+        self::assertSame(['plugins', 'themes'], $store->value['surfaces'], 'The recorded selection is canonical and bounded to SURFACES.');
+
+        $read = $baseline->read();
+        self::assertIsArray($read);
+        self::assertSame(['plugins', 'themes'], $read['surfaces'], 'read() returns the recorded surfaces.');
+    }
+
+    public function testCaptureRefusesAnUnknownOrDuplicateSurfaceNameAndWritesNothing(): void
+    {
+        foreach ([['bogus'], ['plugins', 'plugins'], ['plugins', 7], ['first' => 'plugins']] as $badSurfaces) {
+            [$baseline, $store] = $this->baseline();
+
+            self::assertFalse($baseline->capture([], [], null, self::CLOCK, $badSurfaces), 'Expected refusal for surfaces: ' . var_export($badSurfaces, true));
+            self::assertSame(0, $store->writes);
+        }
+    }
+
+    public function testASchemaFourSignedManifestVerifiesWithItsOriginalMessageAndReadsUpgradedWithNullSurfaces(): void
+    {
+        $files = ['plugins/a.php' => str_repeat('a', 64)];
+        $payload = [
+            'schema' => 4,
+            'captured_at' => self::CLOCK,
+            'files' => $files,
+            'total' => 1,
+            'truncated' => false,
+            'cursor' => null,
+        ];
+        $parts = [
+            'schema:4',
+            'captured_at:' . self::CLOCK,
+            'total:1',
+            'truncated:0',
+            'cursor:-',
+        ];
+        foreach ($files as $path => $hash) {
+            $parts[] = strlen($path) . ':' . $path . '=' . $hash;
+        }
+        $payload['signature'] = hash_hmac('sha256', implode("\n", $parts), 'test-signing-salt');
+
+        [$reader, $store] = $this->baseline();
+        $store->value = $payload;
+
+        $read = $reader->read();
+        self::assertIsArray($read, 'A schema-4 signed manifest must still validate against the message it was signed with.');
+        self::assertSame('signed', $read['trust']);
+        self::assertSame(FileIntegrityBaseline::SCHEMA_VERSION, $read['schema']);
+        self::assertNull($read['surfaces'], 'A schema-4 manifest predates the recorded surfaces and reads with null.');
+        self::assertSame($files, $read['files']);
+        self::assertSame(0, $store->writes);
+    }
+
+    public function testReadRejectsAMalformedSurfaceListOnASignedManifest(): void
+    {
+        [$baseline, $store] = $this->baseline();
+        self::assertTrue($baseline->capture([], ['plugins/a.php'], null, self::CLOCK, ['plugins']));
+        self::assertIsArray($store->value);
+
+        foreach (['not-a-list' => 'plugins', 'unknown-name' => ['bogus'], 'duplicate-name' => ['plugins', 'plugins'], 'non-string-name' => [7]] as $label => $bad) {
+            [$reader, $readerStore] = $this->baseline();
+            $tampered = $store->value;
+            $tampered['surfaces'] = $bad;
+            $readerStore->value = $tampered;
+
+            self::assertNull($reader->read(), 'A malformed surfaces list reads as null: ' . $label . '.');
+        }
     }
 
     public function testCaptureRefusesANonStringSurfaceNameAndWritesNothing(): void

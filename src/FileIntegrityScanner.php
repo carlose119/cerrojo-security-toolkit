@@ -286,7 +286,7 @@ final class FileIntegrityScanner
                         continue;
                     }
 
-                    if (! self::hasWatchedExtension($path)) {
+                    if (! self::hasWatchedExtension($path, $surface === 'uploads')) {
                         continue;
                     }
 
@@ -361,11 +361,35 @@ final class FileIntegrityScanner
      * Whether a path carries one of the extensions that can decide what the
      * server executes in its directory. This is the one extension filter: the
      * default walker applies it while enumerating and enumerate() applies it
-     * again to every walked path, whatever walker produced it.
+     * again to every walked path, whatever walker produced it. On the uploads
+     * surface a double-extension name (an inner dot-separated segment in
+     * EXTENSIONS before the final extension, such as shell.php.jpg) is also
+     * watched, while the other surfaces keep last-extension matching only.
      */
-    private static function hasWatchedExtension(string $path): bool
+    private static function hasWatchedExtension(string $path, bool $uploads = false): bool
     {
-        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::EXTENSIONS, true);
+        $basename = basename(str_replace('\\', '/', $path));
+        if (in_array(strtolower(pathinfo($basename, PATHINFO_EXTENSION)), self::EXTENSIONS, true)) {
+            return true;
+        }
+
+        if (! $uploads) {
+            return false;
+        }
+
+        $segments = explode('.', $basename);
+        $count = count($segments);
+        if ($count < 3) {
+            return false;
+        }
+
+        for ($index = 1; $index < $count - 1; ++$index) {
+            if (in_array(strtolower($segments[$index]), self::EXTENSIONS, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -436,13 +460,15 @@ final class FileIntegrityScanner
             return [];
         }
 
+        $uploads = strtolower(basename(str_replace('\\', '/', $directory))) === 'uploads';
+
         $paths = [];
         $iterator = new RecursiveIteratorIterator(
             new \RecursiveCallbackFilterIterator(
                 new RecursiveDirectoryIterator($directory, FilesystemIterator::SKIP_DOTS),
                 static fn (\SplFileInfo $item): bool => $item->isDir()
                     ? ! self::isVersionControlCheckout($item->getPathname(), $item->getFilename())
-                    : self::hasWatchedExtension($item->getFilename()),
+                    : self::hasWatchedExtension($item->getFilename(), $uploads),
             ),
         );
         foreach ($iterator as $item) {

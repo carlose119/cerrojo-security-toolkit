@@ -44,7 +44,23 @@ final class FileIntegrityAlertPolicy
     public const RESULT_OPTION_NAME = 'bastion_security_wp_file_integrity_alert_result';
 
     public const SCHEMA_VERSION = 1;
-    public const RESULT_SCHEMA_VERSION = 4;
+    public const RESULT_SCHEMA_VERSION = 5;
+
+    /** The closed set of refusal causes a `scan_unavailable` result names. */
+    public const CAUSE_SCAN_FAILED = 'scan_failed';
+    public const CAUSE_SURFACE_UNREADABLE = 'surface_unreadable';
+    public const CAUSE_PATHS_MISSING = 'paths_missing';
+    public const CAUSE_SURFACE_ABSENT = 'surface_absent';
+    public const CAUSE_SURFACE_UNKNOWN = 'surface_unknown';
+
+    /** @var list<string> */
+    private const CAUSE_CODES = [
+        self::CAUSE_SCAN_FAILED,
+        self::CAUSE_SURFACE_UNREADABLE,
+        self::CAUSE_PATHS_MISSING,
+        self::CAUSE_SURFACE_ABSENT,
+        self::CAUSE_SURFACE_UNKNOWN,
+    ];
 
     public const MAX_RECIPIENTS = 50;
     public const MAX_KNOWN = 200;
@@ -77,8 +93,16 @@ final class FileIntegrityAlertPolicy
     /** Fingerprint separator between a path and its hash. */
     private const SEPARATOR = '|';
 
-    /** The documented stored-result key order, with the rotation progress keys, the pending retries, the untrackable-path count and the enumerated-path count. */
+    /** The documented stored-result key order, with the rotation progress keys, the pending retries, the untrackable-path count, the enumerated-path count, the refusal cause and its surfaces. */
     private const RESULT_KEYS = [
+        'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
+        'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
+        'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
+        'pending', 'untracked', 'enumerated', 'cause', 'cause_surfaces',
+    ];
+
+    /** The schema-3 and schema-4 stored-result key order: no refusal cause or cause surfaces yet. */
+    private const SCHEMA_FOUR_RESULT_KEYS = [
         'schema', 'status', 'checked_at', 'baseline_files', 'added', 'removed', 'changed',
         'notified', 'suppressed', 'hashed', 'remaining', 'pass_complete',
         'truncated', 'unreadable', 'skipped', 'findings', 'findings_total',
@@ -180,6 +204,23 @@ final class FileIntegrityAlertPolicy
             }
         });
         $this->heuristic = Closure::fromCallable($heuristic ?? static fn (string $content): array => (new SuspiciousCodeHeuristic())->scan($content));
+    }
+
+    /**
+     * The translated reason phrase for a refusal cause code, or '' when the
+     * cycle named no cause or the code is unknown. The panel and the CLI render
+     * this same label.
+     */
+    public static function causeLabel(string $cause): string
+    {
+        return match ($cause) {
+            self::CAUSE_SCAN_FAILED => __('the scan failed', 'cerrojo-security-toolkit'),
+            self::CAUSE_SURFACE_UNREADABLE => __('a watched surface could not be read', 'cerrojo-security-toolkit'),
+            self::CAUSE_PATHS_MISSING => __('the scan returned no path list', 'cerrojo-security-toolkit'),
+            self::CAUSE_SURFACE_ABSENT => __('a watched surface is absent while its stored entries remain', 'cerrojo-security-toolkit'),
+            self::CAUSE_SURFACE_UNKNOWN => __('the presence of a watched surface could not be confirmed', 'cerrojo-security-toolkit'),
+            default => '',
+        };
     }
 
     /**
@@ -456,7 +497,7 @@ final class FileIntegrityAlertPolicy
         }
 
         if (! is_array($scan) || ! is_array($scan['files'] ?? null)) {
-            return $this->record(self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev));
+            return $this->record(self::refusedResult('scan_unavailable', $at, $pendingPrev, self::CAUSE_SCAN_FAILED));
         }
 
         // A surface that could not be enumerated makes the capture partial. The
@@ -464,7 +505,7 @@ final class FileIntegrityAlertPolicy
         // would report every known file as removed while claiming full coverage.
         $failedSurfaces = is_array($scan['failed_surfaces'] ?? null) ? $scan['failed_surfaces'] : [];
         if ($failedSurfaces !== []) {
-            $partial = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
+            $partial = self::refusedResult('scan_unavailable', $at, $pendingPrev, self::CAUSE_SURFACE_UNREADABLE, $failedSurfaces);
             $partial['unreadable'] = count($failedSurfaces);
 
             return $this->record($partial);
@@ -475,7 +516,7 @@ final class FileIntegrityAlertPolicy
         // slice alone would report every known path outside the slice as removed.
         $enumeratedPaths = is_array($scan['paths'] ?? null) ? self::listOf($scan['paths']) : null;
         if ($enumeratedPaths === null) {
-            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
+            $refused = self::refusedResult('scan_unavailable', $at, $pendingPrev, self::CAUSE_PATHS_MISSING);
             $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
             $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
 
@@ -503,6 +544,7 @@ final class FileIntegrityAlertPolicy
         // reported removed while their surface is not watched.
         $previousFiles = [];
         $absentEntries = false;
+        $absentEntrySurfaces = [];
 
         // The storable set is judged on every path this cycle's manifest state
         // involves: the enumeration, the previous entries of the selected
@@ -530,6 +572,7 @@ final class FileIntegrityAlertPolicy
                 if ($surface !== null && in_array($surface, $surfaces, true)) {
                     if (isset($absentSurfaces[$surface])) {
                         $absentEntries = true;
+                        $absentEntrySurfaces[$surface] = true;
 
                         continue;
                     }
@@ -545,11 +588,58 @@ final class FileIntegrityAlertPolicy
         }
 
         if ($absentEntries) {
-            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
+            $refused = self::refusedResult('scan_unavailable', $at, $pendingPrev, self::CAUSE_SURFACE_ABSENT, array_keys($absentEntrySurfaces));
             $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
             $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
 
             return $this->record($refused);
+        }
+
+        // A selected surface the previous manifest never covered is first-watch:
+        // its current paths are absorbed with the hash this cycle produced (or
+        // null until their turn) instead of appearing together as one burst of
+        // additions. A covered surface compares exactly as before, including when
+        // its stored entries were removed and later repopulated.
+        if (is_array($previous)) {
+            $coveredSurfaces = [];
+            if (is_array($previous['surfaces'] ?? null)) {
+                foreach ($previous['surfaces'] as $surface) {
+                    if (is_string($surface)) {
+                        $coveredSurfaces[$surface] = true;
+                    }
+                }
+            }
+
+            foreach ($previous['files'] as $path => $hash) {
+                if (! is_string($path)) {
+                    continue;
+                }
+
+                $surface = FileIntegrityBaseline::surfaceOf($path);
+                if ($surface !== null) {
+                    $coveredSurfaces[$surface] = true;
+                }
+            }
+
+            $firstWatch = [];
+            foreach ($surfaces as $surface) {
+                if (! isset($coveredSurfaces[$surface])) {
+                    $firstWatch[$surface] = true;
+                }
+            }
+
+            if ($firstWatch !== []) {
+                $scanFiles = is_array($scan['files'] ?? null) ? $scan['files'] : [];
+                foreach ($enumeratedPaths as $path) {
+                    $surface = FileIntegrityBaseline::surfaceOf($path);
+                    if ($surface === null || ! isset($firstWatch[$surface])) {
+                        continue;
+                    }
+
+                    $hash = $scanFiles[$path] ?? null;
+                    $previousFiles[$path] = is_string($hash) ? $hash : null;
+                }
+            }
         }
 
         ksort($writeSet, SORT_STRING);
@@ -562,7 +652,7 @@ final class FileIntegrityAlertPolicy
         // that is absent, threw, or whose presence is unknown proves nothing,
         // so the refusal stands there.
         if ($enumeratedPaths === [] && count($previousFiles) > 0 && ! self::everySelectedSurfaceExists($scan, $surfaces)) {
-            $refused = self::withPending(self::emptyResult('scan_unavailable', $at), $pendingPrev);
+            $refused = self::refusedResult('scan_unavailable', $at, $pendingPrev, self::CAUSE_SURFACE_UNKNOWN, self::unprovenSurfaces($scan, $surfaces));
             $refused['unreadable'] = count(self::listOf($scan['unreadable'] ?? []));
             $refused['skipped'] = count(self::listOf($scan['skipped'] ?? []));
 
@@ -737,6 +827,8 @@ final class FileIntegrityAlertPolicy
             'pending' => $pending,
             'untracked' => $untracked,
             'enumerated' => count($enumeratedPaths),
+            'cause' => '',
+            'cause_surfaces' => [],
         ];
 
         return $this->record($result);
@@ -751,7 +843,9 @@ final class FileIntegrityAlertPolicy
      * `pending => []`, `untracked => 0` and `enumerated => 0`. A result stored
      * before the signals list (schema 1, 2 or 3, whose findings carried three
      * keys) reads with `signals => []` on every finding, because no heuristic
-     * ran when it was stored; pending retries keep their three-key shape.
+     * ran when it was stored; pending retries keep their three-key shape. A
+     * schema-3 or schema-4 result reads with `cause => ''` and
+     * `cause_surfaces => []`, keeping the schema it was stored with.
      *
      * @return array<string, mixed>|null
      */
@@ -768,9 +862,17 @@ final class FileIntegrityAlertPolicy
         }
 
         $storedKeys = array_keys($stored);
-        $appended = ['pending' => [], 'untracked' => 0, 'enumerated' => 0];
+        $appended = ['pending' => [], 'untracked' => 0, 'enumerated' => 0, 'cause' => '', 'cause_surfaces' => []];
 
         if ($storedKeys === self::RESULT_KEYS) {
+            if ($stored['schema'] !== self::RESULT_SCHEMA_VERSION) {
+                return null;
+            }
+        } elseif ($storedKeys === self::SCHEMA_FOUR_RESULT_KEYS) {
+            if (! in_array($stored['schema'], [3, 4], true)) {
+                return null;
+            }
+
             if ($stored['schema'] === 3) {
                 // A schema-3 result predates the signals list on each finding;
                 // the upgrade adds an empty list so an upgraded site keeps its
@@ -779,9 +881,11 @@ final class FileIntegrityAlertPolicy
                 if ($stored === null) {
                     return null;
                 }
-            } elseif ($stored['schema'] !== self::RESULT_SCHEMA_VERSION) {
-                return null;
             }
+
+            // A schema-3 or schema-4 result predates the refusal cause keys;
+            // the upgrade appends them at their documented positions.
+            $stored = array_merge($stored, ['cause' => '', 'cause_surfaces' => []]);
         } elseif ($storedKeys === self::SCHEMA_TWO_RESULT_KEYS) {
             if ($stored['schema'] !== 2) {
                 return null;
@@ -814,6 +918,14 @@ final class FileIntegrityAlertPolicy
         }
 
         if (! self::isStatus($stored['status'])) {
+            return null;
+        }
+
+        if (
+            ! is_string($stored['cause'])
+            || ($stored['cause'] !== '' && ! in_array($stored['cause'], self::CAUSE_CODES, true))
+            || ! self::isCauseSurfaceList($stored['cause_surfaces'])
+        ) {
             return null;
         }
 
@@ -933,6 +1045,28 @@ final class FileIntegrityAlertPolicy
         }
 
         return true;
+    }
+
+    /**
+     * Whether a stored cause_surfaces value is a list of unique known surface
+     * names in the canonical order the scanner defines.
+     */
+    private static function isCauseSurfaceList(mixed $surfaces): bool
+    {
+        if (! is_array($surfaces) || ! array_is_list($surfaces)) {
+            return false;
+        }
+
+        $selected = [];
+        foreach ($surfaces as $surface) {
+            if (! is_string($surface) || ! in_array($surface, FileIntegrityScanner::SURFACES, true) || isset($selected[$surface])) {
+                return false;
+            }
+
+            $selected[$surface] = true;
+        }
+
+        return $surfaces === self::canonicalSurfaces($surfaces);
     }
 
     /**
@@ -1322,6 +1456,8 @@ final class FileIntegrityAlertPolicy
             'pending' => [],
             'untracked' => 0,
             'enumerated' => 0,
+            'cause' => '',
+            'cause_surfaces' => [],
         ];
     }
 
@@ -1331,6 +1467,68 @@ final class FileIntegrityAlertPolicy
         $result['pending'] = $pending;
 
         return $result;
+    }
+
+    /**
+     * The stored shape of a refused cycle, with the cause code and the known
+     * surfaces involved kept in canonical order.
+     *
+     * @param list<array{path: string, change: string, hash: string}> $pending
+     * @param array<mixed> $surfaces
+     * @return array<string, mixed>
+     */
+    private static function refusedResult(string $status, int $at, array $pending, string $cause, array $surfaces = []): array
+    {
+        $result = self::withPending(self::emptyResult($status, $at), $pending);
+        $result['cause'] = $cause;
+        $result['cause_surfaces'] = self::canonicalSurfaces($surfaces);
+
+        return $result;
+    }
+
+    /**
+     * Keep only known surface names from a raw list, unique and in canonical
+     * SURFACES order, so a seam returning anything else can never store a
+     * surface list the read validation does not know.
+     *
+     * @param array<mixed> $surfaces
+     * @return list<string>
+     */
+    private static function canonicalSurfaces(array $surfaces): array
+    {
+        $selected = [];
+        foreach ($surfaces as $surface) {
+            if (is_string($surface) && in_array($surface, FileIntegrityScanner::SURFACES, true)) {
+                $selected[$surface] = true;
+            }
+        }
+
+        return array_values(array_filter(
+            FileIntegrityScanner::SURFACES,
+            static fn (string $surface): bool => isset($selected[$surface]),
+        ));
+    }
+
+    /**
+     * The selected surfaces whose presence this scan did not prove: a missing
+     * surface state or one that does not report `exists => true`.
+     *
+     * @param array<string, mixed> $scan
+     * @param list<string> $surfaces
+     * @return list<string>
+     */
+    private static function unprovenSurfaces(array $scan, array $surfaces): array
+    {
+        $progress = is_array($scan['surfaces'] ?? null) ? $scan['surfaces'] : [];
+        $unproven = [];
+        foreach ($surfaces as $surface) {
+            $state = is_array($progress[$surface] ?? null) ? $progress[$surface] : null;
+            if ($state === null || ($state['exists'] ?? null) !== true) {
+                $unproven[] = $surface;
+            }
+        }
+
+        return $unproven;
     }
 
     /**
