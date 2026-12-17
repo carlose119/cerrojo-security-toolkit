@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.9.3
+Stable tag: 0.9.4
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -102,6 +102,13 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-three options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state and its lock, the REST surface and file-integrity baselines, the webhook channel configuration, and the outdated software report snapshot. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.9.4 =
+
+* Refused tripwire cycles now name why they refused: the stored result carries a cause code and the surfaces involved (result schema 5; a schema-3 or schema-4 result reads back with the generic sentence), the panel states the reason and wp cerrojo scan prints a matching Reason line.
+* A surface watched for the first time, including uploads after upgrading, has its existing files absorbed into the manifest instead of reported as one burst of additions; the signed manifest records the watched-surface selection it covers (manifest schema 5; a signed schema-4 manifest still verifies and treats a surface as covered only when it holds entries).
+* uploads also watches double-extension names whose inner dot-separated segment is a watched extension (such as shell.php.jpg, x.phtml.png or y.htaccess.gif); the other surfaces keep last-extension matching only.
+* Spanish catalogue updated (626 strings).
 
 = 0.9.3 =
 
