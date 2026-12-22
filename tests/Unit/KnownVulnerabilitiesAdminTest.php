@@ -1,0 +1,679 @@
+<?php
+
+declare(strict_types=1);
+
+namespace {
+    if (! function_exists('__')) {
+        function __(string $text, string $domain = 'default'): string { return $text; }
+    }
+    if (! function_exists('_n')) {
+        function _n(string $single, string $plural, int $number, string $domain = 'default'): string { return $number === 1 ? $single : $plural; }
+    }
+    if (! function_exists('esc_html')) {
+        function esc_html(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('esc_html__')) {
+        function esc_html__(string $value, string $domain): string { return esc_html($value); }
+    }
+    if (! function_exists('esc_attr')) {
+        function esc_attr(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('esc_url')) {
+        function esc_url(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('esc_textarea')) {
+        function esc_textarea(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+    }
+    if (! function_exists('wp_nonce_field')) {
+        function wp_nonce_field(string $action): void { echo '<input type="hidden" name="_wpnonce" value="nonce-for-' . esc_attr($action) . '">'; }
+    }
+    if (! function_exists('submit_button')) {
+        function submit_button(string $label, string $type = 'primary'): void { echo '<button type="submit" class="button">' . esc_html($label) . '</button>'; }
+    }
+    if (! function_exists('wp_unslash')) {
+        function wp_unslash(string $value): string { return stripslashes($value); }
+    }
+    if (! function_exists('sanitize_text_field')) {
+        function sanitize_text_field(string $value): string { return trim(strip_tags($value)); }
+    }
+}
+
+namespace BastionSecurityWP\Tests\Unit {
+    use BastionSecurityWP\Admin\KnownVulnerabilitiesAdmin;
+    use BastionSecurityWP\Security\KnownVulnerabilityReport;
+    use PHPUnit\Framework\TestCase;
+
+    /**
+     * The known-vulnerability panel: one explicit POST command behind its own
+     * operation-bound nonce and capability, a read-only render that never makes
+     * an outbound request, and copy that states every limit and what is sent.
+     */
+    final class KnownVulnerabilitiesAdminTest extends TestCase
+    {
+        private const NOW = 1_700_000_000;
+
+        /** @var array<string, mixed> */
+        private array $store = [];
+
+        protected function tearDown(): void
+        {
+            $this->store = [];
+        }
+
+        public function testCapabilityRefusedRendersNothingAndPerformsNoCheck(): void
+        {
+            $h = $this->admin(authorized: false);
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertSame('', $html, 'A user without the capability must see nothing.');
+
+            $before = $this->store;
+            $h['admin']->handle($this->payload('check'));
+
+            self::assertSame($before, $this->store, 'A refused capability must not write the snapshot option.');
+            self::assertSame(0, $h['calls']['http'], 'A refused capability must never reach the service.');
+            self::assertStringContainsString('forbidden', $h['redirects'][0]);
+            self::assertSame(1, $h['terminations']);
+        }
+
+        public function testTheCommandIsRefusedWithoutPostTheTargetTheAllowlistAndItsOwnNonce(): void
+        {
+            $get = $this->admin(method: 'GET');
+            $get['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('invalid_request', $get['redirects'][0], 'A non-POST request is refused.');
+
+            $target = $this->admin();
+            $target['admin']->handle(['_wpnonce' => 'valid', 'target' => 'other', 'command' => 'check']);
+            self::assertStringContainsString('invalid_command', $target['redirects'][0], 'A foreign target is refused.');
+
+            $command = $this->admin();
+            $command['admin']->handle($this->payload('verify'));
+            self::assertStringContainsString('invalid_command', $command['redirects'][0], 'A command outside the allowlist is refused.');
+
+            $nonce = $this->admin(nonceValid: false);
+            $nonce['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('invalid_nonce', $nonce['redirects'][0], 'A wrong nonce is refused.');
+
+            $missing = $this->admin();
+            $missing['admin']->handle(['target' => KnownVulnerabilitiesAdmin::TARGET, 'command' => 'check']);
+            self::assertStringContainsString('invalid_nonce', $missing['redirects'][0], 'A missing nonce is refused.');
+
+            foreach ([$get, $target, $command, $nonce, $missing] as $refused) {
+                self::assertSame(0, $refused['calls']['http'], 'A refused command must never make an outbound request.');
+                self::assertSame(1, count($refused['redirects']));
+                self::assertSame(1, $refused['terminations']);
+            }
+            self::assertSame([], $this->store, 'A refused command must never write the snapshot option.');
+        }
+
+        public function testTheCheckCommandVerifiesItsOwnNonceAndRedirectsToTheOverviewAnchor(): void
+        {
+            $h = $this->admin();
+            $h['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode(self::apiPayload('WordPress'))];
+
+            $h['admin']->handle($this->payload('check'));
+
+            self::assertSame([KnownVulnerabilitiesAdmin::nonceAction('check')], $h['nonceActions']);
+            self::assertSame('bastion_security_wp_known_vulnerabilities:known_vulnerabilities:check', KnownVulnerabilitiesAdmin::nonceAction('check'));
+            self::assertSame('bastion_security_wp_known_vulnerabilities', KnownVulnerabilitiesAdmin::POST_ACTION);
+            self::assertSame('known_vulnerabilities', KnownVulnerabilitiesAdmin::TARGET);
+            self::assertSame('manage_options', KnownVulnerabilitiesAdmin::CAPABILITY);
+            self::assertSame('bastion_known_vulnerabilities_notice', KnownVulnerabilitiesAdmin::NOTICE_QUERY);
+            self::assertSame(
+                'https://example.test/wp-admin/admin.php?page=bastion-security-wp&tab=overview&bastion_known_vulnerabilities_notice=checked#bastion-known-vulnerabilities',
+                $h['redirects'][0]
+            );
+            self::assertSame(1, $h['calls']['http'], 'The check ran the report once.');
+            self::assertSame(1, $h['terminations']);
+            self::assertIsArray($this->store[KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME] ?? null);
+        }
+
+        public function testTheCheckCommandRedirectsWithPartialUnavailableAndFailedOutcomes(): void
+        {
+            // Partial: core answered, one plugin failed.
+            $partial = $this->admin();
+            $partial['control']->plugins = ['broken' => ['name' => 'Broken', 'version' => '1.0']];
+            $partial['control']->http = static fn (string $url): mixed => str_contains($url, '/plugin/broken/')
+                ? ['response' => ['code' => 500], 'body' => '']
+                : ['response' => ['code' => 200], 'body' => (string) json_encode(self::apiPayload('WordPress'))];
+            $partial['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=partial#bastion-known-vulnerabilities', $partial['redirects'][0]);
+
+            // Unavailable: every component unverified.
+            $unavailable = $this->admin();
+            $unavailable['control']->http = static fn (): mixed => null;
+            $unavailable['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=unavailable#bastion-known-vulnerabilities', $unavailable['redirects'][0]);
+
+            // Rejected write: never a success notice.
+            $failed = $this->admin(writeSucceeds: false);
+            $failed['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode(self::apiPayload('WordPress'))];
+            $failed['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=check_failed#bastion-known-vulnerabilities', $failed['redirects'][0]);
+            self::assertArrayNotHasKey(KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME, $this->store);
+        }
+
+        public function testRenderingNeverFetchesAndWritesNoOption(): void
+        {
+            $h = $this->admin(stored: $this->snapshot());
+            $before = $this->store;
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertSame(0, $h['calls']['http'], 'Viewing the page must never make an outbound request.');
+            self::assertSame($before, $this->store, 'Rendering must not write or delete an option.');
+            self::assertNotSame('', $html);
+        }
+
+        public function testTheFormCarriesTheOperationBoundNonceAdminPostActionAndExactButtonLabel(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('<section id="bastion-known-vulnerabilities"', $html);
+            self::assertStringContainsString('</section>', $html);
+            self::assertStringContainsString('bastion-card', $html);
+            self::assertStringContainsString('action="https://example.test/wp-admin/admin-post.php"', $html);
+            self::assertStringContainsString('name="action" value="bastion_security_wp_known_vulnerabilities"', $html);
+            self::assertStringContainsString('name="target" value="known_vulnerabilities"', $html);
+            self::assertStringContainsString('name="command" value="check"', $html);
+            self::assertStringContainsString('name="_wpnonce" value="nonce-for-bastion_security_wp_known_vulnerabilities:known_vulnerabilities:check"', $html);
+            self::assertStringContainsString('Check known vulnerabilities', $html);
+            self::assertSame(substr_count($html, '<div'), substr_count($html, '</div>'), 'The card wrappers are balanced.');
+        }
+
+        public function testRenderingShowsTheClosedStatusesAndNeverPresentsNotTrackedOrUnverifiedAsSafe(): void
+        {
+            $h = $this->admin(stored: $this->snapshot([
+                'components' => [
+                    $this->component(['kind' => 'core', 'slug' => 'core', 'name' => 'WordPress core', 'installed' => '6.8.1', 'status' => 'vulnerable', 'entry_count' => 1, 'entries' => [$this->entry()]]),
+                    $this->component(['slug' => 'akismet', 'name' => 'Akismet', 'status' => 'no_known']),
+                    $this->component(['slug' => 'single', 'name' => 'Single File', 'status' => 'not_tracked']),
+                    $this->component(['slug' => 'broken', 'name' => 'Broken', 'status' => 'unverified', 'unverified_reason' => 'budget']),
+                ],
+            ]));
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            foreach (['Vulnerable', 'No known vulnerabilities', 'Not tracked', 'Unverified'] as $label) {
+                self::assertStringContainsString('>' . $label . '</span>', $decoded, 'The component status is shown as a readable label: ' . $label);
+            }
+            foreach (['>vulnerable</span>', '>no_known</span>', '>not_tracked</span>', '>unverified</span>'] as $rawCode) {
+                self::assertStringNotContainsString($rawCode, $decoded, 'Status badges must not show raw codes: ' . $rawCode);
+            }
+            self::assertStringContainsString('Known vulnerability entries apply to the installed version.', $decoded);
+            self::assertStringContainsString('Not proof of safety.', $decoded);
+            self::assertStringContainsString('reason: Run budget exhausted', $decoded, 'The unverified reason is shown as a readable label.');
+            self::assertStringNotContainsString('reason: budget', $decoded, 'The raw reason code must not be shown.');
+            self::assertStringNotContainsString('up to date', strtolower($decoded));
+            self::assertStringNotContainsString('>safe</', strtolower($decoded));
+        }
+
+        public function testCoreEntriesAreTitledWithFirstSourceNameAndCoreEntriesShowNoAffectedRangeLine(): void
+        {
+            $fixture = json_decode((string) file_get_contents(__DIR__ . '/fixtures/wpvulnerability/core-6.8.1.json'), true, flags: JSON_THROW_ON_ERROR);
+            self::assertIsArray($fixture);
+            $firstSourceName = (string) $fixture['data']['vulnerability'][0]['source'][0]['name'];
+
+            $h = $this->admin();
+            $h['control']->http = static fn (string $url, array $args): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $h['report']->run();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('<strong>' . $firstSourceName . '</strong>', $decoded, 'A core entry is titled with its first source name.');
+            self::assertStringNotContainsString('<strong>6.8.1</strong>', $decoded, 'A core entry is not titled with its version when it has a source name.');
+            self::assertStringNotContainsString('Affected versions:', $decoded, 'No affected range line is rendered for a core entry without bounds.');
+        }
+
+        public function testUnboundedUnfixedPluginEntryRendersAllVersionsRange(): void
+        {
+            $h = $this->admin(stored: $this->snapshot([
+                'components' => [
+                    $this->component([
+                        'status' => 'vulnerable',
+                        'entry_count' => 1,
+                        'entries' => [$this->entry(['name' => 'Unbounded unfixed', 'unfixed' => true])],
+                    ]),
+                ],
+            ]));
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('Affected versions: all versions', $decoded);
+            self::assertStringContainsString('No fixed version known', $decoded);
+        }
+
+        public function testRenderingShowsEntryDetailsClosedPluginCapAndMalformedCount(): void
+        {
+            $chained = $this->entry([
+                'name' => 'Chained issue',
+                'cves' => ['CVE-2024-1234'],
+                'cvss_score' => '8.8',
+                'cvss_severity' => 'high',
+                'max_version' => '3.6.3',
+                'max_operator' => 'lt',
+                'unfixed' => true,
+                'sources' => [['name' => 'Advisory one', 'link' => 'https://example.test/advisory']],
+            ]);
+            $le = $this->entry([
+                'name' => 'Le issue',
+                'max_version' => '5.3.1',
+                'max_operator' => 'le',
+            ]);
+            $entries = [$chained, $le];
+            for ($i = 1; $i <= 18; ++$i) {
+                $entries[] = $this->entry(['name' => 'Extra ' . $i]);
+            }
+
+            $h = $this->admin(stored: $this->snapshot([
+                'components' => [
+                    $this->component([
+                        'slug' => 'closed-plugin',
+                        'name' => 'Closed Plugin',
+                        'installed' => '1.0',
+                        'status' => 'vulnerable',
+                        'closed' => true,
+                        'closed_reason' => 'Closed for security',
+                        'entry_count' => 25,
+                        'malformed_count' => 3,
+                        'entries' => $entries,
+                    ]),
+                ],
+            ]));
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('Closed Plugin', $decoded);
+            self::assertStringContainsString('closed-plugin', $decoded);
+            self::assertStringContainsString('Closed on WordPress.org', $decoded);
+            self::assertStringContainsString('Closed for security', $decoded);
+            self::assertStringContainsString('Chained issue', $decoded);
+            self::assertStringContainsString('CVE-2024-1234', $decoded);
+            self::assertStringContainsString('8.8', $decoded);
+            self::assertStringContainsString('high', $decoded);
+            self::assertStringContainsString('< 3.6.3', $decoded);
+            self::assertStringContainsString('≤ 5.3.1', $decoded);
+            self::assertStringContainsString('No fixed version known', $decoded);
+            self::assertStringContainsString('href="https://example.test/advisory"', $decoded);
+            self::assertStringContainsString('Showing 20 of 25', $decoded);
+            self::assertStringContainsString('Skipped 3 malformed entries from the API answer.', $decoded);
+            self::assertStringNotContainsString('entry(ies)', $decoded);
+        }
+
+        public function testRenderingEscapesHostileStoredValuesAndKeepsLinksHttps(): void
+        {
+            $h = $this->admin(stored: $this->snapshot([
+                'components' => [
+                    $this->component([
+                        'slug' => '<script>alert("s")</script>',
+                        'name' => '<img src=x onerror=alert(1)>',
+                        'status' => 'vulnerable',
+                        'closed' => true,
+                        'closed_reason' => '<b>bad</b>',
+                        'entry_count' => 1,
+                        'entries' => [$this->entry([
+                            'name' => '<svg onload=alert(1)>',
+                            'cves' => ['CVE-2024-1234'],
+                            'sources' => [['name' => '<i>adv</i>', 'link' => 'https://example.test/"onmouseover="alert(1)']],
+                        ])],
+                    ]),
+                ],
+            ]));
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringNotContainsString('<script>alert', $html);
+            self::assertStringNotContainsString('<img src=x', $html);
+            self::assertStringNotContainsString('<svg onload', $html);
+            self::assertStringNotContainsString('<i>adv</i>', $html);
+            self::assertStringContainsString('&lt;script&gt;alert(&quot;s&quot;)&lt;/script&gt;', $html);
+            self::assertStringContainsString('&lt;img src=x onerror=alert(1)&gt;', $html);
+            self::assertStringContainsString('&lt;svg onload=alert(1)&gt;', $html);
+            self::assertStringContainsString('href="https://example.test/&quot;onmouseover=&quot;alert(1)"', $html);
+        }
+
+        public function testMalformedEntryCountUsesSingularAndPluralTranslations(): void
+        {
+            foreach ([1 => 'Skipped 1 malformed entry from the API answer.', 2 => 'Skipped 2 malformed entries from the API answer.'] as $count => $expected) {
+                $h = $this->admin(stored: $this->snapshot([
+                    'components' => [
+                        $this->component([
+                            'status' => 'vulnerable',
+                            'entry_count' => 1,
+                            'malformed_count' => $count,
+                            'entries' => [$this->entry()],
+                        ]),
+                    ],
+                ]));
+
+                ob_start();
+                $h['admin']->renderToolSection();
+                $decoded = html_entity_decode((string) ob_get_clean());
+
+                self::assertStringContainsString($expected, $decoded);
+                self::assertStringNotContainsString('entry(ies)', $decoded);
+            }
+        }
+
+        public function testEveryUnverifiedReasonRendersAsAReadableTranslatedLabel(): void
+        {
+            $cases = [
+                'transport' => 'Transport error',
+                'http_status' => 'HTTP status error',
+                'invalid_json' => 'Invalid response',
+                'api_error' => 'API error',
+                'budget' => 'Run budget exhausted',
+                'missing_version' => 'Missing installed version',
+                'malformed' => 'Only malformed entries in the answer',
+            ];
+
+            foreach ($cases as $reason => $label) {
+                $h = $this->admin(stored: $this->snapshot([
+                    'components' => [
+                        $this->component(['status' => 'unverified', 'unverified_reason' => $reason]),
+                    ],
+                ]));
+
+                ob_start();
+                $h['admin']->renderToolSection();
+                $decoded = html_entity_decode((string) ob_get_clean());
+
+                self::assertStringContainsString('reason: ' . $label, $decoded, $reason);
+                self::assertStringNotContainsString('reason: ' . $reason . '.', $decoded, 'Raw reason code must not be shown: ' . $reason);
+            }
+        }
+
+        public function testNoStoredSnapshotShowsAnEmptyStateThatIsNotProofOfSafety(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('No known-vulnerability check recorded yet, which is not proof the site is safe.', $decoded);
+        }
+
+        public function testNoticesAreMappedToTheirOwnMessageAndSeverity(): void
+        {
+            $cases = [
+                'checked' => ['success', 'The check completed and its outcome is recorded below.'],
+                'partial' => ['warning', 'some components could not be verified and are reported as unverified, never as safe'],
+                'unavailable' => ['warning', 'Nothing is reported as safe'],
+                'check_failed' => ['error', 'The check did not complete and nothing was recorded. No change was made.'],
+                'invalid_request' => ['error', 'The request was malformed or did not use POST. No change was made.'],
+                'invalid_nonce' => ['error', 'The request could not be verified. No change was made.'],
+                'invalid_command' => ['error', 'The requested known-vulnerability command is not supported. No change was made.'],
+                'forbidden' => ['error', 'You are not allowed to perform this action. No change was made.'],
+            ];
+
+            foreach ($cases as $notice => [$severity, $message]) {
+                $h = $this->admin();
+
+                ob_start();
+                $h['admin']->renderToolSection($notice);
+                $decoded = html_entity_decode((string) ob_get_clean());
+
+                self::assertStringContainsString('notice notice-' . $severity . ' bastion-notice', $decoded, $notice);
+                self::assertStringContainsString($message, $decoded, $notice);
+            }
+
+            $h = $this->admin();
+            ob_start();
+            $h['admin']->renderToolSection('unknown_notice');
+            $decoded = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('bastion-notice', $decoded);
+        }
+
+        public function testThePanelStatesEveryLimitAndExactlyWhatIsSentAndToWhom(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            foreach ([
+                'Data comes from the third-party community database WPVulnerability',
+                'A component with no known vulnerabilities is not proof of safety, and neither not tracked nor unverified is.',
+                'Premium, custom and private components are usually not tracked by the database.',
+                'Each check sends only the installed component slugs and the WordPress core version, one HTTPS request per component from this server IP address, to WPVulnerability at https://www.wpvulnerability.net/',
+                'no site URL, credentials, content, cookies or WordPress default user agent are sent',
+                'A run stops issuing requests after a total of 20 seconds',
+                'Answered components are reused for 12 hours',
+                'at most 20 applicable entries and up to 10 HTTPS source links per entry',
+                'malformed entries are skipped and counted',
+                'Only https:// source links are shown',
+                'truncated (names at 200 characters)',
+                'Single-file plugins without a directory are not queried',
+                'A component without an installed version is reported as unverified without querying it. A component whose answer has only malformed entries is reported as unverified, never as no known vulnerabilities.',
+                'one stored snapshot in a single non-autoloaded option',
+                'https://www.wpvulnerability.com/',
+                'https://www.robotstxt.es/legal/',
+            ] as $expected) {
+                self::assertStringContainsString($expected, $decoded, 'The panel must state: ' . $expected);
+            }
+            self::assertStringNotContainsString(
+                'whose answer has only malformed entries, is reported as unverified without querying it',
+                $decoded,
+                'A component with only malformed entries was queried; only the missing-version case is not.'
+            );
+        }
+
+        public function testReadmesKeepTheToolBulletRestoredQualifiersAndExternalServiceDisclosure(): void
+        {
+            $root = dirname(__DIR__, 2);
+            $readme = (string) file_get_contents($root . '/readme.txt');
+            $documentation = (string) file_get_contents($root . '/README.md');
+            $description = strstr($readme, '== Description ==');
+            self::assertIsString($description);
+            $description = explode('== Installation ==', $description, 2)[0];
+
+            foreach ([
+                'without editing any file',
+                'a 2xx answer means accepted, not read',
+                'web application firewall or malware scanner and does not guarantee complete protection',
+                'on changed files that invite review, not malware detection',
+                'A WPVulnerability check with one snapshot; no known vulnerabilities is not proof of safety.',
+            ] as $expected) {
+                self::assertStringContainsString($expected, $description, 'readme.txt description must keep: ' . $expected);
+            }
+
+            foreach (['set in the panel', 'reporting what the site returns'] as $qualifier) {
+                self::assertStringContainsString($qualifier, $readme, 'README.txt FAQ must state: ' . $qualifier);
+            }
+
+            foreach ([$readme, $documentation] as $text) {
+                self::assertStringContainsString('https://www.wpvulnerability.com/', $text);
+                self::assertStringContainsString('https://www.robotstxt.es/legal/', $text);
+                self::assertStringContainsString('WPVulnerability', $text);
+                self::assertStringContainsString('titled with their first source name', $text);
+            }
+        }
+
+        /**
+         * @param array<string, mixed>|null $stored
+         * @return array<string, mixed>
+         */
+        private function admin(
+            bool $authorized = true,
+            bool $nonceValid = true,
+            string $method = 'POST',
+            ?array $stored = null,
+            bool $writeSucceeds = true,
+        ): array {
+            $this->store = [];
+            if ($stored !== null) {
+                $this->store[KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME] = $stored;
+            }
+
+            $store = &$this->store;
+            $control = (object) [
+                'http' => static fn (): mixed => null,
+                'coreVersion' => '6.8.1',
+                'plugins' => [],
+                'themes' => [],
+                'now' => self::NOW,
+            ];
+            $calls = ['http' => 0];
+            $ui = ['redirects' => [], 'nonceActions' => [], 'terminations' => 0];
+
+            $report = new KnownVulnerabilityReport(
+                httpGet: static function (string $url, array $args) use (&$calls, $control): mixed {
+                    ++$calls['http'];
+
+                    return ($control->http)($url, $args);
+                },
+                coreVersion: static fn (): string => (string) $control->coreVersion,
+                plugins: static fn (): array => (array) $control->plugins,
+                themes: static fn (): array => (array) $control->themes,
+                clock: static fn (): int => (int) $control->now,
+                readOption: static function () use (&$store): mixed {
+                    return $store[KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME] ?? null;
+                },
+                writeOption: static function (array $value) use (&$store, $writeSucceeds): bool {
+                    if (! $writeSucceeds) {
+                        return false;
+                    }
+
+                    $store[KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME] = $value;
+
+                    return true;
+                },
+                pluginVersion: static fn (): string => '0.9.4',
+            );
+
+            $admin = new KnownVulnerabilitiesAdmin(
+                $report,
+                currentUserCan: static fn (string $capability): bool => $authorized && $capability === 'manage_options',
+                verifyNonce: static function (string $nonce, string $action) use (&$ui, $nonceValid): bool {
+                    $ui['nonceActions'][] = $action;
+
+                    return $nonceValid && $nonce === 'valid';
+                },
+                nonceField: static fn (string $action): string => '<input type="hidden" name="_wpnonce" value="nonce-for-' . esc_attr($action) . '">',
+                adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
+                requestMethod: static fn (): string => $method,
+                safeRedirect: static function (string $url) use (&$ui): bool {
+                    $ui['redirects'][] = $url;
+
+                    return true;
+                },
+                terminate: static function () use (&$ui): void {
+                    ++$ui['terminations'];
+                },
+                formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+            );
+
+            $harness = ['admin' => $admin, 'control' => $control, 'report' => $report];
+            $harness['calls'] = &$calls;
+            foreach ($ui as $key => &$value) {
+                $harness[$key] = &$value;
+            }
+            unset($value);
+
+            return $harness;
+        }
+
+        /**
+         * @param array<string, mixed> $overrides
+         * @return array<string, mixed>
+         */
+        private function component(array $overrides = []): array
+        {
+            return array_merge([
+                'kind' => 'plugin',
+                'slug' => 'akismet',
+                'name' => 'Akismet',
+                'installed' => '5.0',
+                'status' => 'no_known',
+                'unverified_reason' => '',
+                'checked_at' => self::NOW,
+                'closed' => false,
+                'closed_reason' => '',
+                'entry_count' => 0,
+                'malformed_count' => 0,
+                'entries' => [],
+            ], $overrides);
+        }
+
+        /**
+         * @param array<string, mixed> $overrides
+         * @return array<string, mixed>
+         */
+        private function entry(array $overrides = []): array
+        {
+            return array_merge([
+                'uuid' => 'uuid',
+                'name' => 'Vulnerability',
+                'cves' => [],
+                'cvss_score' => null,
+                'cvss_severity' => '',
+                'min_version' => null,
+                'min_operator' => null,
+                'max_version' => null,
+                'max_operator' => null,
+                'unfixed' => false,
+                'sources' => [],
+            ], $overrides);
+        }
+
+        /**
+         * @param array<string, mixed> $overrides
+         * @return array<string, mixed>
+         */
+        private function snapshot(array $overrides = []): array
+        {
+            return array_merge([
+                'schema' => 1,
+                'checked_at' => self::NOW,
+                'source' => 'https://www.wpvulnerability.net/',
+                'components' => [$this->component()],
+            ], $overrides);
+        }
+
+        /** @return array<string, mixed> */
+        private static function apiPayload(string $name, ?array $vulnerabilities = null): array
+        {
+            return [
+                'error' => 0,
+                'message' => null,
+                'data' => [
+                    'core' => '6.8.1',
+                    'link' => 'https://www.wpvulnerability.net/core/6.8.1/',
+                    'vulnerability' => $vulnerabilities,
+                ],
+                'updated' => self::NOW,
+            ];
+        }
+
+        /** @param array<string, string> $extra */
+        private function payload(string $command, array $extra = []): array
+        {
+            return array_merge([
+                '_wpnonce' => 'valid',
+                'target' => KnownVulnerabilitiesAdmin::TARGET,
+                'command' => $command,
+            ], $extra);
+        }
+    }
+}

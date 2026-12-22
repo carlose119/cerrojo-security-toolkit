@@ -12,6 +12,7 @@ use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
 use BastionSecurityWP\Admin\LoginProtectionAdmin;
 use BastionSecurityWP\Admin\OnboardingAdmin;
+use BastionSecurityWP\Admin\KnownVulnerabilitiesAdmin;
 use BastionSecurityWP\Admin\OutdatedSoftwareAdmin;
 use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
 use BastionSecurityWP\Admin\RestExposurePanel;
@@ -27,6 +28,7 @@ use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\OnboardingPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
@@ -116,6 +118,7 @@ final class Bootstrap
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
+            $knownVulnerabilitiesAdmin = new KnownVulnerabilitiesAdmin(new KnownVulnerabilityReport());
             $onboardingPolicy = new OnboardingPolicy(
                 fileEditor: static fn (): FileEditorPolicy => $fileEditorPolicy,
                 loginProtection: static fn (): LoginProtectionPolicy => $loginProtectionPolicy,
@@ -145,6 +148,7 @@ final class Bootstrap
                 webhookChannelsAdmin: $webhookChannelsAdmin,
                 outdatedSoftwareAdmin: $outdatedSoftwareAdmin,
                 onboardingAdmin: $onboardingAdmin,
+                knownVulnerabilitiesAdmin: $knownVulnerabilitiesAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -183,6 +187,7 @@ final class Bootstrap
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
+            \add_action('admin_post_' . KnownVulnerabilitiesAdmin::POST_ACTION, $knownVulnerabilitiesAdmin->handleRequest(...));
             \add_action('admin_post_' . OnboardingAdmin::POST_ACTION, $onboardingAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a

@@ -42,6 +42,7 @@ final class BootstrapWiringTest extends TestCase
                 'admin_post_bastion_security_wp_core_integrity',
                 'admin_post_bastion_security_wp_webhook_channels',
                 'admin_post_bastion_security_wp_outdated_software',
+                'admin_post_bastion_security_wp_known_vulnerabilities',
                 'admin_post_bastion_security_wp_onboarding',
             ],
             $adminPost,
@@ -72,6 +73,21 @@ final class BootstrapWiringTest extends TestCase
 
         self::assertMatchesRegularExpression('/^BASTION_STUB_OPTIONS=$/m', $output, 'Rendering must not store anything.');
         self::assertStringNotContainsString('BASTION_STUB_OPTIONS=bastion_', $output);
+    }
+
+    public function testOverviewRendersTheKnownVulnerabilityPanelFromTheProductionGraphWithoutWritingAnOption(): void
+    {
+        $output = $this->runDashboard('overview');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+        self::assertStringContainsString(
+            'Known vulnerability check',
+            $output,
+            'Bootstrap must construct the known-vulnerability panel; the administrator must see it.'
+        );
+        self::assertStringContainsString('name="action" value="bastion_security_wp_known_vulnerabilities"', $output);
+        self::assertStringContainsString('Check known vulnerabilities', $output);
+        self::assertMatchesRegularExpression('/^BASTION_STUB_OPTION_WRITES=0$/m', $output, 'Rendering the overview must not make an outbound request or store a snapshot.');
     }
 
     public function testOtherTabsDoNotRenderTheExposurePanel(): void

@@ -37,6 +37,7 @@ final class SecurityDashboard
         private readonly ?WebhookChannelsAdmin $webhookChannelsAdmin = null,
         private readonly ?OutdatedSoftwareAdmin $outdatedSoftwareAdmin = null,
         private readonly ?OnboardingAdmin $onboardingAdmin = null,
+        private readonly ?KnownVulnerabilitiesAdmin $knownVulnerabilitiesAdmin = null,
     ) {
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->adminUrl = Closure::fromCallable($adminUrl ?? static fn (string $path): string => \admin_url($path));
@@ -90,6 +91,7 @@ final class SecurityDashboard
         $webhookChannelsNotice = $this->queryToken(WebhookChannelsAdmin::NOTICE_QUERY);
         $outdatedSoftwareNotice = $this->queryToken(OutdatedSoftwareAdmin::NOTICE_QUERY);
         $onboardingNotice = $this->queryToken(OnboardingAdmin::NOTICE_QUERY);
+        $knownVulnerabilitiesNotice = $this->queryToken(KnownVulnerabilitiesAdmin::NOTICE_QUERY);
 
         echo '<div class="wrap bastion-security-dashboard"><h1>' . \esc_html__('Cerrojo Security Toolkit', 'cerrojo-security-toolkit') . '</h1>';
         $this->renderTabs($tab);
@@ -120,6 +122,7 @@ final class SecurityDashboard
             $this->onboardingAdmin?->renderToolSection($onboardingNotice);
             $this->renderOverview();
             $this->outdatedSoftwareAdmin?->renderToolSection($outdatedSoftwareNotice);
+            $this->knownVulnerabilitiesAdmin?->renderToolSection($knownVulnerabilitiesNotice);
         }
 
         echo '</div>';
