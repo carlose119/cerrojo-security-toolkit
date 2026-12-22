@@ -26,6 +26,9 @@ final class UninstallTest extends TestCase
         'bastion_security_wp_file_integrity_alerts',
         'bastion_security_wp_file_integrity_baseline',
         'bastion_security_wp_file_integrity_surfaces',
+        'bastion_security_wp_known_vulnerabilities_alert_result',
+        'bastion_security_wp_known_vulnerabilities_alerts',
+        'bastion_security_wp_known_vulnerabilities_lock',
         'bastion_security_wp_known_vulnerabilities_snapshot',
         'bastion_security_wp_login_protection',
         'bastion_security_wp_login_protection_metrics',
@@ -73,7 +76,7 @@ final class UninstallTest extends TestCase
 
         self::assertSame(self::PINNED_OPTIONS, $names);
         self::assertSame(array_values(array_unique($names)), $names, 'Duplicate removal target.');
-        self::assertCount(24, $names);
+        self::assertCount(27, $names);
     }
 
     public function testOptionInventoryExcludesForeignAndUnpersistedIdentifiers(): void
@@ -132,6 +135,21 @@ final class UninstallTest extends TestCase
         self::assertSame(self::PINNED_OPTIONS, $deleted);
         self::assertSame(Uninstall::transientLikePatterns(), $purged);
         self::assertSame([], $problems, 'A clean cleanup reported a problem.');
+    }
+
+    public function testUninstallClearsTheKnownVulnerabilityDailySchedule(): void
+    {
+        $cleared = [];
+        $uninstall = new Uninstall(
+            static fn (string $name): bool => true,
+            static fn (array $patterns): ?string => null,
+            static function (string $hook) use (&$cleared): void {
+                $cleared[] = $hook;
+            },
+        );
+
+        self::assertSame([], $uninstall->run());
+        self::assertSame(['bastion_security_wp_known_vulnerabilities_check'], $cleared);
     }
 
     public function testForeignKeysAreNeverRemoved(): void

@@ -43,6 +43,9 @@ final class Uninstall
         'bastion_security_wp_file_integrity_alerts',
         'bastion_security_wp_file_integrity_baseline',
         'bastion_security_wp_file_integrity_surfaces',
+        'bastion_security_wp_known_vulnerabilities_alert_result',
+        'bastion_security_wp_known_vulnerabilities_alerts',
+        'bastion_security_wp_known_vulnerabilities_lock',
         'bastion_security_wp_known_vulnerabilities_snapshot',
         'bastion_security_wp_login_protection',
         'bastion_security_wp_login_protection_metrics',
@@ -73,12 +76,24 @@ final class Uninstall
     /** @var Closure(list<string>): ?string */
     private readonly Closure $purgeTransients;
 
-    public function __construct(?Closure $deleteOption = null, ?Closure $purgeTransients = null)
-    {
+    /** @var Closure(string): void */
+    private readonly Closure $clearScheduledHook;
+
+    public function __construct(
+        ?Closure $deleteOption = null,
+        ?Closure $purgeTransients = null,
+        ?Closure $clearScheduledHook = null,
+    ) {
         $this->deleteOption = $deleteOption
             ?? static fn (string $name): bool => (bool) \delete_option($name);
         $this->purgeTransients = $purgeTransients
             ?? static fn (array $patterns): ?string => self::purgeTransientRows($patterns);
+        $this->clearScheduledHook = $clearScheduledHook
+            ?? static function (string $hook): void {
+                if (\function_exists('wp_clear_scheduled_hook')) {
+                    \wp_clear_scheduled_hook($hook);
+                }
+            };
     }
 
     /**
@@ -132,6 +147,12 @@ final class Uninstall
     {
         foreach (self::OPTIONS as $name) {
             ($this->deleteOption)($name);
+        }
+
+        try {
+            ($this->clearScheduledHook)(\BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy::CRON_HOOK);
+        } catch (\Throwable) {
+            // An unavailable cron API cannot block deleting the owned options.
         }
 
         $problem = ($this->purgeTransients)(self::transientLikePatterns());

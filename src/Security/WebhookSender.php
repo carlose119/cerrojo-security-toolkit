@@ -203,7 +203,7 @@ final class WebhookSender
             $contentType = 'application/json';
             $payload = match ($type) {
                 'slack' => ['text' => $text],
-                'discord' => ['content' => $text],
+                'discord' => ['content' => $text, 'allowed_mentions' => ['parse' => []]],
                 default => [
                     'source' => self::SOURCE,
                     'event' => $event,

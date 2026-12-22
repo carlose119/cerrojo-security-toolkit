@@ -63,7 +63,7 @@ final class WebhookSenderTest extends TestCase
         self::assertSame(WebhookSender::ACCEPTED, $result['outcome']);
         self::assertSame(self::DISCORD['target'], $calls[0]['url']);
         self::assertSame('application/json', $calls[0]['args']['headers']['Content-Type']);
-        self::assertSame(['content' => 'Alert text'], json_decode($calls[0]['args']['body'], true, 512, JSON_THROW_ON_ERROR));
+        self::assertSame(['content' => 'Alert text', 'allowed_mentions' => ['parse' => []]], json_decode($calls[0]['args']['body'], true, 512, JSON_THROW_ON_ERROR));
     }
 
     public function testGenericJsonPostsTheDocumentedShape(): void
