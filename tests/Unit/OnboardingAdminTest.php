@@ -34,6 +34,7 @@ namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
     use BastionSecurityWP\Security\FileEditorPolicy;
     use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
+    use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
     use BastionSecurityWP\Security\LoginProtectionPolicy;
     use BastionSecurityWP\Security\OnboardingPolicy;
     use BastionSecurityWP\Security\PluginActivityAlertPolicy;
@@ -65,6 +66,9 @@ namespace BastionSecurityWP\Tests\Unit {
 
         /** @var array<string, mixed> */
         private array $flags = [];
+
+        /** @var list<string> */
+        private array $cronCleared = [];
 
         /** @var list<string> */
         private array $redirects = [];
@@ -223,7 +227,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'acknowledgement' => '1',
             ]);
 
-            self::assertSame([self::expectedUrl('rollback_11_0_0')], $this->redirects);
+            self::assertSame([self::expectedUrl('rollback_12_0_0')], $this->redirects);
             self::assertSame(['bastion_security_wp_onboarding:onboarding:rollback'], $this->nonceActions);
             self::assertSame(1, $this->terminations);
 
@@ -241,16 +245,21 @@ namespace BastionSecurityWP\Tests\Unit {
                 $this->store[FileIntegrityAlertPolicy::OPTION_NAME],
             );
             self::assertSame(['plugins', 'themes'], $this->store[FileIntegrityScanner::SURFACES_OPTION_NAME]);
+            self::assertSame(
+                ['schema' => 1, 'enabled' => false, 'recipients' => ['vulns@example.com'], 'alerted' => ['plugin:demo|uuid-demo'], 'overflow' => 0],
+                $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME],
+            );
+            self::assertContains(KnownVulnerabilityAlertPolicy::CRON_HOOK, $this->cronCleared);
             self::assertFalse($this->store[WebhookChannelsPolicy::OPTION_NAME]['enabled']);
             self::assertCount(2, $this->store[WebhookChannelsPolicy::OPTION_NAME]['channels']);
             self::assertSame($keysBefore, array_keys($this->store), 'Rollback deletes no option.');
 
             ob_start();
-            $admin->renderToolSection('rollback_11_0_0');
+            $admin->renderToolSection('rollback_12_0_0');
             $html = (string) ob_get_clean();
 
             self::assertStringContainsString('notice notice-success bastion-notice', $html);
-            self::assertStringContainsString('Rollback: 11 changed, 0 unchanged, 0 failed', $html);
+            self::assertStringContainsString('Rollback: 12 changed, 0 unchanged, 0 failed', $html);
             self::assertStringContainsString('Recipients, watched surfaces, baselines, stored results and every stored option were kept', $html);
         }
 
@@ -265,12 +274,12 @@ namespace BastionSecurityWP\Tests\Unit {
                 'acknowledgement' => '1',
             ]);
 
-            self::assertSame([self::expectedUrl('rollback_0_11_0')], $this->redirects);
+            self::assertSame([self::expectedUrl('rollback_0_12_0')], $this->redirects);
             ob_start();
-            $admin->renderToolSection('rollback_0_11_0');
+            $admin->renderToolSection('rollback_0_12_0');
             $unchangedHtml = (string) ob_get_clean();
             self::assertStringContainsString('notice notice-success bastion-notice', $unchangedHtml);
-            self::assertStringContainsString('Rollback: 0 changed, 11 unchanged, 0 failed', $unchangedHtml);
+            self::assertStringContainsString('Rollback: 0 changed, 12 unchanged, 0 failed', $unchangedHtml);
 
             $admin = $this->admin($this->enabledSeed(), [
                 'fail_write' => [FileEditorPolicy::OPTION_NAME, RestRouteControlsPolicy::OPTION_NAME],
@@ -283,14 +292,14 @@ namespace BastionSecurityWP\Tests\Unit {
                 '_wpnonce' => 'valid',
                 'acknowledgement' => '1',
             ]);
-            $token = 'rollback_7_0_4_file_editor_lock-login_protection-rest_route_controls-webhook_channels';
+            $token = 'rollback_8_0_4_file_editor_lock-login_protection-rest_route_controls-webhook_channels';
             self::assertSame([self::expectedUrl($token)], $this->redirects);
             self::assertMatchesRegularExpression('/^[a-z0-9_\-]+$/D', $token, 'The rollback token stays sanitize_key-safe.');
             ob_start();
             $admin->renderToolSection($token);
             $failedHtml = (string) ob_get_clean();
             self::assertStringContainsString('notice notice-warning bastion-notice', $failedHtml);
-            self::assertStringContainsString('Rollback: 7 changed, 0 unchanged, 4 failed', $failedHtml);
+            self::assertStringContainsString('Rollback: 8 changed, 0 unchanged, 4 failed', $failedHtml);
             self::assertStringContainsString('Failed controls: WordPress file editor lock, Login Protection, REST Route Controls, Webhook channels.', $failedHtml);
         }
 
@@ -331,7 +340,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('review the Cerrojo diagnostics below before changing anything', $html);
             self::assertStringContainsString('only turns on reversible controls', $html);
             self::assertStringContainsString('WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline', $html);
-            self::assertStringContainsString('Alert delivery tools, webhook channels, REST route blocking and the file change tripwire are left to the administrator', $html);
+            self::assertStringContainsString('Alert delivery tools, webhook channels, REST route blocking, the file change tripwire and the known-vulnerability daily check are left to the administrator', $html);
 
             self::assertStringContainsString('data-control="file_editor_lock"', $html);
             self::assertStringContainsString('data-control="login_protection"', $html);
@@ -536,6 +545,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 FileIntegrityAlertPolicy::OPTION_NAME => null,
                 FileIntegrityScanner::SURFACES_OPTION_NAME => ['plugins'],
                 WebhookChannelsPolicy::OPTION_NAME => null,
+                KnownVulnerabilityAlertPolicy::OPTION_NAME => null,
             ];
             $this->writes = [];
             $this->factoryCalls = [];
@@ -543,6 +553,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $this->redirects = [];
             $this->nonceActions = [];
             $this->terminations = 0;
+            $this->cronCleared = [];
 
             $guard = function (string $key, Closure $factory) use ($flags): Closure {
                 return function () use ($key, $factory, $flags): mixed {
@@ -608,6 +619,16 @@ namespace BastionSecurityWP\Tests\Unit {
                     readOption: fn (): mixed => $this->recordRead(WebhookChannelsPolicy::OPTION_NAME),
                     writeOption: fn (array $value): bool => $this->recordWrite(WebhookChannelsPolicy::OPTION_NAME, $value),
                 )),
+                knownVulnerabilityAlerts: $guard('known', fn (): KnownVulnerabilityAlertPolicy => new KnownVulnerabilityAlertPolicy(
+                    readOption: fn (): mixed => $this->recordRead(KnownVulnerabilityAlertPolicy::OPTION_NAME),
+                    writeOption: fn (array $value): bool => $this->recordWrite(KnownVulnerabilityAlertPolicy::OPTION_NAME, $value),
+                    validateEmail: static fn (string $email): bool => str_contains($email, '@'),
+                )),
+                cronClear: function (string $hook): bool {
+                    $this->cronCleared[] = $hook;
+
+                    return true;
+                },
             );
 
             return new OnboardingAdmin(
@@ -650,6 +671,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 PluginActivityAlertPolicy::OPTION_NAME => ['enabled' => true, 'recipients' => ['plugins@example.com']],
                 FileIntegrityAlertPolicy::OPTION_NAME => ['schema' => 1, 'enabled' => true, 'recipients' => ['tripwire@example.com'], 'known' => []],
                 FileIntegrityScanner::SURFACES_OPTION_NAME => ['plugins', 'themes'],
+                KnownVulnerabilityAlertPolicy::OPTION_NAME => ['schema' => 1, 'enabled' => true, 'recipients' => ['vulns@example.com'], 'alerted' => ['plugin:demo|uuid-demo'], 'overflow' => 0],
                 WebhookChannelsPolicy::OPTION_NAME => [
                     'schema' => 1,
                     'enabled' => true,

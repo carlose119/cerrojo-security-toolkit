@@ -29,6 +29,22 @@ if (getenv('BASTION_STUB_ENABLE_INTEGRITY') === '1') {
     ];
 }
 
+if (getenv('BASTION_STUB_ENABLE_KNOWN_VULN_ALERTS') === '1') {
+    $GLOBALS['bastion_stub_options']['bastion_security_wp_known_vulnerabilities_alerts'] = [
+        'schema' => 1,
+        'enabled' => true,
+        'recipients' => ['admin@example.test'],
+        'alerted' => [],
+        'overflow' => 0,
+    ];
+}
+
+if (getenv('BASTION_STUB_HOLD_KNOWN_VULN_LOCK') === '1') {
+    $GLOBALS['bastion_stub_options']['bastion_security_wp_known_vulnerabilities_lock'] = 'held-' . (time() + 600);
+}
+
+$GLOBALS['bastion_stub_http_calls'] = 0;
+
 function bastion_rerender(string $tab): string
 {
     $_GET['tab'] = $tab;
@@ -362,6 +378,13 @@ function wp_mail(string|array $to, string $subject, string $message, string|arra
     return true;
 }
 
+function wp_remote_get(string $url, array $args = []): mixed
+{
+    ++$GLOBALS['bastion_stub_http_calls'];
+
+    return null;
+}
+
 function wp_safe_redirect(string $location, int $status = 302): bool
 {
     return true;
@@ -512,11 +535,16 @@ if (getenv('BASTION_STUB_FIRE_CRON') === '1') {
     do_action('bastion_security_wp_file_integrity_check');
 }
 
+if (getenv('BASTION_STUB_FIRE_KNOWN_CRON') === '1') {
+    do_action('bastion_security_wp_known_vulnerabilities_check');
+}
+
 echo "BASTION_BOOTSTRAP_OK\n";
 echo 'BASTION_STUB_TEXTDOMAINS=' . implode(',', $GLOBALS['bastion_stub_textdomains']) . "\n";
 echo 'BASTION_STUB_OPTIONS=' . implode(',', array_keys($GLOBALS['bastion_stub_options'])) . "\n";
 echo 'BASTION_STUB_OPTION_WRITES=' . $GLOBALS['bastion_stub_option_writes'] . "\n";
 echo 'BASTION_STUB_SCHEDULED=' . json_encode($GLOBALS['bastion_stub_scheduled']) . "\n";
 echo 'BASTION_STUB_CRON_CLEARED=' . json_encode($GLOBALS['bastion_stub_cron_cleared']) . "\n";
+echo 'BASTION_STUB_HTTP_CALLS=' . $GLOBALS['bastion_stub_http_calls'] . "\n";
 echo 'BASTION_STUB_ACTIONS=' . implode(',', array_keys($GLOBALS['bastion_stub_actions'])) . "\n";
 echo bastion_rerender($_GET['tab']);

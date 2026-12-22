@@ -28,6 +28,7 @@ use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\OnboardingPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
 use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
@@ -73,6 +74,10 @@ final class Bootstrap
         $restRouteControlsPolicy = new RestRouteControlsPolicy();
         $restRouteCatalog = new RestRouteCatalog();
         $restSurfaceSnapshot = new RestSurfaceSnapshot();
+        $knownVulnerabilityReport = new KnownVulnerabilityReport();
+        $knownVulnerabilityAlertPolicy = new KnownVulnerabilityAlertPolicy(
+            notifyWebhooks: $webhookChannelsPolicy->notify(...),
+        );
 
         $siteHealth = new SiteHealthDiagnostics(
             fileEditorPolicy: $fileEditorPolicy,
@@ -82,6 +87,7 @@ final class Bootstrap
             administratorAccountAlertPolicy: $administratorAccountAlertPolicy,
             xmlRpcPingbackPolicy: $xmlRpcPingbackPolicy,
             restRouteControlsPolicy: $restRouteControlsPolicy,
+            knownVulnerabilityReport: $knownVulnerabilityReport,
         );
 
         if (function_exists('add_filter')) {
@@ -118,7 +124,7 @@ final class Bootstrap
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
-            $knownVulnerabilitiesAdmin = new KnownVulnerabilitiesAdmin(new KnownVulnerabilityReport());
+            $knownVulnerabilitiesAdmin = new KnownVulnerabilitiesAdmin($knownVulnerabilityReport, alertPolicy: $knownVulnerabilityAlertPolicy);
             $onboardingPolicy = new OnboardingPolicy(
                 fileEditor: static fn (): FileEditorPolicy => $fileEditorPolicy,
                 loginProtection: static fn (): LoginProtectionPolicy => $loginProtectionPolicy,
@@ -130,6 +136,7 @@ final class Bootstrap
                 pluginActivityAlerts: static fn (): PluginActivityAlertPolicy => $pluginActivityAlertPolicy,
                 fileIntegrityAlerts: static fn (): FileIntegrityAlertPolicy => $fileIntegrityPolicy,
                 webhookChannels: static fn (): WebhookChannelsPolicy => $webhookChannelsPolicy,
+                knownVulnerabilityAlerts: static fn (): KnownVulnerabilityAlertPolicy => $knownVulnerabilityAlertPolicy,
             );
             $onboardingAdmin = new OnboardingAdmin($onboardingPolicy);
             $dashboard = new SecurityDashboard(
@@ -198,6 +205,16 @@ final class Bootstrap
                     $fileIntegrityPolicy->check();
                 }
             });
+            \add_action(KnownVulnerabilityAlertPolicy::CRON_HOOK, static function () use ($knownVulnerabilityReport, $knownVulnerabilityAlertPolicy): void {
+                // A stale event outliving the setting must make no request and
+                // write nothing while the opt-in daily check is off.
+                if (! $knownVulnerabilityAlertPolicy->isEnabled()) {
+                    return;
+                }
+                $knownVulnerabilityReport->run(
+                    static fn (): string => $knownVulnerabilityAlertPolicy->evaluate($knownVulnerabilityReport->lastSnapshot()),
+                );
+            });
             // The daily cycle exists only while tripwire alerting is enabled; disabling
             // it through the panel clears the scheduled hook again.
             if (
@@ -207,6 +224,15 @@ final class Bootstrap
                 && \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) === false
             ) {
                 \wp_schedule_event((int) \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) ?: \time(), 'daily', FileIntegrityAdmin::CRON_HOOK);
+            }
+            // The known-vulnerability daily cycle exists only while its alert setting is enabled.
+            if (
+                $knownVulnerabilityAlertPolicy->isEnabled()
+                && \function_exists('wp_next_scheduled')
+                && \function_exists('wp_schedule_event')
+                && \wp_next_scheduled(KnownVulnerabilityAlertPolicy::CRON_HOOK) === false
+            ) {
+                \wp_schedule_event(\time(), 'daily', KnownVulnerabilityAlertPolicy::CRON_HOOK);
             }
         }
 

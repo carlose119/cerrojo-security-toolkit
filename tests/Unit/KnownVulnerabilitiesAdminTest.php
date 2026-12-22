@@ -40,6 +40,7 @@ namespace {
 
 namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\KnownVulnerabilitiesAdmin;
+    use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
     use BastionSecurityWP\Security\KnownVulnerabilityReport;
     use PHPUnit\Framework\TestCase;
 
@@ -384,6 +385,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'budget' => 'Run budget exhausted',
                 'missing_version' => 'Missing installed version',
                 'malformed' => 'Only malformed entries in the answer',
+                'truncated' => 'Response exceeded the size limit',
             ];
 
             foreach ($cases as $reason => $label) {
@@ -424,6 +426,17 @@ namespace BastionSecurityWP\Tests\Unit {
                 'invalid_nonce' => ['error', 'The request could not be verified. No change was made.'],
                 'invalid_command' => ['error', 'The requested known-vulnerability command is not supported. No change was made.'],
                 'forbidden' => ['error', 'You are not allowed to perform this action. No change was made.'],
+                'busy' => ['warning', 'Another known-vulnerability check is already running'],
+                'enabled' => ['success', 'The daily known-vulnerability check was enabled and scheduled.'],
+                'disabled' => ['success', 'The daily known-vulnerability check was disabled.'],
+                'unchanged' => ['info', 'settings were already in the requested state.'],
+                'invalid_recipients' => ['warning', 'Every recipient must be a valid email address. No change was made.'],
+                'recipients_required' => ['warning', 'Add at least one valid recipient before enabling'],
+                'write_failed' => ['error', 'WordPress could not save the daily known-vulnerability check settings.'],
+                'accepted' => ['success', 'Test email: the mail transport accepted the message.'],
+                'not_accepted' => ['warning', 'Test email: the mail transport did not accept the message.'],
+                'error' => ['error', 'Test email: the mail transport raised an error'],
+                'no_recipients' => ['warning', 'No recipient is saved, so no test email was sent.'],
             ];
 
             foreach ($cases as $notice => [$severity, $message]) {
@@ -469,6 +482,10 @@ namespace BastionSecurityWP\Tests\Unit {
                 'one stored snapshot in a single non-autoloaded option',
                 'https://www.wpvulnerability.com/',
                 'https://www.robotstxt.es/legal/',
+                'ordered by CVSS 3 score with the highest first and unscored last',
+                'Re-enabling clears the alerted set so the first run sends one fresh summary',
+                'Each request is capped at 2 MiB',
+                'Check daily and alert',
             ] as $expected) {
                 self::assertStringContainsString($expected, $decoded, 'The panel must state: ' . $expected);
             }
@@ -493,7 +510,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'a 2xx answer means accepted, not read',
                 'web application firewall or malware scanner and does not guarantee complete protection',
                 'on changed files that invite review, not malware detection',
-                'A WPVulnerability check with one snapshot; no known vulnerabilities is not proof of safety.',
+                'A WPVulnerability check with one snapshot and opt-in daily alerts; no known vulnerabilities is not proof of safety.',
             ] as $expected) {
                 self::assertStringContainsString($expected, $description, 'readme.txt description must keep: ' . $expected);
             }
@@ -507,11 +524,156 @@ namespace BastionSecurityWP\Tests\Unit {
                 self::assertStringContainsString('https://www.robotstxt.es/legal/', $text);
                 self::assertStringContainsString('WPVulnerability', $text);
                 self::assertStringContainsString('titled with their first source name', $text);
+                self::assertStringContainsString('Check daily and alert', $text);
+                self::assertStringContainsString('bastion_security_wp_known_vulnerabilities_check', $text);
+                self::assertStringContainsString('WP-Cron', $text);
+                self::assertStringContainsString('first run after enabling, and the first run after re-enabling, sends one fresh summary', $text);
+                self::assertStringContainsString('bounded at 500', $text);
+                self::assertStringContainsString('bastion_security_wp_known_vulnerabilities_alerts', $text);
+                self::assertStringContainsString('twenty-seven options', $text);
+                self::assertStringContainsString('Site Health test', $text);
             }
+        }
+
+        public function testThePanelShowsTheDailyAlertSettingOffWithRecipientsAndSendTestEmailWithoutNetworkOrWrites(): void
+        {
+            $h = $this->admin();
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('Check daily and alert', $decoded);
+            self::assertStringContainsString('name="command" value="save"', $decoded);
+            self::assertStringContainsString('name="command" value="test"', $decoded);
+            self::assertStringContainsString('name="recipients"', $decoded);
+            self::assertStringContainsString('Send test email', $decoded);
+            self::assertSame(0, $h['calls']['http']);
+            self::assertSame([], $this->store, 'Rendering the alert setting must not write an option.');
+            self::assertSame([], $h['cron']->scheduled);
+            self::assertSame([], $h['cron']->cleared);
+        }
+
+        public function testSavingDailyAlertsSchedulesOneDailyEventSendsTestEmailAndDisablingClearsTheSchedule(): void
+        {
+            $h = $this->admin();
+            $h['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => "admin@example.test\nowner@example.test"]));
+
+            self::assertStringContainsString(
+                '&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=enabled#bastion-known-vulnerabilities',
+                $h['redirects'][0]
+            );
+            self::assertSame([KnownVulnerabilitiesAdmin::nonceAction('save')], $h['nonceActions']);
+            $stored = $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME] ?? null;
+            self::assertIsArray($stored);
+            self::assertTrue($stored['enabled']);
+            self::assertSame(['admin@example.test', 'owner@example.test'], $stored['recipients']);
+            self::assertSame([], $stored['alerted']);
+            self::assertSame(0, $stored['overflow']);
+            self::assertCount(1, $h['cron']->scheduled, 'Enabling schedules exactly one daily event.');
+            self::assertSame(KnownVulnerabilityAlertPolicy::CRON_HOOK, $h['cron']->scheduled[0]['hook']);
+            self::assertSame('daily', $h['cron']->scheduled[0]['recurrence']);
+            self::assertGreaterThan(0, $h['cron']->scheduled[0]['timestamp']);
+            self::assertSame([], $h['cron']->cleared);
+            self::assertSame(0, $h['calls']['http']);
+
+            // Saving the same enabled state again does not schedule a duplicate event.
+            $h['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => "admin@example.test\nowner@example.test"]));
+            self::assertStringContainsString(
+                '&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=unchanged#bastion-known-vulnerabilities',
+                $h['redirects'][1]
+            );
+            self::assertCount(1, $h['cron']->scheduled);
+
+            // Send test email sends one mail attempt to the saved recipients, stores nothing and makes no API request.
+            $before = $this->store;
+            $h['admin']->handle($this->payload('test'));
+            self::assertStringContainsString(
+                '&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=accepted#bastion-known-vulnerabilities',
+                $h['redirects'][2]
+            );
+            self::assertSame([KnownVulnerabilitiesAdmin::nonceAction('save'), KnownVulnerabilitiesAdmin::nonceAction('save'), KnownVulnerabilitiesAdmin::nonceAction('test')], $h['nonceActions']);
+            self::assertCount(1, $h['emails']);
+            self::assertSame(['admin@example.test', 'owner@example.test'], $h['emails'][0]['to']);
+            self::assertStringContainsString('Test email', $h['emails'][0]['subject']);
+            self::assertSame($before, $this->store, 'Send test email stores nothing.');
+            self::assertSame(0, $h['calls']['http']);
+
+            // Disabling clears the schedule and preserves the recipients.
+            $h['admin']->handle($this->payload('save', ['recipients' => 'ignored']));
+            self::assertStringContainsString(
+                '&' . KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=disabled#bastion-known-vulnerabilities',
+                $h['redirects'][3]
+            );
+            self::assertSame([KnownVulnerabilityAlertPolicy::CRON_HOOK], $h['cron']->cleared);
+            $stored = $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME];
+            self::assertFalse($stored['enabled']);
+            self::assertSame(['admin@example.test', 'owner@example.test'], $stored['recipients']);
+        }
+
+        public function testSavingDailyAlertsRefusesInvalidRecipientsWithoutWritingOrTouchingTheSchedule(): void
+        {
+            $h = $this->admin();
+            foreach ([
+                ['enabled' => '1', 'recipients' => "valid@example.test\nnot-an-email"],
+                ['enabled' => '1', 'recipients' => ''],
+                ['enabled' => '1'],
+            ] as $post) {
+                $before = $this->store;
+                $h['admin']->handle($this->payload('save', $post));
+                self::assertSame($before, $this->store, 'A refused save writes nothing.');
+                self::assertSame([], $h['cron']->scheduled);
+                self::assertSame([], $h['cron']->cleared);
+            }
+            self::assertStringContainsString('invalid_recipients', $h['redirects'][0]);
+            self::assertStringContainsString('recipients_required', $h['redirects'][1]);
+            self::assertStringContainsString('invalid_request', $h['redirects'][2]);
+
+            $nonce = $this->admin(nonceValid: false);
+            $nonce['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'admin@example.test']));
+            self::assertStringContainsString('invalid_nonce', $nonce['redirects'][0]);
+            self::assertSame([], $this->store);
+            self::assertSame(0, $nonce['calls']['http']);
+        }
+
+        public function testAManualCheckEvaluatesAlertsOnceWhenEnabledAndNeverWhenDisabled(): void
+        {
+            $fixture = json_decode((string) file_get_contents(__DIR__ . '/fixtures/wpvulnerability/core-6.8.1.json'), true, flags: JSON_THROW_ON_ERROR);
+            $disabled = $this->admin();
+            $disabled['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $disabled['admin']->handle($this->payload('check'));
+            self::assertCount(0, $disabled['emails']);
+            self::assertCount(0, $disabled['webhooks']);
+            self::assertArrayNotHasKey(KnownVulnerabilityAlertPolicy::OPTION_NAME, $this->store);
+
+            $this->store = [];
+            $enabled = $this->admin(alertConfig: [
+                'schema' => 1,
+                'enabled' => true,
+                'recipients' => ['admin@example.test'],
+                'alerted' => [],
+                'overflow' => 0,
+            ]);
+            $enabled['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $enabled['admin']->handle($this->payload('check'));
+
+            self::assertCount(1, $enabled['emails'], 'The first check after enabling sends one summary.');
+            self::assertCount(1, $enabled['webhooks']);
+            self::assertSame('known_vulnerabilities', $enabled['webhooks'][0]['event']);
+            $config = $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME] ?? null;
+            self::assertIsArray($config);
+            self::assertCount(103, $config['alerted']);
+            self::assertArrayHasKey(KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME, $this->store);
+
+            // Reusing the fresh snapshot: no new finding, no second alert.
+            $enabled['admin']->handle($this->payload('check'));
+            self::assertCount(1, $enabled['emails']);
+            self::assertCount(1, $enabled['webhooks']);
         }
 
         /**
          * @param array<string, mixed>|null $stored
+         * @param array<string, mixed>|null $alertConfig
          * @return array<string, mixed>
          */
         private function admin(
@@ -520,10 +682,16 @@ namespace BastionSecurityWP\Tests\Unit {
             string $method = 'POST',
             ?array $stored = null,
             bool $writeSucceeds = true,
+            ?array $alertConfig = null,
+            bool $mailResult = true,
+            string $webhookResult = 'disabled',
         ): array {
             $this->store = [];
             if ($stored !== null) {
                 $this->store[KnownVulnerabilityReport::SNAPSHOT_OPTION_NAME] = $stored;
+            }
+            if ($alertConfig !== null) {
+                $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME] = $alertConfig;
             }
 
             $store = &$this->store;
@@ -533,9 +701,14 @@ namespace BastionSecurityWP\Tests\Unit {
                 'plugins' => [],
                 'themes' => [],
                 'now' => self::NOW,
+                'mailResult' => $mailResult,
+                'webhookResult' => $webhookResult,
             ];
             $calls = ['http' => 0];
             $ui = ['redirects' => [], 'nonceActions' => [], 'terminations' => 0];
+            $emails = [];
+            $webhooks = [];
+            $cron = (object) ['scheduled' => [], 'cleared' => [], 'next' => false];
 
             $report = new KnownVulnerabilityReport(
                 httpGet: static function (string $url, array $args) use (&$calls, $control): mixed {
@@ -560,6 +733,33 @@ namespace BastionSecurityWP\Tests\Unit {
                     return true;
                 },
                 pluginVersion: static fn (): string => '0.9.4',
+                lockAcquire: static fn (string $name, string $token): bool => true,
+                lockRead: static fn (string $name): mixed => false,
+                lockRelease: static fn (string $name, string $token): bool => false,
+            );
+
+            $policy = new KnownVulnerabilityAlertPolicy(
+                readOption: static function () use (&$store): mixed {
+                    return $store[KnownVulnerabilityAlertPolicy::OPTION_NAME] ?? null;
+                },
+                writeOption: static function (array $value) use (&$store): bool {
+                    $store[KnownVulnerabilityAlertPolicy::OPTION_NAME] = $value;
+
+                    return true;
+                },
+                mail: static function (array $to, string $subject, string $message) use (&$emails, $control): bool {
+                    $emails[] = ['to' => $to, 'subject' => $subject, 'message' => $message];
+
+                    return (bool) $control->mailResult;
+                },
+                notifyWebhooks: static function (string $event, string $message) use (&$webhooks, $control): string {
+                    $webhooks[] = ['event' => $event, 'message' => $message];
+
+                    return (string) $control->webhookResult;
+                },
+                adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
+                validateEmail: static fn (string $email): bool => str_contains($email, '@') && strlen($email) <= 254,
+                clock: static fn (): int => self::NOW,
             );
 
             $admin = new KnownVulnerabilitiesAdmin(
@@ -582,9 +782,23 @@ namespace BastionSecurityWP\Tests\Unit {
                     ++$ui['terminations'];
                 },
                 formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                alertPolicy: $policy,
+                cronNext: static function (string $hook) use ($cron): mixed {
+                    return $cron->next;
+                },
+                cronSchedule: static function (int $timestamp, string $recurrence, string $hook) use ($cron): bool {
+                    $cron->scheduled[] = ['hook' => $hook, 'recurrence' => $recurrence, 'timestamp' => $timestamp];
+                    $cron->next = $timestamp;
+
+                    return true;
+                },
+                cronClear: static function (string $hook) use ($cron): void {
+                    $cron->cleared[] = $hook;
+                    $cron->next = false;
+                },
             );
 
-            $harness = ['admin' => $admin, 'control' => $control, 'report' => $report];
+            $harness = ['admin' => $admin, 'control' => $control, 'report' => $report, 'policy' => $policy, 'emails' => &$emails, 'webhooks' => &$webhooks, 'cron' => &$cron];
             $harness['calls'] = &$calls;
             foreach ($ui as $key => &$value) {
                 $harness[$key] = &$value;

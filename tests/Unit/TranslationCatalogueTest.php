@@ -121,6 +121,17 @@ final class TranslationCatalogueTest extends TestCase
         }
     }
 
+    public function testTheSpanishCatalogueUsesSinVerificarForTheStatusEverywhere(): void
+    {
+        $catalogue = $this->parse($this->poPath());
+
+        self::assertArrayHasKey('Unverified', $catalogue);
+        self::assertSame('Sin verificar', $catalogue['Unverified']['msgstr']);
+        foreach ($catalogue as $key => $entry) {
+            self::assertStringNotContainsString('unverified', strtolower($entry['msgstr']), 'The English status word leaked into the Spanish translation: ' . $key);
+        }
+    }
+
     private function parse(string $path): array
     {
         self::assertFileExists($path);

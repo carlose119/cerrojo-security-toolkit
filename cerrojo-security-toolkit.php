@@ -38,6 +38,7 @@ if (\function_exists('register_deactivation_hook')) {
     \register_deactivation_hook(__FILE__, static function (): void {
         if (\function_exists('wp_clear_scheduled_hook')) {
             \wp_clear_scheduled_hook(\BastionSecurityWP\Admin\FileIntegrityAdmin::CRON_HOOK);
+            \wp_clear_scheduled_hook(\BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy::CRON_HOOK);
         }
     });
 }

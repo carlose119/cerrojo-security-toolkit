@@ -169,7 +169,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $readme = (string) file_get_contents(dirname(__DIR__, 2) . '/README.md');
 
             foreach ([
-                'twelve security tools', 'thirteen Cerrojo diagnostics', 'Administrator Account Alerts',
+                'twelve security tools', 'fourteen Cerrojo diagnostics', 'Administrator Account Alerts',
                 'comma or newline', '50 recipients', '254 bytes', 'never falls back to `admin_email`',
                 'Administrator role granted', 'Administrator role removed', 'Administrator account deleted',
                 '`add_user_role`', '`remove_user_role`', '`deleted_user`', '`set_user_role`', '`user_register`',
@@ -226,7 +226,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'changed/unchanged/failed',
                 'failed control keeps its prior state',
                 'nothing changes on render or on a refused request',
-                'twenty-four options',
+                'twenty-seven options',
                 'twelve security tools',
                 '**Quick setup and global rollback:**',
                 '**WP-CLI:**',
@@ -247,7 +247,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'wp cerrojo headers',
                 'Quick setup card on the Overview tab',
                 'acknowledgement',
-                'twenty-four options',
+                'twenty-seven options',
             ] as $expected) {
                 self::assertStringContainsString($expected, $wordpressReadme, $expected);
             }

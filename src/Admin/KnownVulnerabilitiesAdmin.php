@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BastionSecurityWP\Admin;
 
+use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
 use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use Closure;
 use Throwable;
@@ -32,7 +33,7 @@ final class KnownVulnerabilitiesAdmin
     public const NOTICE_QUERY = 'bastion_known_vulnerabilities_notice';
 
     /** @var list<string> */
-    private const COMMANDS = ['check'];
+    private const COMMANDS = ['check', 'save', 'test'];
 
     private Closure $check;
     private Closure $currentUserCan;
@@ -43,6 +44,11 @@ final class KnownVulnerabilitiesAdmin
     private Closure $safeRedirect;
     private Closure $terminate;
     private Closure $formatDate;
+    private Closure $cronSchedule;
+    private Closure $cronNext;
+    private Closure $cronClear;
+    private Closure $now;
+    private KnownVulnerabilityAlertPolicy $alertPolicy;
 
     public function __construct(
         private readonly KnownVulnerabilityReport $report,
@@ -55,8 +61,13 @@ final class KnownVulnerabilitiesAdmin
         ?callable $safeRedirect = null,
         ?callable $terminate = null,
         ?callable $formatDate = null,
+        ?callable $cronSchedule = null,
+        ?callable $cronNext = null,
+        ?callable $cronClear = null,
+        ?callable $now = null,
+        ?KnownVulnerabilityAlertPolicy $alertPolicy = null,
     ) {
-        $this->check = Closure::fromCallable($check ?? fn (): string => $this->report->run());
+        $this->check = Closure::fromCallable($check ?? fn (?callable $afterRecorded = null): string => $this->report->run($afterRecorded));
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->verifyNonce = Closure::fromCallable($verifyNonce ?? static fn (string $nonce, string $action): bool => (bool) \wp_verify_nonce($nonce, $action));
         $this->nonceField = Closure::fromCallable($nonceField ?? static fn (string $action): string => (string) \wp_nonce_field($action, '_wpnonce', true, false));
@@ -69,6 +80,11 @@ final class KnownVulnerabilitiesAdmin
             exit;
         });
         $this->formatDate = Closure::fromCallable($formatDate ?? static fn (int $timestamp): string => (string) \wp_date('Y-m-d H:i', $timestamp));
+        $this->cronSchedule = Closure::fromCallable($cronSchedule ?? static fn (int $timestamp, string $recurrence, string $hook): mixed => \function_exists('wp_schedule_event') ? \wp_schedule_event($timestamp, $recurrence, $hook) : false);
+        $this->cronNext = Closure::fromCallable($cronNext ?? static fn (string $hook): mixed => \function_exists('wp_next_scheduled') ? \wp_next_scheduled($hook) : false);
+        $this->cronClear = Closure::fromCallable($cronClear ?? static fn (string $hook): mixed => \function_exists('wp_clear_scheduled_hook') ? \wp_clear_scheduled_hook($hook) : false);
+        $this->now = Closure::fromCallable($now ?? static fn (): int => \function_exists('time') ? \time() : 0);
+        $this->alertPolicy = $alertPolicy ?? new KnownVulnerabilityAlertPolicy();
     }
 
     public static function nonceAction(string $command): string
@@ -111,10 +127,31 @@ final class KnownVulnerabilitiesAdmin
             return;
         }
 
+        if ($command === 'test') {
+            $this->redirect($this->alertPolicy->sendTestEmail());
+
+            return;
+        }
+
+        if ($command === 'save') {
+            $this->handleAlertSave($post);
+
+            return;
+        }
+
+        $alertResult = null;
         try {
-            $status = ($this->check)();
+            $status = ($this->check)(function () use (&$alertResult): void {
+                $alertResult = $this->alertPolicy->evaluate($this->report->lastSnapshot());
+            });
         } catch (Throwable) {
             $this->redirect('check_failed');
+
+            return;
+        }
+
+        if ($alertResult === 'write_failed') {
+            $this->redirect('alert_write_failed');
 
             return;
         }
@@ -123,9 +160,55 @@ final class KnownVulnerabilitiesAdmin
             KnownVulnerabilityReport::RUN_CHECKED => 'checked',
             KnownVulnerabilityReport::RUN_PARTIAL => 'partial',
             KnownVulnerabilityReport::RUN_UNAVAILABLE => 'unavailable',
+            KnownVulnerabilityReport::RUN_BUSY => 'busy',
             KnownVulnerabilityReport::RUN_NOT_RECORDED => 'check_failed',
             default => 'check_failed',
         });
+    }
+
+    /** @param array<string, mixed> $post */
+    private function handleAlertSave(array $post): void
+    {
+        $enabledValue = $post['enabled'] ?? null;
+        $recipients = $post['recipients'] ?? null;
+        if (($enabledValue !== null && $enabledValue !== '1') || ! is_string($recipients)) {
+            $this->redirect('invalid_request');
+
+            return;
+        }
+
+        $result = $this->alertPolicy->setConfiguration($enabledValue === '1', $recipients);
+        if ($enabledValue === '1' && in_array($result, ['enabled', 'unchanged'], true)) {
+            $this->ensureScheduled();
+        } elseif (in_array($result, ['disabled', 'unchanged'], true)) {
+            $this->clearSchedule();
+        }
+
+        $this->redirect($result);
+    }
+
+    private function ensureScheduled(): void
+    {
+        try {
+            $next = ($this->cronNext)(KnownVulnerabilityAlertPolicy::CRON_HOOK);
+            if ($next === false || $next === null || $next === 0) {
+                $timestamp = (int) ($this->now)();
+                if ($timestamp < 1) {
+                    $timestamp = 1;
+                }
+                ($this->cronSchedule)($timestamp, 'daily', KnownVulnerabilityAlertPolicy::CRON_HOOK);
+            }
+        } catch (Throwable) {
+            // The schedule is best effort; the enabled setting remains stored.
+        }
+    }
+
+    private function clearSchedule(): void
+    {
+        try {
+            ($this->cronClear)(KnownVulnerabilityAlertPolicy::CRON_HOOK);
+        } catch (Throwable) {
+        }
     }
 
     public function handleRequest(): void
@@ -155,6 +238,7 @@ final class KnownVulnerabilitiesAdmin
         echo '</div>';
         $this->renderSummary($snapshot);
         $this->renderForm();
+        $this->renderAlertSection();
         $this->renderLimits();
         echo '</section>';
     }
@@ -328,7 +412,7 @@ final class KnownVulnerabilitiesAdmin
                     continue;
                 }
                 if (! $first) {
-                    echo ' � ';
+                    echo ' · ';
                 }
                 $first = false;
                 $label = is_string($source['name'] ?? null) && $source['name'] !== '' ? $source['name'] : $source['link'];
@@ -375,6 +459,7 @@ final class KnownVulnerabilitiesAdmin
             KnownVulnerabilityReport::REASON_BUDGET => \__('Run budget exhausted', 'cerrojo-security-toolkit'),
             KnownVulnerabilityReport::REASON_MISSING_VERSION => \__('Missing installed version', 'cerrojo-security-toolkit'),
             KnownVulnerabilityReport::REASON_MALFORMED => \__('Only malformed entries in the answer', 'cerrojo-security-toolkit'),
+            KnownVulnerabilityReport::REASON_TRUNCATED => \__('Response exceeded the size limit', 'cerrojo-security-toolkit'),
             default => \__('Unknown reason', 'cerrojo-security-toolkit'),
         };
     }
@@ -410,6 +495,58 @@ final class KnownVulnerabilitiesAdmin
         echo '</div>';
     }
 
+    private function renderAlertSection(): void
+    {
+        $state = $this->alertPolicy->state();
+        echo '<div class="bastion-card bastion-form-card bastion-known-vulnerability-alerts" id="bastion-known-vulnerability-alerts">';
+        echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-email-alt"></span></span><h3>' . \esc_html__('Daily check and alerts', 'cerrojo-security-toolkit') . '</h3><span class="bastion-pill bastion-pill--' . ($state['enabled'] ? 'good' : 'neutral') . '">' . ($state['enabled'] ? \esc_html__('Enabled', 'cerrojo-security-toolkit') : \esc_html__('Disabled', 'cerrojo-security-toolkit')) . '</span></div>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('While enabled, a daily WP-Cron event runs the same bounded check as the manual command and sends at most one plain-text summary for findings that apply and were not alerted before. Enabling stores the setting and schedule only: it makes no request.', 'cerrojo-security-toolkit') . '</p>';
+        $failure = $this->alertPolicy->lastFailure();
+        if ($failure !== null) {
+            echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
+                \__('The last alert was sent at %s, but WordPress could not save the alerted findings. The next check may alert about the same findings again.', 'cerrojo-security-toolkit'),
+                (string) ($this->formatDate)((int) $failure['at']),
+            )) . '</p></div>';
+        }
+        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
+        echo '<input type="hidden" name="target" value="' . \esc_attr(self::TARGET) . '">';
+        echo '<input type="hidden" name="command" value="' . \esc_attr('save') . '">';
+        echo ($this->nonceField)(self::nonceAction('save'));
+        echo '<fieldset><legend class="screen-reader-text">' . \esc_html__('Daily check and alert settings', 'cerrojo-security-toolkit') . '</legend>';
+        echo '<label class="bastion-checkbox"><input type="checkbox" name="enabled" value="1"' . ($state['enabled'] ? ' checked' : '') . '> ' . \esc_html__('Check daily and alert', 'cerrojo-security-toolkit') . '</label>';
+        echo '<p><label for="bastion-known-vulnerability-alert-recipients"><strong>' . \esc_html__('Recipients', 'cerrojo-security-toolkit') . '</strong></label></p>';
+        echo '<textarea id="bastion-known-vulnerability-alert-recipients" name="recipients" rows="5" class="large-text">' . \esc_textarea(implode("\n", $state['recipients'])) . '</textarea>';
+        echo '<p class="description">' . \esc_html__('Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient. Disabling preserves the recipients and clears the scheduled daily check. Re-enabling clears the alerted set so the first run sends one fresh summary with everything currently applicable.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p>' . \esc_html(\sprintf(\__('Tracked alerted findings: %d of %d.', 'cerrojo-security-toolkit'), $state['alerted'], KnownVulnerabilityAlertPolicy::MAX_ALERTED)) . '</p>';
+        if ($state['overflow'] > 0) {
+            echo '<p>' . \esc_html(\sprintf(\__('Applicable findings beyond the alert tracking bound are not tracked or alerted: %d.', 'cerrojo-security-toolkit'), $state['overflow'])) . '</p>';
+        }
+        echo '<div class="bastion-form-actions">';
+        \submit_button(\esc_html__('Save daily check and alert settings', 'cerrojo-security-toolkit'));
+        echo '</div></fieldset></form>';
+        echo '<div class="bastion-form-row">';
+        echo '<form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
+        echo '<input type="hidden" name="target" value="' . \esc_attr(self::TARGET) . '">';
+        echo '<input type="hidden" name="command" value="' . \esc_attr('test') . '">';
+        echo ($this->nonceField)(self::nonceAction('test'));
+        echo '<div class="bastion-form-actions">';
+        \submit_button(\esc_html__('Send test email', 'cerrojo-security-toolkit'), 'secondary');
+        echo '</div></form>';
+        echo '<p class="description">' . \esc_html__('Sends one test email to the saved recipients. It does not change the stored alert record and acceptance by the mail transport is not proof of delivery.', 'cerrojo-security-toolkit') . '</p>';
+        echo '</div>';
+        echo '<p class="description">' . \esc_html(\sprintf(
+            \__('The daily check runs through WP-Cron, which only runs when the site receives traffic unless a real cron is configured. A real cron can run the hook %1$s, for example with "wp cron event run %1$s". Disabling, deactivating or deleting the plugin clears the schedule. While the setting is off, a stale event makes no request, and neither page views nor the Site Health test query WPVulnerability.', 'cerrojo-security-toolkit'),
+            KnownVulnerabilityAlertPolicy::CRON_HOOK,
+        )) . '</p>';
+        echo '<p class="description">' . \esc_html(\sprintf(
+            \__('Alerts use the saved recipients and the existing opt-in webhook channels only for a finding not alerted before: component plus uuid for plugins and themes, all source ids for core (already alerted when any of them was recorded), and name plus description when an entry has no ids. A finding leaves the set only when its component is answered and it no longer applies, or the component is no longer installed; not tracked and unverified keep it. The first run after enabling, including after a previous disable, sends one fresh summary with everything currently applicable; a delivery failure on every enabled channel is retried on the next run. Messages are plain text, bounded, neutralize mentions and links, and state how many findings were omitted. At most %d alerted identities are tracked; when capacity is short the most severe findings are recorded first, and growing overflow is counted in the message and below. While a component has omitted findings above 0, its recorded identities missing from the stored list are kept; growth is compared with the count from the last answered run, so timeouts do not reset it.', 'cerrojo-security-toolkit'),
+            KnownVulnerabilityAlertPolicy::MAX_ALERTED,
+        )) . '</p>';
+        echo '</div>';
+    }
+
     private function renderLimits(): void
     {
         echo '<div class="bastion-card bastion-card--limits">';
@@ -421,11 +558,12 @@ final class KnownVulnerabilitiesAdmin
         echo '<li>' . \esc_html__('Each check sends only the installed component slugs and the WordPress core version, one HTTPS request per component from this server IP address, to WPVulnerability at https://www.wpvulnerability.net/; no site URL, credentials, content, cookies or WordPress default user agent are sent.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A run stops issuing requests after a total of 20 seconds; components not queried within that budget are reported as unverified.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Answered components are reused for 12 hours; a rerun queries only components that are unverified, stale or whose installed version changed, and pending components are queried oldest unanswered first so none starves.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('Each component lists at most 20 applicable entries and up to 10 HTTPS source links per entry; the total applicable entry count is still shown, and malformed entries are skipped and counted.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('Only https:// source links are shown, and API strings are escaped and truncated (names at 200 characters).', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Each component lists at most 20 applicable entries and up to 10 HTTPS source links per entry, ordered by CVSS 3 score with the highest first and unscored last, with a deterministic tie-breaker; the total applicable entry count is still shown, and malformed entries are skipped and counted. Alert evaluation uses every applicable finding stored compactly up to 250 findings per component and 1000 overall; when capacity is short the most severe findings are kept first and unrecorded findings are counted.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Each request is capped at 2 MiB; an answer cut by that cap is reported as unverified, never parsed as complete.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Only https:// source links are shown, API strings are escaped and truncated (names at 200 characters). API-derived alert text is neutralized per character without deleting it: < before a non-space character becomes a look-alike unless it is <= or before a digit, every @ is followed by a zero-width space, :// is written as [:]//, and ]( is broken, while the plugin own panel link stays intact.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Single-file plugins without a directory are not queried and are reported as not tracked.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A component without an installed version is reported as unverified without querying it. A component whose answer has only malformed entries is reported as unverified, never as no known vulnerabilities.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('Results are one stored snapshot in a single non-autoloaded option and are not refreshed until the next check. Nothing is installed, updated, deleted or changed.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Results are one stored snapshot in a single non-autoloaded option; the opt-in daily check keeps its recipients and bounded alerted set in a second non-autoloaded option, a failed alert write marker in a third, and a lock option prevents overlapping runs, all removed on uninstall. Results are not refreshed until the next check. Nothing is installed, updated, deleted or changed.', 'cerrojo-security-toolkit') . '</li>';
         echo '</ul>';
         echo '<p class="description"><a href="' . \esc_url(KnownVulnerabilityReport::SOURCE_INFO_URL) . '" rel="noopener noreferrer" target="_blank">' . \esc_html__('About WPVulnerability', 'cerrojo-security-toolkit') . '</a> · <a href="' . \esc_url(KnownVulnerabilityReport::SOURCE_LEGAL_URL) . '" rel="noopener noreferrer" target="_blank">' . \esc_html__('WPVulnerability operator legal page', 'cerrojo-security-toolkit') . '</a></p>';
         echo '</div>';
@@ -442,6 +580,18 @@ final class KnownVulnerabilitiesAdmin
             'invalid_nonce' => \__('The request could not be verified. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_command' => \__('The requested known-vulnerability command is not supported. No change was made.', 'cerrojo-security-toolkit'),
             'forbidden' => \__('You are not allowed to perform this action. No change was made.', 'cerrojo-security-toolkit'),
+            'busy' => \__('Another known-vulnerability check is already running, so this request made no change. Try again later.', 'cerrojo-security-toolkit'),
+            'enabled' => \__('The daily known-vulnerability check was enabled and scheduled. Re-enabling clears the alerted set, so the first run sends one fresh summary with everything currently applicable.', 'cerrojo-security-toolkit'),
+            'disabled' => \__('The daily known-vulnerability check was disabled. Configured recipients were preserved and the scheduled daily check was cleared.', 'cerrojo-security-toolkit'),
+            'unchanged' => \__('The daily known-vulnerability check settings were already in the requested state.', 'cerrojo-security-toolkit'),
+            'invalid_recipients' => \__('Every recipient must be a valid email address. No change was made.', 'cerrojo-security-toolkit'),
+            'recipients_required' => \__('Add at least one valid recipient before enabling the daily known-vulnerability check.', 'cerrojo-security-toolkit'),
+            'write_failed' => \__('WordPress could not save the daily known-vulnerability check settings. The prior state may remain.', 'cerrojo-security-toolkit'),
+            'alert_write_failed' => \__('The alert was sent, but WordPress could not save the alerted findings, so the next check may alert about the same findings again.', 'cerrojo-security-toolkit'),
+            'accepted' => \__('Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination.', 'cerrojo-security-toolkit'),
+            'not_accepted' => \__('Test email: the mail transport did not accept the message. Check the site\'s mail configuration.', 'cerrojo-security-toolkit'),
+            'error' => \__('Test email: the mail transport raised an error while sending the message.', 'cerrojo-security-toolkit'),
+            'no_recipients' => \__('No recipient is saved, so no test email was sent. Add and save at least one valid recipient first.', 'cerrojo-security-toolkit'),
             default => null,
         };
 
@@ -450,8 +600,9 @@ final class KnownVulnerabilitiesAdmin
         }
 
         $severity = match ($notice) {
-            'checked' => 'success',
-            'partial', 'unavailable' => 'warning',
+            'checked', 'enabled', 'disabled', 'accepted' => 'success',
+            'unchanged' => 'info',
+            'partial', 'unavailable', 'busy', 'invalid_recipients', 'recipients_required', 'not_accepted', 'no_recipients' => 'warning',
             default => 'error',
         };
         echo '<div class="notice notice-' . \esc_attr($severity) . ' bastion-notice"><p>' . \esc_html($message) . '</p></div>';

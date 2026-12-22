@@ -314,7 +314,7 @@ namespace BastionSecurityWP\Tests\Unit {
             foreach (['dashicons-dashboard', 'dashicons-shield', 'dashicons-lock', 'dashicons-admin-site-alt3', 'dashicons-media-code'] as $icon) {
                 self::assertStringContainsString('<span class="dashicons ' . $icon . ' bastion-tab-icon" aria-hidden="true"></span>', $overview, 'Every tab carries its decorative dashicon.');
             }
-            self::assertSame(13, substr_count($overview, '<details class="bastion-diagnostic">'));
+            self::assertSame(14, substr_count($overview, '<details class="bastion-diagnostic">'));
             self::assertStringNotContainsString('WordPress file editor lock', $overview);
             self::assertStringNotContainsString('URL Change Alerts', $overview);
             self::assertStringNotContainsString('HTTP security header preset', $overview);
@@ -478,12 +478,12 @@ namespace BastionSecurityWP\Tests\Unit {
 
         public function testUnknownAndMalformedTabsFallBackToOverview(): void
         {
-            self::assertSame(13, substr_count($this->renderTab('unknown'), '<details class="bastion-diagnostic">'));
+            self::assertSame(14, substr_count($this->renderTab('unknown'), '<details class="bastion-diagnostic">'));
             $_GET['tab'] = ['headers'];
             ob_start();
             $this->dashboard()->render();
             $html = (string) ob_get_clean();
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(14, substr_count($html, '<details class="bastion-diagnostic">'));
             self::assertStringNotContainsString('HTTP security header preset', $html);
         }
 
@@ -494,9 +494,9 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('Total diagnostics', $html);
             self::assertStringContainsString('Good', $html);
             self::assertStringContainsString('Needs attention', $html);
-            self::assertStringContainsString('<span>Total diagnostics</span><strong>13</strong>', $html);
+            self::assertStringContainsString('<span>Total diagnostics</span><strong>14</strong>', $html);
             self::assertStringContainsString('<span>Good</span><strong>4</strong>', $html);
-            self::assertStringContainsString('<span>Needs attention</span><strong>9</strong>', $html);
+            self::assertStringContainsString('<span>Needs attention</span><strong>10</strong>', $html);
             self::assertStringContainsString('<div class="bastion-summary-cards bastion-stats">', $html);
             self::assertStringContainsString('<span class="dashicons dashicons-chart-bar bastion-stat-icon" aria-hidden="true"></span>', $html);
             self::assertStringContainsString('<span class="dashicons dashicons-yes-alt bastion-stat-icon" aria-hidden="true"></span>', $html);
@@ -536,8 +536,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $dashboard->render();
             $html = (string) ob_get_clean();
 
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
-            self::assertSame(13, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
+            self::assertSame(14, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(14, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
             self::assertStringContainsString('Debug display configuration', $html);
             self::assertStringContainsString('HTTPS and admin transport posture', $html);
             self::assertStringContainsString('File editor posture', $html);
@@ -579,8 +579,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $this->dashboard()->render();
             $html = (string) ob_get_clean();
 
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
-            self::assertSame(13, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
+            self::assertSame(14, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(14, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
             self::assertStringNotContainsString('<details class="bastion-diagnostic" open', $html);
             self::assertDoesNotMatchRegularExpression('/<details\b[^>]*\bopen\b/i', $html);
             self::assertStringContainsString('class="bastion-diagnostic-badge bastion-diagnostic-badge--good">Good</span>', $html);
@@ -676,7 +676,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $dashboard->render();
             $html = (string) ob_get_clean();
 
-            self::assertCount(26, $sanitizedFragments);
+            self::assertCount(28, $sanitizedFragments);
             self::assertStringNotContainsString('<script>', $html);
             self::assertStringContainsString('Not assessed', $html);
             self::assertStringContainsString('site-health.php', $html);

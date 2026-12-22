@@ -7,6 +7,7 @@ namespace BastionSecurityWP;
 use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
@@ -20,6 +21,8 @@ final class SiteHealthDiagnostics
     private Closure $escape;
     private RestSurfaceInventory $restInventory;
     private PluginUpdateCompatibility $pluginUpdateCompatibility;
+    private KnownVulnerabilityReport $knownVulnerabilityReport;
+    private Closure $now;
 
     public function __construct(
         ?callable $observe = null,
@@ -33,11 +36,15 @@ final class SiteHealthDiagnostics
         private readonly ?AdministratorAccountAlertPolicy $administratorAccountAlertPolicy = null,
         private readonly ?XmlRpcPingbackPolicy $xmlRpcPingbackPolicy = null,
         private readonly ?RestRouteControlsPolicy $restRouteControlsPolicy = null,
+        ?KnownVulnerabilityReport $knownVulnerabilityReport = null,
+        ?callable $now = null,
     ) {
         $this->observe = Closure::fromCallable($observe ?? self::observe(...));
         $this->escape = Closure::fromCallable($escape ?? static fn (string $value): string => \esc_html($value));
         $this->restInventory = $restInventory ?? new RestSurfaceInventory();
         $this->pluginUpdateCompatibility = $pluginUpdateCompatibility ?? new PluginUpdateCompatibility();
+        $this->knownVulnerabilityReport = $knownVulnerabilityReport ?? new KnownVulnerabilityReport();
+        $this->now = Closure::fromCallable($now ?? static fn (): int => \function_exists('time') ? \time() : 0);
     }
 
     /** @param array<string, mixed> $tests
@@ -116,6 +123,10 @@ final class SiteHealthDiagnostics
             'bastion_security_wp_debug_display' => [
                 'label' => 'Cerrojo: Debug display configuration',
                 'test' => $this->debugDisplay(...),
+            ],
+            'bastion_security_wp_known_vulnerabilities' => [
+                'label' => 'Cerrojo: Known vulnerability check',
+                'test' => $this->knownVulnerabilities(...),
             ],
         ];
     }
@@ -440,6 +451,75 @@ final class SiteHealthDiagnostics
         }
     }
 
+    /** @return array<string, mixed> */
+    public function knownVulnerabilities(): array
+    {
+        $label = 'Cerrojo: Known vulnerability check';
+        try {
+            $snapshot = $this->knownVulnerabilityReport->lastSnapshot();
+            if ($snapshot === null) {
+                return $this->result(
+                    DiagnosticStatus::Recommended,
+                    $label,
+                    'Evidence: No known-vulnerability check has been recorded yet.',
+                    'Meaning: Not assessed. A good result only means the stored snapshot is recent and contains no vulnerable component; no known vulnerabilities is not proof of safety, and not tracked and unverified are not either.',
+                    'Remediation: Open Cerrojo Security Toolkit > Overview and run Check known vulnerabilities, or enable the daily check, then review the results.',
+                );
+            }
+
+            $vulnerable = false;
+            $notTracked = 0;
+            $unverified = 0;
+            foreach ($snapshot['components'] as $component) {
+                $status = is_array($component) ? ($component['status'] ?? '') : '';
+                if ($status === KnownVulnerabilityReport::STATUS_VULNERABLE) {
+                    $vulnerable = true;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_NOT_TRACKED) {
+                    ++$notTracked;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_UNVERIFIED) {
+                    ++$unverified;
+                }
+            }
+
+            $trackedText = $notTracked === 1
+                ? '1 component was not tracked'
+                : sprintf('%d components were not tracked', $notTracked);
+            $unverifiedText = sprintf(
+                '%d %s could not be verified',
+                $unverified,
+                $unverified === 1 ? 'component' : 'components',
+            );
+            $evidence = sprintf(
+                'Evidence: The stored known-vulnerability check was recorded %s; %s and %s.',
+                gmdate('Y-m-d H:i:s T', (int) $snapshot['checked_at']),
+                $trackedText,
+                $unverifiedText,
+            );
+            $meaning = 'Meaning: A critical result lists known vulnerabilities that the third-party WPVulnerability database reports for an installed version; a good result only means the stored snapshot is at most 7 days old and has no vulnerable component, and no known vulnerabilities is not proof of safety.';
+            $remediation = $vulnerable
+                ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each affected component and update, replace or remove it. The check only reports what the service answered at that time.'
+                : 'Remediation: Open Cerrojo Security Toolkit > Overview to review the stored snapshot; enable the daily check to keep it current.';
+
+            $status = DiagnosticStatus::Good;
+            if ($vulnerable) {
+                $status = DiagnosticStatus::Critical;
+            } else {
+                try {
+                    $now = (int) ($this->now)();
+                } catch (Throwable) {
+                    $now = 0;
+                }
+                if ($now < 1 || ($now - (int) $snapshot['checked_at']) > 604800) {
+                    $status = DiagnosticStatus::Recommended;
+                }
+            }
+
+            return $this->result($status, $label, $evidence, $meaning, $remediation);
+        } catch (Throwable) {
+            return $this->notAssessed($label);
+        }
+    }
+
     private static function observe(string $key): mixed
     {
         global $wp_version;
@@ -496,6 +576,7 @@ final class SiteHealthDiagnostics
                 'Cerrojo: Security header preset' => 'security_headers',
                 'Cerrojo: File modification posture' => 'file_modifications',
                 'Cerrojo: Debug display configuration' => 'debug_display',
+                'Cerrojo: Known vulnerability check' => 'known_vulnerabilities',
                 default => 'runtime',
             },
         ];
