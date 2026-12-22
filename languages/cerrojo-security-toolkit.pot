@@ -55,7 +55,7 @@ msgstr ""
 msgid "; the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:174
+#: src/Admin/CoreIntegrityAdmin.php:179
 msgid "A changed, missing or unreadable file is reported and never repaired, quarantined or deleted."
 msgstr ""
 
@@ -63,15 +63,15 @@ msgstr ""
 msgid "A compatibility acknowledgement is required before adding route rules."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:175
-msgid "A file larger than 8 MiB is skipped as unverifiable, never as a match, and a file whose md5 cannot be computed is unreadable, also never a match."
+#: src/Admin/CoreIntegrityAdmin.php:180
+msgid "A file larger than 8 MiB is skipped as unverifiable, never as a match, and so is wp-includes/version.php on the en_US fallback; a file whose md5 cannot be computed is unreadable, also never a match."
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:659
 msgid "A finding states what differs from the stored baseline; it is not a claim that the file is safe or that the site was compromised. An absent or acknowledged finding does not assert that everything is as it should be."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:171
+#: src/Admin/CoreIntegrityAdmin.php:176
 msgid "A full pass covers the manifest over several runs, because each run hashes a bounded slice of at most 150 files and 8 MiB and then stops at that boundary."
 msgstr ""
 
@@ -79,7 +79,7 @@ msgstr ""
 msgid "A header missing here is what a visitor receives unless another edge adds it."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:173
+#: src/Admin/CoreIntegrityAdmin.php:178
 msgid "A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it."
 msgstr ""
 
@@ -203,7 +203,7 @@ msgstr ""
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:362
+#: src/Admin/CoreIntegrityAdmin.php:367
 msgid "Another core verification run is already in progress. No change was made."
 msgstr ""
 
@@ -323,8 +323,8 @@ msgstr ""
 msgid "Cerrojo compared the watched code files (%s) with the stored baseline."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:157
-msgid "Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and locale."
+#: src/Admin/CoreIntegrityAdmin.php:160
+msgid "Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and the installed core package's locale (en_US unless the package declares another locale)."
 msgstr ""
 
 #: src/Admin/OutdatedSoftwareAdmin.php:160
@@ -381,11 +381,11 @@ msgstr ""
 msgid "Cerrojo: the stored file-integrity baseline predates signing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:225 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:700
+#: src/Admin/CoreIntegrityAdmin.php:230 src/Admin/FileIntegrityAdmin.php:316 src/Admin/FileIntegrityAdmin.php:700
 msgid "Changed"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:291
+#: src/Admin/CoreIntegrityAdmin.php:296
 msgid "Changed files"
 msgstr ""
 
@@ -433,7 +433,7 @@ msgstr ""
 msgid "Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:343 src/Admin/FileIntegrityAdmin.php:711 src/Admin/OutdatedSoftwareAdmin.php:306
+#: src/Admin/CoreIntegrityAdmin.php:348 src/Admin/FileIntegrityAdmin.php:711 src/Admin/OutdatedSoftwareAdmin.php:306
 msgid "Commands"
 msgstr ""
 
@@ -745,6 +745,10 @@ msgstr ""
 msgid "Enter up to 50 recipients as email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient."
 msgstr ""
 
+#: src/Admin/CoreIntegrityAdmin.php:175
+msgid "Entries under wp-content/ are not compared, counted in the total or reported by this check; the file change tripwire watches their executable files instead."
+msgstr ""
+
 #: src/Security/AdministratorAccountAlertPolicy.php:215 src/Security/CriticalSettingsAlertPolicy.php:173 src/Security/PluginActivityAlertPolicy.php:238
 msgid "Event: %s"
 msgstr ""
@@ -757,7 +761,7 @@ msgstr ""
 msgid "Every recipient must be a valid email address. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:172
+#: src/Admin/CoreIntegrityAdmin.php:177
 msgid "Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable."
 msgstr ""
 
@@ -809,7 +813,7 @@ msgstr ""
 msgid "Files reported now (showing up to %d of %d):"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:223
+#: src/Admin/CoreIntegrityAdmin.php:228
 msgid "Findings accumulated in this pass"
 msgstr ""
 
@@ -925,7 +929,7 @@ msgstr ""
 msgid "Last run summary"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:197
+#: src/Admin/CoreIntegrityAdmin.php:202
 msgid "Last run: %1$s — core version %2$s, locale %3$s."
 msgstr ""
 
@@ -937,7 +941,7 @@ msgstr ""
 msgid "Last verification"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:184
+#: src/Admin/CoreIntegrityAdmin.php:189
 msgid "Last verification run"
 msgstr ""
 
@@ -997,11 +1001,11 @@ msgstr ""
 msgid "Messages contain the target user ID and bounded login, the administrator role where applicable, contextual current user ID and login, site name and URL, and WordPress-local timestamp. They exclude email addresses, display names, IP addresses, user agents, passwords, capability lists, deletion reassignment, and arbitrary metadata."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:226 src/Admin/SecurityHeadersAdmin.php:409
+#: src/Admin/CoreIntegrityAdmin.php:231 src/Admin/SecurityHeadersAdmin.php:409
 msgid "Missing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:233
+#: src/Admin/CoreIntegrityAdmin.php:238
 msgid "Missing files"
 msgstr ""
 
@@ -1145,7 +1149,7 @@ msgstr ""
 msgid "No verification result can be shown: the stored record could not be read or validated."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:187
+#: src/Admin/CoreIntegrityAdmin.php:192
 msgid "No verification run has been recorded yet, so there is nothing to show. That is not proof that the core files are unmodified."
 msgstr ""
 
@@ -1189,8 +1193,8 @@ msgstr ""
 msgid "One channel per line: type | target | credential. Types: slack, discord, telegram, json. The credential is the Telegram bot token and is empty for the other types. Channel targets must use https. At most 8 channels; blank lines are ignored and fields are trimmed. Saving with at least one channel line replaces the whole list; leaving it empty keeps the stored channels and only applies the enable checkbox. Use the clear form to erase stored channels. Saved endpoints and tokens are never displayed here."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:170
-msgid "Only files listed in the official WordPress.org checksum manifest for the exact version and locale are compared; files that are not in the manifest are not reported."
+#: src/Admin/CoreIntegrityAdmin.php:173
+msgid "Only files listed in the official WordPress.org checksum manifest for the exact WordPress version and the installed core package's locale are compared. The manifest locale comes from the installed core package, never from the site's interface locale. Files that are not in the manifest are not reported."
 msgstr ""
 
 #: src/Admin/SecurityHeadersAdmin.php:729
@@ -1237,7 +1241,7 @@ msgstr ""
 msgid "PHP-set headers do not reach HTML served by a page cache, which is what the server snippet above is for."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:207
+#: src/Admin/CoreIntegrityAdmin.php:212
 msgid "Pass progress: %1$d of %2$d manifest entries visited; this run hashed %3$d file(s)."
 msgstr ""
 
@@ -1385,7 +1389,7 @@ msgstr ""
 msgid "Resolved client address"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:176
+#: src/Admin/CoreIntegrityAdmin.php:181
 msgid "Results accumulate during a pass and reset when a new pass starts."
 msgstr ""
 
@@ -1433,7 +1437,7 @@ msgstr ""
 msgid "Runs one bounded capture and compares it with the stored baseline. If no baseline exists, the cycle creates one and alerts nobody."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:351
+#: src/Admin/CoreIntegrityAdmin.php:356
 msgid "Runs one bounded slice of the comparison against a freshly fetched manifest. When the pass completes, the next run starts a new pass and clears the findings above."
 msgstr ""
 
@@ -1529,7 +1533,7 @@ msgstr ""
 msgid "Showing"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:305
+#: src/Admin/CoreIntegrityAdmin.php:310
 msgid "Showing %1$d of %2$d changed file(s); the remainder is omitted for length."
 msgstr ""
 
@@ -1537,7 +1541,7 @@ msgstr ""
 msgid "Showing %1$d of %2$d findings; the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:235
+#: src/Admin/CoreIntegrityAdmin.php:240
 msgid "Showing %1$d of %2$d missing file(s); the remainder is omitted for length."
 msgstr ""
 
@@ -1545,11 +1549,11 @@ msgstr ""
 msgid "Showing %1$d of %2$d outdated item(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:245
+#: src/Admin/CoreIntegrityAdmin.php:250
 msgid "Showing %1$d of %2$d skipped file(s); the remainder is omitted for length."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:240
+#: src/Admin/CoreIntegrityAdmin.php:245
 msgid "Showing %1$d of %2$d unreadable file(s); the remainder is omitted for length."
 msgstr ""
 
@@ -1569,11 +1573,11 @@ msgstr ""
 msgid "Site: %s"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:228 src/Admin/OutdatedSoftwareAdmin.php:192
+#: src/Admin/CoreIntegrityAdmin.php:233 src/Admin/OutdatedSoftwareAdmin.php:192
 msgid "Skipped"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:243
+#: src/Admin/CoreIntegrityAdmin.php:248
 msgid "Skipped files"
 msgstr ""
 
@@ -1597,7 +1601,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:194 src/Admin/FileIntegrityAdmin.php:313 src/Admin/OutdatedSoftwareAdmin.php:158 src/Admin/SecurityDashboard.php:224 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290
+#: src/Admin/CoreIntegrityAdmin.php:199 src/Admin/FileIntegrityAdmin.php:313 src/Admin/OutdatedSoftwareAdmin.php:158 src/Admin/SecurityDashboard.php:224 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290
 msgid "Status:"
 msgstr ""
 
@@ -1749,15 +1753,15 @@ msgstr ""
 msgid "The check ran but some items could not be classified and are reported as unknown."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:360
+#: src/Admin/CoreIntegrityAdmin.php:365
 msgid "The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:269
+#: src/Admin/CoreIntegrityAdmin.php:274
 msgid "The checksum manifest was unreachable at api.wordpress.org, so no comparison happened on this run. The previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:359
+#: src/Admin/CoreIntegrityAdmin.php:364
 msgid "The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched."
 msgstr ""
 
@@ -1809,15 +1813,15 @@ msgstr ""
 msgid "The mail transport accepted one alert for the changes reported here. Acceptance is not proof that the message reached its destination."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:220
+#: src/Admin/CoreIntegrityAdmin.php:225
 msgid "The pass is complete. The next run starts a new pass and clears these findings."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:221
+#: src/Admin/CoreIntegrityAdmin.php:226
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:365 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:804 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:370 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:804 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -1825,7 +1829,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:364 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:803 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:369 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:803 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -1857,7 +1861,7 @@ msgstr ""
 msgid "The requested command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:366
+#: src/Admin/CoreIntegrityAdmin.php:371
 msgid "The requested core integrity command is not supported. No change was made."
 msgstr ""
 
@@ -1889,11 +1893,11 @@ msgstr ""
 msgid "The requested webhook channel target or command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:270
+#: src/Admin/CoreIntegrityAdmin.php:275
 msgid "The response from api.wordpress.org was not a usable checksum manifest, so no comparison happened on this run and the previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:268
+#: src/Admin/CoreIntegrityAdmin.php:273
 msgid "The run compared a slice of the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end."
 msgstr ""
 
@@ -1985,11 +1989,11 @@ msgstr ""
 msgid "The verification request returned an unusable result."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:358
+#: src/Admin/CoreIntegrityAdmin.php:363
 msgid "The verification run completed and its outcome is recorded below."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:363
+#: src/Admin/CoreIntegrityAdmin.php:368
 msgid "The verification run did not complete and nothing was recorded. No change was made."
 msgstr ""
 
@@ -2157,11 +2161,11 @@ msgstr ""
 msgid "Unnamed site"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:227
+#: src/Admin/CoreIntegrityAdmin.php:232
 msgid "Unreadable"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:238
+#: src/Admin/CoreIntegrityAdmin.php:243
 msgid "Unreadable files"
 msgstr ""
 
@@ -2169,7 +2173,7 @@ msgstr ""
 msgid "Use these controls when you want to change and verify one policy at a time."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:349
+#: src/Admin/CoreIntegrityAdmin.php:354
 msgid "Verify core files now"
 msgstr ""
 
@@ -2233,7 +2237,7 @@ msgstr ""
 msgid "Webhook transport error."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:168
+#: src/Admin/CoreIntegrityAdmin.php:171
 msgid "What this comparison covers and what it does not"
 msgstr ""
 
@@ -2245,7 +2249,11 @@ msgstr ""
 msgid "When enabled, native pingback consumers stop working. Trackbacks, outbound pings, REST, and Application Passwords are not changed."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:155
+#: src/Admin/CoreIntegrityAdmin.php:174
+msgid "When the core package locale is not en_US and WordPress.org publishes no manifest for it, the same run requests the en_US manifest once. On that fallback, wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match."
+msgstr ""
+
+#: src/Admin/CoreIntegrityAdmin.php:158
 msgid "WordPress core checksum verification"
 msgstr ""
 
@@ -2309,12 +2317,12 @@ msgstr ""
 msgid "WordPress version recorded:"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:271
-msgid "WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened on this run and the previous progress and findings are untouched."
+#: src/Admin/CoreIntegrityAdmin.php:276
+msgid "WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened on this run and the previous progress and findings are untouched."
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:361
-msgid "WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened. The previous progress and findings are untouched."
+#: src/Admin/CoreIntegrityAdmin.php:366
+msgid "WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The previous progress and findings are untouched."
 msgstr ""
 
 #: src/Admin/OnboardingAdmin.php:373 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:135
@@ -2337,7 +2345,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:367 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:806 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:372 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:806 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 
@@ -2385,7 +2393,7 @@ msgstr ""
 msgid "eval()"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:299
+#: src/Admin/CoreIntegrityAdmin.php:304
 msgid "expected %1$s, found %2$s"
 msgstr ""
 

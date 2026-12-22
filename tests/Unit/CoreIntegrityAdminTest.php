@@ -284,14 +284,39 @@ namespace BastionSecurityWP\Tests\Unit {
             $decoded = html_entity_decode((string) ob_get_clean());
 
             self::assertStringContainsString(
-                'official WordPress.org checksum manifest for the exact version and locale',
+                "official WordPress.org checksum manifest for the exact WordPress version and the installed core package's locale",
                 $decoded,
-                'The panel states which files are compared.'
+                'The panel states which manifest locale is used.'
             );
             self::assertStringContainsString(
-                'files that are not in the manifest are not reported',
+                "never from the site's interface locale",
+                $decoded,
+                'The panel states that the interface locale does not select the manifest.'
+            );
+            self::assertStringContainsString(
+                'Files that are not in the manifest are not reported',
                 $decoded,
                 'The panel states that unlisted files are outside the comparison.'
+            );
+            self::assertStringContainsString(
+                'requests the en_US manifest once',
+                $decoded,
+                'The panel states the English fallback.'
+            );
+            self::assertStringContainsString(
+                'wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match',
+                $decoded,
+                'The panel states that version.php is unverified on the fallback.'
+            );
+            self::assertStringContainsString(
+                'Entries under wp-content/ are not compared, counted in the total or reported by this check',
+                $decoded,
+                'The panel states that wp-content is outside this check.'
+            );
+            self::assertStringContainsString(
+                'the file change tripwire watches their executable files instead',
+                $decoded,
+                'The panel points to the tripwire for wp-content executable files.'
             );
             self::assertStringContainsString(
                 'A full pass covers the manifest over several runs',
@@ -330,6 +355,35 @@ namespace BastionSecurityWP\Tests\Unit {
                 $decoded,
                 'The panel states that an unverifiable or skipped file is never a match.'
             );
+            self::assertStringContainsString(
+                'so is wp-includes/version.php on the en_US fallback',
+                $decoded,
+                'The skipped wording covers both the size bound and the fallback version.php.'
+            );
+        }
+
+        public function testTheNotServedMessageDescribesTheMissingVersionManifestWithoutBlamingTheSiteLocale(): void
+        {
+            $h = $this->admin(stored: [
+                'locale' => 'es_ES',
+                'status' => CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED,
+            ]);
+
+            ob_start();
+            $h['admin']->renderToolSection('manifest_not_served');
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened on this run and the previous progress and findings are untouched.',
+                $decoded,
+                'The stored not-served status names the missing version manifest, including the en_US fallback.'
+            );
+            self::assertStringContainsString(
+                'WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The previous progress and findings are untouched.',
+                $decoded,
+                'The redirect notice states the same honest cause.'
+            );
+            self::assertStringNotContainsString('for this exact version and locale', $decoded);
         }
 
         public function testRenderingWithNoStoredStateSaysSoInsteadOfShowingACleanSite(): void

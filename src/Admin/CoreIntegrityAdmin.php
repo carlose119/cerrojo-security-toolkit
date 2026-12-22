@@ -19,11 +19,14 @@ use Throwable;
  * redirect shape of the other mutating panels.
  *
  * The copy states every limit the verifier has: only manifest files for the
- * exact version and locale are compared, a full pass spans several bounded
- * runs, the manifest is fetched on every run with no cache, a network failure
- * leaves the previous progress untouched and is reported as unreachable, an
- * option-based lock with ownership stops overlapping runs, and nothing is
- * ever repaired, quarantined or deleted.
+ * exact version and the installed core package's locale are compared (never
+ * the interface locale), entries under wp-content/ are excluded, the en_US
+ * fallback is requested once when a non-English package's manifest is not
+ * served and reports wp-includes/version.php as skipped (not verified), a full
+ * pass spans several bounded runs, the manifest is fetched on every run with
+ * no cache, a network failure leaves the previous progress untouched and is
+ * reported as unreachable, an option-based lock with ownership stops
+ * overlapping runs, and nothing is ever repaired, quarantined or deleted.
  */
 final class CoreIntegrityAdmin
 {
@@ -154,7 +157,7 @@ final class CoreIntegrityAdmin
         echo '<div class="bastion-card bastion-card--tool">';
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-media-code"></span></span><h2>' . \esc_html__('WordPress core checksum verification', 'cerrojo-security-toolkit') . '</h2></div>';
         $this->renderNotice($notice);
-        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and locale.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and the installed core package\'s locale (en_US unless the package declares another locale).', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
         $this->renderLimits();
         $this->renderState($state);
@@ -167,12 +170,14 @@ final class CoreIntegrityAdmin
         echo '<div class="bastion-card bastion-card--limits">';
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-info-outline"></span></span><h3>' . \esc_html__('What this comparison covers and what it does not', 'cerrojo-security-toolkit') . '</h3></div>';
         echo '<ul class="bastion-core-integrity-limits">';
-        echo '<li>' . \esc_html__('Only files listed in the official WordPress.org checksum manifest for the exact version and locale are compared; files that are not in the manifest are not reported.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Only files listed in the official WordPress.org checksum manifest for the exact WordPress version and the installed core package\'s locale are compared. The manifest locale comes from the installed core package, never from the site\'s interface locale. Files that are not in the manifest are not reported.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('When the core package locale is not en_US and WordPress.org publishes no manifest for it, the same run requests the en_US manifest once. On that fallback, wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Entries under wp-content/ are not compared, counted in the total or reported by this check; the file change tripwire watches their executable files instead.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A full pass covers the manifest over several runs, because each run hashes a bounded slice of at most 150 files and 8 MiB and then stops at that boundary.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A changed, missing or unreadable file is reported and never repaired, quarantined or deleted.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('A file larger than 8 MiB is skipped as unverifiable, never as a match, and a file whose md5 cannot be computed is unreadable, also never a match.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A file larger than 8 MiB is skipped as unverifiable, never as a match, and so is wp-includes/version.php on the en_US fallback; a file whose md5 cannot be computed is unreadable, also never a match.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Results accumulate during a pass and reset when a new pass starts.', 'cerrojo-security-toolkit') . '</li>';
         echo '</ul></div>';
     }
@@ -268,7 +273,7 @@ final class CoreIntegrityAdmin
             CoreChecksumVerifier::STATUS_CHECKED => \__('The run compared a slice of the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE => \__('The checksum manifest was unreachable at api.wordpress.org, so no comparison happened on this run. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_INVALID => \__('The response from api.wordpress.org was not a usable checksum manifest, so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
-            CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED => \__('WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
+            CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED => \__('WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             default => '',
         };
 
@@ -358,7 +363,7 @@ final class CoreIntegrityAdmin
             'verified' => \__('The verification run completed and its outcome is recorded below.', 'cerrojo-security-toolkit'),
             'manifest_unavailable' => \__('The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'manifest_invalid' => \__('The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
-            'manifest_not_served' => \__('WordPress.org does not publish a checksum manifest for this exact version and locale, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
+            'manifest_not_served' => \__('WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'busy' => \__('Another core verification run is already in progress. No change was made.', 'cerrojo-security-toolkit'),
             'verify_failed' => \__('The verification run did not complete and nothing was recorded. No change was made.', 'cerrojo-security-toolkit'),
             'invalid_request' => \__('The request was malformed or did not use POST. No change was made.', 'cerrojo-security-toolkit'),

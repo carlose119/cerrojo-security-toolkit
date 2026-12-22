@@ -2,10 +2,18 @@
 
 declare(strict_types=1);
 
-namespace BastionSecurityWP\Tests\Unit;
+namespace {
+    if (! function_exists('get_locale')) {
+        function get_locale(): string
+        {
+            return (string) ($GLOBALS['cerrojo_test_locale'] ?? 'es_ES');
+        }
+    }
+}
 
-use BastionSecurityWP\Security\CoreChecksumVerifier;
-use PHPUnit\Framework\TestCase;
+namespace BastionSecurityWP\Tests\Unit {
+    use BastionSecurityWP\Security\CoreChecksumVerifier;
+    use PHPUnit\Framework\TestCase;
 
 /**
  * The stateless core checksum verifier: one bounded slice of the official
@@ -30,6 +38,7 @@ final class CoreChecksumVerifierTest extends TestCase
     protected function tearDown(): void
     {
         $this->store = [];
+        unset($GLOBALS['wp_local_package'], $GLOBALS['cerrojo_test_locale']);
     }
 
     public function testTheManifestRequestUsesTheExactUrlAndArgs(): void
@@ -163,14 +172,12 @@ final class CoreChecksumVerifierTest extends TestCase
         $sizes = [
             '/site/wp-includes/version.php' => 100,
             '/site/wp-admin/changed.php' => 200,
-            '/site/wp-content/keep.php' => 300,
             '/site/wp-includes/huge.php' => CoreChecksumVerifier::MAX_FILE_BYTES + 1,
             '/site/wp-includes/nosize.php' => false,
         ];
         $md5s = [
             '/site/wp-includes/version.php' => self::MD5_A,
             '/site/wp-admin/changed.php' => self::MD5_C,
-            '/site/wp-content/keep.php' => false,
             '/site/wp-includes/huge.php' => self::MD5_A,
             '/site/wp-includes/nosize.php' => self::MD5_A,
         ];
@@ -194,8 +201,8 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame(1, $state['schema']);
         self::assertSame('6.8.1', $state['core_version']);
         self::assertSame('es_ES', $state['locale']);
-        self::assertSame(6, $state['total']);
-        self::assertSame(6, $state['cursor'], 'Every manifest entry was visited.');
+        self::assertSame(5, $state['total'], 'The wp-content entry is excluded from the total.');
+        self::assertSame(5, $state['cursor'], 'Every comparable manifest entry was visited.');
         self::assertTrue($state['pass_complete']);
         self::assertSame(1_700_000_000, $state['last_run_at']);
         self::assertSame(2, $state['hashed_this_run'], 'Only the matched and changed files had their md5 computed.');
@@ -206,7 +213,7 @@ final class CoreChecksumVerifierTest extends TestCase
         ], $state['changed'], 'A differing hash is reported with the expected and the actual md5.');
         self::assertSame(['total' => 1, 'items' => ['wp-admin/gone.php']], $state['missing']);
         self::assertSame(
-            ['total' => 2, 'items' => ['wp-content/keep.php', 'wp-includes/nosize.php']],
+            ['total' => 1, 'items' => ['wp-includes/nosize.php']],
             $state['unreadable'],
             'A failing md5 or an unusable size probe is unverifiable, never a match.'
         );
@@ -215,6 +222,8 @@ final class CoreChecksumVerifierTest extends TestCase
             $state['skipped'],
             'A file above the 8 MiB bound is skipped as unverifiable.'
         );
+        self::assertNotContains('/site/wp-content/keep.php', $h['calls']['exists'], 'A wp-content entry is never probed, even when present.');
+        self::assertNotContains('/site/wp-content/keep.php', $h['calls']['md5']);
 
         self::assertNotContains('/site/wp-admin/gone.php', $h['calls']['md5'], 'A missing file is never hashed.');
         self::assertNotContains('/site/wp-includes/huge.php', $h['calls']['md5'], 'A skipped file is never hashed.');
@@ -884,6 +893,389 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertSame($h['calls']['lockAcquire'][0], $h['calls']['lockRelease'][0], 'The release is checked against the token the run acquired.');
     }
 
+    public function testTheDefaultLocaleSeamUsesTheInstalledPackageLocaleAndNeverTheInterfaceLocale(): void
+    {
+        $GLOBALS['cerrojo_test_locale'] = 'es_ES';
+        $cases = [
+            'unset package locale' => [null, true, 'en_US'],
+            'empty package locale' => ['', false, 'en_US'],
+            'integer package locale' => [42, false, 'en_US'],
+            'null package locale' => [null, false, 'en_US'],
+            'array package locale' => [['es_ES'], false, 'en_US'],
+            'explicit package locale' => ['es_ES', false, 'es_ES'],
+        ];
+
+        foreach ($cases as $label => [$packageLocale, $unset, $expectedLocale]) {
+            if ($unset) {
+                unset($GLOBALS['wp_local_package']);
+            } else {
+                $GLOBALS['wp_local_package'] = $packageLocale;
+            }
+
+            $h = $this->make(['defaultLocale' => true]);
+            $h['control']->version = '7.2';
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-admin/a.php' => self::MD5_A]);
+            $h['control']->size = static fn (string $path): int|false => 10;
+            $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+            $state = $h['verifier']->run();
+
+            self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status'], $label . ' must succeed.');
+            self::assertCount(1, $h['calls']['http'], $label . ' must make one request.');
+            self::assertSame(
+                'https://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=' . $expectedLocale,
+                $h['calls']['http'][0]['url'],
+                $label . ' must request the installed package locale, never get_locale().'
+            );
+            self::assertSame($expectedLocale, $state['locale'], $label . ' must store the manifest locale used.');
+        }
+
+        $GLOBALS['cerrojo_test_locale'] = 'fr_FR';
+        $GLOBALS['wp_local_package'] = 'es_ES';
+        $h = $this->make(['defaultLocale' => true]);
+        $h['control']->version = '7.2';
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-admin/a.php' => self::MD5_A]);
+        $h['control']->size = static fn (string $path): int|false => 10;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $h['verifier']->run();
+
+        self::assertSame(
+            'https://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=es_ES',
+            $h['calls']['http'][0]['url'],
+            'A declared package locale wins over the interface locale.'
+        );
+    }
+
+    public function testAFalseChecksumsAnswerForANonEnglishPackageRequestsEnglishOnceAndSkipsVersionPhp(): void
+    {
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static function (string $url, array $args): mixed {
+            if (str_contains($url, 'locale=es_ES')) {
+                return ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+            }
+
+            return self::manifestResponse([
+                'wp-admin/a.php' => self::MD5_A,
+                'wp-includes/version.php' => self::MD5_A,
+            ]);
+        };
+        $h['control']->size = static fn (string $path): int|false => 10;
+        $h['control']->md5 = static fn (string $path): string|false => $path === '/site/wp-includes/version.php' ? self::MD5_B : self::MD5_A;
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(
+            [
+                'https://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=es_ES',
+                'https://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=en_US',
+            ],
+            array_column($h['calls']['http'], 'url'),
+            'The same run must request the English manifest exactly once after a checksums:false answer.'
+        );
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame('en_US', $state['locale'], 'The state stores the locale of the manifest actually used.');
+        self::assertSame(2, $state['total']);
+        self::assertSame(2, $state['cursor']);
+        self::assertSame(1, $state['hashed_this_run'], 'Only the comparable manifest entry is hashed.');
+        self::assertSame(['total' => 0, 'items' => []], $state['changed'], 'A tampered version.php on the fallback is never reported as changed.');
+        self::assertSame(['total' => 1, 'items' => ['wp-includes/version.php']], $state['skipped'], 'The fallback reports version.php as skipped, not verified.');
+        self::assertNotContains('/site/wp-includes/version.php', $h['calls']['exists'], 'The fallback must not probe version.php.');
+        self::assertNotContains('/site/wp-includes/version.php', $h['calls']['size']);
+        self::assertNotContains('/site/wp-includes/version.php', $h['calls']['md5']);
+    }
+
+    public function testAFalseChecksumsAnswerForTheEnglishPackageMakesNoSecondRequest(): void
+    {
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'en_US';
+        $h['control']->http = static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $state['status']);
+        self::assertCount(1, $h['calls']['http'], 'An English package already requested the only manifest.');
+        self::assertSame('https://api.wordpress.org/core/checksums/1.0/?version=7.2&locale=en_US', $h['calls']['http'][0]['url']);
+        self::assertSame([], $h['calls']['exists']);
+        self::assertSame([], $h['calls']['size']);
+        self::assertSame([], $h['calls']['md5']);
+    }
+
+    public function testOnlyAChecksumsFalseAnswerTriggersTheEnglishFallback(): void
+    {
+        $cases = [
+            'transport exception' => [static function (string $url, array $args): mixed {
+                throw new \RuntimeException('network down');
+            }, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+            'null response' => [static fn (string $url, array $args): mixed => null, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+            'http 503' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 503], 'body' => '{"checksums":false}'], CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+            'invalid json' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => 'not json'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+            'empty checksums' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":{}}'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+            'malformed hash' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":{"wp-admin/a.php":"bad"}}'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+        ];
+
+        foreach ($cases as $label => [$http, $expectedStatus]) {
+            $h = $this->make();
+            $h['control']->locale = 'es_ES';
+            $h['control']->http = $http;
+
+            $state = $h['verifier']->run();
+
+            self::assertSame($expectedStatus, $state['status'], $label . ' must keep its current status.');
+            self::assertCount(1, $h['calls']['http'], $label . ' must not make a second request.');
+            self::assertStringContainsString('locale=es_ES', $h['calls']['http'][0]['url']);
+            self::assertSame([], $h['calls']['exists'], $label . ' must probe no file.');
+        }
+    }
+
+    public function testTheEnglishFallbackReportsItsOwnFailureAndIsRequestedOnlyOnce(): void
+    {
+        $cases = [
+            'not served too' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'], CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED],
+            'transport failure' => [static fn (string $url, array $args): mixed => null, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+            'non-200' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 500], 'body' => ''], CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+            'invalid body' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '[]'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+        ];
+
+        foreach ($cases as $label => [$englishHttp, $expectedStatus]) {
+            $h = $this->make();
+            $h['control']->locale = 'es_ES';
+            $h['control']->http = static function (string $url, array $args) use ($englishHttp): mixed {
+                if (str_contains($url, 'locale=es_ES')) {
+                    return ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+                }
+
+                return $englishHttp($url, $args);
+            };
+
+            $state = $h['verifier']->run();
+
+            self::assertSame($expectedStatus, $state['status'], $label . ' fallback failure must be reported.');
+            self::assertCount(2, $h['calls']['http'], $label . ' makes exactly one English request.');
+            self::assertStringContainsString('locale=en_US', $h['calls']['http'][1]['url']);
+            self::assertSame([], $h['calls']['exists'], $label . ' probes no file.');
+            self::assertSame([], $h['calls']['md5']);
+        }
+    }
+
+    public function testTheEnglishFallbackIsAlsoNotServedWhenEnglishAnswersChecksumsFalse(): void
+    {
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED, $state['status']);
+        self::assertCount(2, $h['calls']['http'], 'The English manifest is requested once before reporting not served.');
+        self::assertSame(
+            ['locale=es_ES', 'locale=en_US'],
+            array_map(static fn (array $call): string => str_contains($call['url'], 'locale=es_ES') ? 'locale=es_ES' : 'locale=en_US', $h['calls']['http'])
+        );
+        self::assertSame([], $h['calls']['exists']);
+        self::assertSame([], $h['calls']['md5']);
+    }
+
+    public function testWpContentEntriesAreExcludedFromComparisonTotalAndFindings(): void
+    {
+        $h = $this->make();
+        $h['control']->locale = 'en_US';
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse([
+            'wp-admin/a.php' => self::MD5_A,
+            'wp-content/changed.php' => self::MD5_B,
+            'wp-content/huge.php' => self::MD5_A,
+            'wp-content/missing.php' => self::MD5_A,
+            'wp-includes/version.php' => self::MD5_A,
+        ]);
+        $h['control']->exists = static fn (string $path): bool => ! str_ends_with($path, 'missing.php');
+        $h['control']->size = static fn (string $path): int|false => 10;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame(2, $state['total'], 'wp-content entries are not counted in the total.');
+        self::assertSame(2, $state['cursor']);
+        self::assertTrue($state['pass_complete']);
+        self::assertSame(2, $state['hashed_this_run']);
+        self::assertSame(['total' => 0, 'items' => []], $state['changed']);
+        self::assertSame(['total' => 0, 'items' => []], $state['missing']);
+        self::assertSame(['total' => 0, 'items' => []], $state['unreadable']);
+        self::assertSame(['total' => 0, 'items' => []], $state['skipped']);
+        foreach (['exists', 'size', 'md5'] as $probe) {
+            foreach ($h['calls'][$probe] as $path) {
+                self::assertStringNotContainsString('/wp-content/', $path, 'No wp-content entry may be probed.');
+            }
+        }
+    }
+
+    public function testAMalformedWpContentEntryStillRefusesTheWholeManifest(): void
+    {
+        $cases = [
+            'bad hash' => ['wp-admin/a.php' => self::MD5_A, 'wp-content/evil.php' => 'not-an-md5'],
+            'unsafe traversal' => ['wp-content/../wp-config.php' => self::MD5_A],
+            'empty path' => ['' => self::MD5_A],
+            'backslash' => ['wp-content/evil\\path.php' => self::MD5_A],
+        ];
+
+        foreach ($cases as $label => $checksums) {
+            $h = $this->make();
+            $h['control']->locale = 'es_ES';
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($checksums);
+
+            $state = $h['verifier']->run();
+
+            self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_INVALID, $state['status'], $label . ' must refuse the manifest.');
+            self::assertCount(1, $h['calls']['http'], $label . ' must not fall back for an invalid manifest.');
+            self::assertSame([], $h['calls']['exists'], $label . ' must probe no file.');
+            self::assertSame([], $h['calls']['size']);
+            self::assertSame([], $h['calls']['md5']);
+        }
+    }
+
+    public function testAManifestWithOnlyWpContentEntriesIsInvalid(): void
+    {
+        foreach (['en_US', 'es_ES'] as $packageLocale) {
+            $h = $this->make();
+            $h['control']->locale = $packageLocale;
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse([
+                'wp-content/a.php' => self::MD5_A,
+                'wp-content/b.php' => self::MD5_B,
+            ]);
+
+            $state = $h['verifier']->run();
+
+            self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_INVALID, $state['status'], 'A manifest with nothing left to compare is invalid.');
+            self::assertCount(1, $h['calls']['http'], 'A served manifest with nothing left to compare does not fall back.');
+            self::assertSame([], $h['calls']['exists']);
+            self::assertSame([], $h['calls']['size']);
+            self::assertSame([], $h['calls']['md5']);
+        }
+    }
+
+    public function testAnEnglishFallbackPassResumesAcrossRunsInsteadOfRestarting(): void
+    {
+        $entries = self::entries(200);
+        $manifest = $entries + ['wp-content/bundled.php' => self::MD5_B];
+        $changed = ['wp-includes/file-005.php' => self::MD5_B];
+
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static function (string $url, array $args) use ($manifest, $changed): mixed {
+            if (str_contains($url, 'locale=es_ES')) {
+                return ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+            }
+
+            return self::manifestResponse($changed + $manifest);
+        };
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $first = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $first['status']);
+        self::assertSame('en_US', $first['locale']);
+        self::assertSame(200, $first['total'], 'The filtered entry list excludes wp-content on every fallback run.');
+        self::assertSame(150, $first['cursor']);
+        self::assertSame(150, $first['hashed_this_run']);
+        self::assertFalse($first['pass_complete']);
+        self::assertSame(1, $first['changed']['total']);
+        self::assertCount(2, $h['calls']['http']);
+
+        $second = $h['verifier']->run();
+
+        self::assertSame('en_US', $second['locale']);
+        self::assertSame(200, $second['cursor'], 'The second fallback run resumes from the stored cursor.');
+        self::assertSame(50, $second['hashed_this_run']);
+        self::assertTrue($second['pass_complete']);
+        self::assertSame(1, $second['changed']['total'], 'Accumulated findings survive a resumed fallback pass.');
+        self::assertCount(4, $h['calls']['http'], 'Each run re-decides the fallback identically with two requests.');
+        self::assertSame(
+            ['locale=es_ES', 'locale=en_US', 'locale=es_ES', 'locale=en_US'],
+            array_map(static fn (array $call): string => str_contains($call['url'], 'locale=es_ES') ? 'locale=es_ES' : 'locale=en_US', $h['calls']['http'])
+        );
+    }
+
+    public function testATamperedVersionPhpIsReportedAsChangedWhenThePackagesOwnManifestIsUsed(): void
+    {
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse([
+            'wp-admin/a.php' => self::MD5_A,
+            'wp-includes/version.php' => self::MD5_A,
+        ]);
+        $h['control']->size = static fn (string $path): int|false => 10;
+        $h['control']->md5 = static fn (string $path): string|false => $path === '/site/wp-includes/version.php' ? self::MD5_B : self::MD5_A;
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame('es_ES', $state['locale']);
+        self::assertCount(1, $h['calls']['http'], 'A served package manifest makes no English request.');
+        self::assertStringContainsString('locale=es_ES', $h['calls']['http'][0]['url']);
+        self::assertSame(
+            ['total' => 1, 'items' => [['path' => 'wp-includes/version.php', 'expected' => self::MD5_A, 'actual' => self::MD5_B]]],
+            $state['changed']
+        );
+        self::assertSame(['total' => 0, 'items' => []], $state['skipped']);
+    }
+
+    public function testAStoredEsEsStateRestartsThePassOnTheNextSuccessfulRun(): void
+    {
+        $entries = self::entries(200);
+        $h = $this->make(['stored' => $this->state()]);
+        $h['control']->locale = 'en_US';
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($entries);
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        self::assertSame($this->state(), $h['verifier']->read(), 'A previously stored es_ES state still validates.');
+
+        $state = $h['verifier']->run();
+
+        self::assertSame('en_US', $state['locale'], 'The state records the locale of the manifest actually used.');
+        self::assertSame(150, $state['hashed_this_run'], 'The locale change restarts from the first entry instead of resuming at 150.');
+        self::assertSame(150, $state['cursor']);
+        self::assertSame(0, $state['changed']['total'], 'The restarted pass clears the stale es_ES finding.');
+        self::assertFalse($state['pass_complete']);
+    }
+
+    public function testAnOldNotServedEsEsStateUpgradesToAFreshPassOnTheEnglishFallback(): void
+    {
+        $entries = self::entries(200);
+        $stored = $this->state(['core_version' => '7.2', 'status' => CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED]);
+        $h = $this->make(['stored' => $stored]);
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static function (string $url, array $args) use ($entries): mixed {
+            if (str_contains($url, 'locale=es_ES')) {
+                return ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+            }
+
+            return self::manifestResponse($entries);
+        };
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        self::assertSame($stored, $h['verifier']->read(), 'An old es_ES not-served state still validates.');
+
+        $state = $h['verifier']->run();
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame('7.2', $state['core_version']);
+        self::assertSame('en_US', $state['locale']);
+        self::assertSame(150, $state['hashed_this_run'], 'The old es_ES not-served state restarts as a fresh en_US pass.');
+        self::assertSame(0, $state['changed']['total'], 'The old es_ES finding is cleared.');
+        self::assertFalse($state['pass_complete']);
+        self::assertCount(2, $h['calls']['http']);
+    }
+
     /**
      * @param array<string, mixed> $config
      * @return array<string, mixed>
@@ -896,6 +1288,7 @@ final class CoreChecksumVerifierTest extends TestCase
         }
 
         $store = &$this->store;
+        $useDefaultLocale = ($config['defaultLocale'] ?? false) === true;
         $locks = [];
         $heldAt = (int) ($config['locked_at'] ?? 0);
         if (($config['locked'] ?? false) === true) {
@@ -919,7 +1312,7 @@ final class CoreChecksumVerifierTest extends TestCase
                 return ($control->http)($url, $args);
             },
             version: static fn (): string => (string) $control->version,
-            locale: static fn (): string => (string) $control->locale,
+            locale: $useDefaultLocale ? null : static fn (): string => (string) $control->locale,
             root: static fn (): string => '/site',
             exists: static function (string $path) use (&$calls, $control): bool {
                 $calls['exists'][] = $path;
@@ -979,6 +1372,29 @@ final class CoreChecksumVerifierTest extends TestCase
     }
 
     /**
+     * @param array<string, mixed> $overrides
+     * @return array<string, mixed>
+     */
+    private function state(array $overrides = []): array
+    {
+        return array_merge([
+            'schema' => 1,
+            'core_version' => '6.8.1',
+            'locale' => 'es_ES',
+            'cursor' => 150,
+            'total' => 200,
+            'hashed_this_run' => 150,
+            'pass_complete' => false,
+            'changed' => ['total' => 1, 'items' => [['path' => 'wp-admin/stale.php', 'expected' => self::MD5_A, 'actual' => self::MD5_B]]],
+            'missing' => ['total' => 0, 'items' => []],
+            'unreadable' => ['total' => 0, 'items' => []],
+            'skipped' => ['total' => 0, 'items' => []],
+            'last_run_at' => 1_700_000_000,
+            'status' => CoreChecksumVerifier::STATUS_CHECKED,
+        ], $overrides);
+    }
+
+    /**
      * @param array<string, string> $checksums
      * @return array<string, mixed>
      */
@@ -1000,4 +1416,5 @@ final class CoreChecksumVerifierTest extends TestCase
 
         return $entries;
     }
+}
 }
