@@ -51,6 +51,14 @@ msgstr ""
 msgid "%d watched file(s) were skipped for exceeding the size bound."
 msgstr ""
 
+#: src/Security/KnownVulnerabilityAlertPolicy.php:501
+msgid "- %1$s (%2$s), installed %3$s: %4$s"
+msgstr ""
+
+#: src/Security/KnownVulnerabilityAlertPolicy.php:502
+msgid "- %1$s (%2$s), installed %3$s: %4$s [%5$s]"
+msgstr ""
+
 #: src/Security/FileIntegrityAlertPolicy.php:1128
 msgid "... and %d more."
 msgstr ""
@@ -67,11 +75,11 @@ msgstr ""
 msgid "A compatibility acknowledgement is required before adding route rules."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:419
+#: src/Admin/KnownVulnerabilitiesAdmin.php:556
 msgid "A component with no known vulnerabilities is not proof of safety, and neither not tracked nor unverified is."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:427
+#: src/Admin/KnownVulnerabilitiesAdmin.php:565
 msgid "A component without an installed version is reported as unverified without querying it. A component whose answer has only malformed entries is reported as unverified, never as no known vulnerabilities."
 msgstr ""
 
@@ -119,7 +127,7 @@ msgstr ""
 msgid "A risk acknowledgement is required before enabling the selected high-impact policies. No change was made."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:422
+#: src/Admin/KnownVulnerabilitiesAdmin.php:559
 msgid "A run stops issuing requests after a total of 20 seconds; components not queried within that budget are reported as unverified."
 msgstr ""
 
@@ -143,11 +151,11 @@ msgstr ""
 msgid "A verification step did not advance, so the verification stopped. The progress is kept."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:374
+#: src/Admin/KnownVulnerabilitiesAdmin.php:458
 msgid "API error"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:430
+#: src/Admin/KnownVulnerabilitiesAdmin.php:568
 msgid "About WPVulnerability"
 msgstr ""
 
@@ -161,6 +169,10 @@ msgstr ""
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:174 src/Admin/CriticalSettingsAlertAdmin.php:182 src/Admin/FileIntegrityAdmin.php:801 src/Admin/PluginActivityAlertAdmin.php:172
 msgid "Add at least one valid recipient before enabling alerts."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:588
+msgid "Add at least one valid recipient before enabling the daily known-vulnerability check."
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:315 src/Admin/FileIntegrityAdmin.php:698 src/Admin/RestExposurePanel.php:227
@@ -191,7 +203,7 @@ msgstr ""
 msgid "Administrator account alert settings were updated."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/OnboardingAdmin.php:377 src/Security/AdministratorAccountAlertPolicy.php:127
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/OnboardingAdmin.php:378 src/Security/AdministratorAccountAlertPolicy.php:127
 msgid "Administrator account alerts"
 msgstr ""
 
@@ -207,7 +219,7 @@ msgstr ""
 msgid "Administrator role removed"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:312
+#: src/Admin/KnownVulnerabilitiesAdmin.php:396
 msgid "Affected versions: %s"
 msgstr ""
 
@@ -227,6 +239,10 @@ msgstr ""
 msgid "Alerting is enabled, but no valid recipient is configured, so the cycle could not send any alert. %1$d undelivered finding(s) are kept waiting for a configured recipient. Each cycle still hashes its next rotation slice."
 msgstr ""
 
+#: src/Admin/KnownVulnerabilitiesAdmin.php:544
+msgid "Alerts use the saved recipients and the existing opt-in webhook channels only for a finding not alerted before: component plus uuid for plugins and themes, all source ids for core (already alerted when any of them was recorded), and name plus description when an entry has no ids. A finding leaves the set only when its component is answered and it no longer applies, or the component is no longer installed; not tracked and unverified keep it. The first run after enabling, including after a previous disable, sends one fresh summary with everything currently applicable; a delivery failure on every enabled channel is retried on the next run. Messages are plain text, bounded, neutralize mentions and links, and state how many findings were omitted. At most %d alerted identities are tracked; when capacity is short the most severe findings are recorded first, and growing overflow is counted in the message and below. While a component has omitted findings above 0, its recorded identities missing from the stored list are kept; growth is compared with the count from the last answered run, so timeouts do not reset it."
+msgstr ""
+
 #: src/Admin/FileIntegrityAdmin.php:797
 msgid "All acknowledgements were cleared, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
@@ -235,7 +251,11 @@ msgstr ""
 msgid "Another core verification run is already in progress. No change was made."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:423
+#: src/Admin/KnownVulnerabilitiesAdmin.php:583
+msgid "Another known-vulnerability check is already running, so this request made no change. Try again later."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:560
 msgid "Answered components are reused for 12 hours; a rerun queries only components that are unverified, stale or whose installed version changed, and pending components are queried oldest unanswered first so none starves."
 msgstr ""
 
@@ -243,7 +263,11 @@ msgstr ""
 msgid "Apache (.htaccess)"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:244 src/Admin/OnboardingAdmin.php:248
+#: src/Admin/KnownVulnerabilitiesAdmin.php:523
+msgid "Applicable findings beyond the alert tracking bound are not tracked or alerted: %d."
+msgstr ""
+
+#: src/Admin/OnboardingAdmin.php:245 src/Admin/OnboardingAdmin.php:249
 msgid "Apply suggested safe configuration"
 msgstr ""
 
@@ -291,7 +315,7 @@ msgstr ""
 msgid "Bucket keys use HMAC SHA-256 with the WordPress authentication secret. Raw usernames, email addresses, and IP addresses are not stored in these buckets or displayed."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:304
+#: src/Admin/KnownVulnerabilitiesAdmin.php:388
 msgid "CVSS 3: %s"
 msgstr ""
 
@@ -375,6 +399,14 @@ msgstr ""
 msgid "Cerrojo diagnostics"
 msgstr ""
 
+#: src/Security/KnownVulnerabilityAlertPolicy.php:482
+msgid "Cerrojo found known vulnerabilities that apply to installed versions and were not alerted before."
+msgstr ""
+
+#: src/Security/KnownVulnerabilityAlertPolicy.php:534
+msgid "Cerrojo found more known vulnerability findings than the alert tracking capacity can record."
+msgstr ""
+
 #: src/Security/FileIntegrityAlertPolicy.php:1191
 msgid "Cerrojo keeps a signed baseline of the watched code files. The stored baseline failed its signature check or could not be read, so this cycle refused to compare and did not overwrite it."
 msgstr ""
@@ -391,7 +423,7 @@ msgstr ""
 msgid "Cerrojo only adds missing header names on eligible front-end responses. Existing names are matched case-insensitively; external spelling, values, and order remain unchanged."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:154
+#: src/Admin/KnownVulnerabilitiesAdmin.php:237
 msgid "Cerrojo queries the WPVulnerability community database for the installed WordPress core, plugins and themes and shows known vulnerabilities that apply to the installed versions. No known vulnerabilities is not proof of safety."
 msgstr ""
 
@@ -407,11 +439,21 @@ msgstr ""
 msgid "Cerrojo stores one WordPress option per site. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited."
 msgstr ""
 
+#: src/Security/KnownVulnerabilityAlertPolicy.php:473
+msgid "Cerrojo: %d new known vulnerability finding"
+msgid_plural "Cerrojo: %d new known vulnerability findings"
+msgstr[0] ""
+msgstr[1] ""
+
 #: src/Security/FileIntegrityAlertPolicy.php:1082
 msgid "Cerrojo: %d watched code file changed"
 msgid_plural "Cerrojo: %d watched code files changed"
 msgstr[0] ""
 msgstr[1] ""
+
+#: src/Security/KnownVulnerabilityAlertPolicy.php:532
+msgid "Cerrojo: known vulnerability findings beyond alert capacity grew"
+msgstr ""
 
 #: src/Security/FileIntegrityAlertPolicy.php:1189
 msgid "Cerrojo: the stored file-integrity baseline did not verify"
@@ -441,7 +483,11 @@ msgstr ""
 msgid "Channels"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:407
+#: src/Admin/KnownVulnerabilitiesAdmin.php:517
+msgid "Check daily and alert"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:492
 msgid "Check known vulnerabilities"
 msgstr ""
 
@@ -477,15 +523,15 @@ msgstr ""
 msgid "Clears every acknowledgement, forgetting which changes were acknowledged. A file that changes again alerts again; a change that the rolling reference already absorbed is not re-reported."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:232
+#: src/Admin/KnownVulnerabilitiesAdmin.php:316
 msgid "Closed on WordPress.org"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:233
+#: src/Admin/KnownVulnerabilitiesAdmin.php:317
 msgid "Closed on WordPress.org: %s"
 msgstr ""
 
-#: src/Admin/CoreIntegrityAdmin.php:572 src/Admin/FileIntegrityAdmin.php:711 src/Admin/KnownVulnerabilitiesAdmin.php:401 src/Admin/OutdatedSoftwareAdmin.php:306
+#: src/Admin/CoreIntegrityAdmin.php:572 src/Admin/FileIntegrityAdmin.php:711 src/Admin/KnownVulnerabilitiesAdmin.php:486 src/Admin/OutdatedSoftwareAdmin.php:306
 msgid "Commands"
 msgstr ""
 
@@ -501,7 +547,7 @@ msgstr ""
 msgid "Compatibility warning:"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:215
+#: src/Admin/KnownVulnerabilitiesAdmin.php:299
 msgid "Component"
 msgstr ""
 
@@ -517,7 +563,7 @@ msgstr ""
 msgid "Confirm the acknowledgement before clearing the webhook channels. No change was made."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:351
+#: src/Admin/OnboardingAdmin.php:352
 msgid "Confirm the acknowledgement before rolling back. No change was made."
 msgstr ""
 
@@ -533,7 +579,7 @@ msgstr ""
 msgid "Contextual current user login: %s"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:227
+#: src/Admin/OnboardingAdmin.php:228
 msgid "Control"
 msgstr ""
 
@@ -541,7 +587,7 @@ msgstr ""
 msgid "Cooldowns"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:219
+#: src/Admin/KnownVulnerabilitiesAdmin.php:303
 msgid "Core"
 msgstr ""
 
@@ -609,7 +655,7 @@ msgstr ""
 msgid "Current mode: trusted proxy without a resolvable client address. Only the identity dimension is applied."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:227
+#: src/Admin/OnboardingAdmin.php:228
 msgid "Current state"
 msgstr ""
 
@@ -617,7 +663,15 @@ msgstr ""
 msgid "DISALLOW_FILE_EDIT is defined outside Cerrojo, so Cerrojo did not change its preference."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:418
+#: src/Admin/KnownVulnerabilitiesAdmin.php:516
+msgid "Daily check and alert settings"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:502
+msgid "Daily check and alerts"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:555
 msgid "Data comes from the third-party community database WPVulnerability; Cerrojo does not maintain it and cannot guarantee that it is complete or current."
 msgstr ""
 
@@ -625,11 +679,11 @@ msgstr ""
 msgid "Date: %s"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:215
+#: src/Admin/KnownVulnerabilitiesAdmin.php:299
 msgid "Details"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:211
+#: src/Admin/OnboardingAdmin.php:212
 msgid "Diagnostics come first: review the Cerrojo diagnostics below before changing anything, and only turn on a control you understand."
 msgstr ""
 
@@ -689,7 +743,7 @@ msgstr ""
 msgid "Disable selected"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:277 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/KnownVulnerabilitiesAdmin.php:502 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:278 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Disabled"
 msgstr ""
 
@@ -717,16 +771,20 @@ msgstr ""
 msgid "Each alert makes one POST attempt per channel with a 10 s timeout and no retries. A 2xx answer means the endpoint accepted the request, not that a person read it. Payloads carry the event summary and may include file paths. Endpoints and tokens are counted per type and are never displayed. Nothing is sent while disabled."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:421
+#: src/Admin/KnownVulnerabilitiesAdmin.php:558
 msgid "Each check sends only the installed component slugs and the WordPress core version, one HTTPS request per component from this server IP address, to WPVulnerability at https://www.wpvulnerability.net/; no site URL, credentials, content, cookies or WordPress default user agent are sent."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:424
-msgid "Each component lists at most 20 applicable entries and up to 10 HTTPS source links per entry; the total applicable entry count is still shown, and malformed entries are skipped and counted."
+#: src/Admin/KnownVulnerabilitiesAdmin.php:561
+msgid "Each component lists at most 20 applicable entries and up to 10 HTTPS source links per entry, ordered by CVSS 3 score with the highest first and unscored last, with a deterministic tie-breaker; the total applicable entry count is still shown, and malformed entries are skipped and counted. Alert evaluation uses every applicable finding stored compactly up to 250 findings per component and 1000 overall; when capacity is short the most severe findings are kept first and unrecorded findings are counted."
 msgstr ""
 
 #: src/Admin/OutdatedSoftwareAdmin.php:326
 msgid "Each item is one HTTPS request from this server, so a run makes one request for core plus one per queried plugin and theme."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:562
+msgid "Each request is capped at 2 MiB; an answer cut by that cap is reported as unverified, never parsed as complete."
 msgstr ""
 
 #: src/Admin/CoreIntegrityAdmin.php:400
@@ -801,7 +859,7 @@ msgstr ""
 msgid "Enable webhook channels"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:277 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
+#: src/Admin/AdministratorAccountAlertAdmin.php:104 src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177 src/Admin/KnownVulnerabilitiesAdmin.php:502 src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:278 src/Admin/PluginActivityAlertAdmin.php:104 src/Admin/SecurityHeadersAdmin.php:271 src/Admin/SecurityHeadersAdmin.php:280 src/Admin/SecurityHeadersAdmin.php:290 src/Admin/WebhookChannelsAdmin.php:168 src/Admin/XmlRpcPingbackAdmin.php:87
 msgid "Enabled"
 msgstr ""
 
@@ -821,6 +879,10 @@ msgstr ""
 msgid "Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient. Disabling preserves the configured recipient list and clears the scheduled daily check."
 msgstr ""
 
+#: src/Admin/KnownVulnerabilitiesAdmin.php:520
+msgid "Enter email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient. Disabling preserves the recipients and clears the scheduled daily check. Re-enabling clears the alerted set so the first run sends one fresh summary with everything currently applicable."
+msgstr ""
+
 #: src/Admin/CriticalSettingsAlertAdmin.php:131
 msgid "Enter up to 50 recipients as email addresses separated by commas or new lines. Every address must be valid. Enabling requires at least one recipient."
 msgstr ""
@@ -837,7 +899,7 @@ msgstr ""
 msgid "Every listed finding from the last cycle that has a content hash was marked known; the corresponding alert stops until the acknowledgements are cleared. A listed finding without a content hash cannot be acknowledged, because there is no content hash to acknowledge."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:173 src/Admin/CriticalSettingsAlertAdmin.php:181 src/Admin/FileIntegrityAdmin.php:798 src/Admin/PluginActivityAlertAdmin.php:171
+#: src/Admin/AdministratorAccountAlertAdmin.php:173 src/Admin/CriticalSettingsAlertAdmin.php:181 src/Admin/FileIntegrityAdmin.php:798 src/Admin/KnownVulnerabilitiesAdmin.php:587 src/Admin/PluginActivityAlertAdmin.php:171
 msgid "Every recipient must be a valid email address. No change was made."
 msgstr ""
 
@@ -857,7 +919,7 @@ msgstr ""
 msgid "Failed attempts"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:341
+#: src/Admin/OnboardingAdmin.php:342
 msgid "Failed controls: %s."
 msgstr ""
 
@@ -865,7 +927,7 @@ msgstr ""
 msgid "Failure thresholds"
 msgstr ""
 
-#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:380 src/Security/FileIntegrityAlertPolicy.php:380
+#: src/Admin/FileIntegrityAdmin.php:177 src/Admin/OnboardingAdmin.php:381 src/Security/FileIntegrityAlertPolicy.php:380
 msgid "File change tripwire"
 msgstr ""
 
@@ -897,8 +959,16 @@ msgstr ""
 msgid "Findings accumulated in this pass"
 msgstr ""
 
+#: src/Security/KnownVulnerabilityAlertPolicy.php:485 src/Security/KnownVulnerabilityAlertPolicy.php:535
+msgid "Findings beyond the alert tracking bound: %d"
+msgstr ""
+
 #: src/Admin/FileIntegrityAdmin.php:626
 msgid "Findings from this cycle"
+msgstr ""
+
+#: src/Security/KnownVulnerabilityAlertPolicy.php:491 src/Security/KnownVulnerabilityAlertPolicy.php:514
+msgid "Findings omitted: %d"
 msgstr ""
 
 #: src/Admin/CoreIntegrityAdmin.php:332
@@ -925,7 +995,7 @@ msgstr ""
 msgid "HTTP %s"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:374 src/Security/OnboardingPolicy.php:140
+#: src/Admin/OnboardingAdmin.php:375 src/Security/OnboardingPolicy.php:151
 msgid "HTTP security header baseline"
 msgstr ""
 
@@ -933,7 +1003,7 @@ msgstr ""
 msgid "HTTP security header policies"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:372
+#: src/Admin/KnownVulnerabilitiesAdmin.php:456
 msgid "HTTP status error"
 msgstr ""
 
@@ -981,7 +1051,7 @@ msgstr ""
 msgid "I understand that legitimate users, especially behind shared proxies, can be temporarily locked out. I can disable Login Protection from this page to stop future enforcement."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:260
+#: src/Admin/OnboardingAdmin.php:261
 msgid "I understand that rolling back disables every Cerrojo control on this site, including controls I enabled myself, while recipients, baselines and stored results are kept."
 msgstr ""
 
@@ -993,11 +1063,11 @@ msgstr ""
 msgid "Individual controls"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:215 src/Admin/OutdatedSoftwareAdmin.php:248
+#: src/Admin/KnownVulnerabilitiesAdmin.php:299 src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Installed"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:373
+#: src/Admin/KnownVulnerabilitiesAdmin.php:457
 msgid "Invalid response"
 msgstr ""
 
@@ -1005,15 +1075,19 @@ msgstr ""
 msgid "Invalidate all current Login Protection buckets while preserving the enabled state and aggregate metrics."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:215 src/Admin/OutdatedSoftwareAdmin.php:248
+#: src/Admin/KnownVulnerabilitiesAdmin.php:299 src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Kind"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:152
+#: src/Admin/OnboardingAdmin.php:382 src/Security/KnownVulnerabilityAlertPolicy.php:198
+msgid "Known vulnerability alerts"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:235
 msgid "Known vulnerability check"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:346
+#: src/Admin/KnownVulnerabilitiesAdmin.php:430
 msgid "Known vulnerability entries apply to the installed version."
 msgstr ""
 
@@ -1025,11 +1099,11 @@ msgstr ""
 msgid "Last check cycle"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:166
+#: src/Admin/KnownVulnerabilitiesAdmin.php:250
 msgid "Last check summary"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:176
+#: src/Admin/KnownVulnerabilitiesAdmin.php:260
 msgid "Last check: %s."
 msgstr ""
 
@@ -1069,7 +1143,7 @@ msgstr ""
 msgid "Legacy cross-domain policy denial"
 msgstr ""
 
-#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:372 src/Security/OnboardingPolicy.php:130
+#: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:373 src/Security/OnboardingPolicy.php:141
 msgid "Login Protection"
 msgstr ""
 
@@ -1117,7 +1191,7 @@ msgstr ""
 msgid "Missing files"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:376
+#: src/Admin/KnownVulnerabilitiesAdmin.php:460
 msgid "Missing installed version"
 msgstr ""
 
@@ -1237,7 +1311,7 @@ msgstr ""
 msgid "No deprecated headers."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:316 src/Admin/KnownVulnerabilitiesAdmin.php:320
+#: src/Admin/KnownVulnerabilitiesAdmin.php:400 src/Admin/KnownVulnerabilitiesAdmin.php:404
 msgid "No fixed version known"
 msgstr ""
 
@@ -1245,15 +1319,15 @@ msgstr ""
 msgid "No global"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:195
+#: src/Admin/KnownVulnerabilitiesAdmin.php:279
 msgid "No known"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:361
+#: src/Admin/KnownVulnerabilitiesAdmin.php:445
 msgid "No known vulnerabilities"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:169
+#: src/Admin/KnownVulnerabilitiesAdmin.php:253
 msgid "No known-vulnerability check recorded yet, which is not proof the site is safe."
 msgstr ""
 
@@ -1261,7 +1335,7 @@ msgstr ""
 msgid "No recipient is configured. Enabling requires at least one valid recipient; a cycle without a recipient cannot send any alert."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:183 src/Admin/CriticalSettingsAlertAdmin.php:191 src/Admin/FileIntegrityAdmin.php:810 src/Admin/PluginActivityAlertAdmin.php:181
+#: src/Admin/AdministratorAccountAlertAdmin.php:183 src/Admin/CriticalSettingsAlertAdmin.php:191 src/Admin/FileIntegrityAdmin.php:810 src/Admin/KnownVulnerabilitiesAdmin.php:594 src/Admin/PluginActivityAlertAdmin.php:181
 msgid "No recipient is saved, so no test email was sent. Add and save at least one valid recipient first."
 msgstr ""
 
@@ -1297,7 +1371,7 @@ msgstr ""
 msgid "Not sent"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:196 src/Admin/KnownVulnerabilitiesAdmin.php:362
+#: src/Admin/KnownVulnerabilitiesAdmin.php:280 src/Admin/KnownVulnerabilitiesAdmin.php:446
 msgid "Not tracked"
 msgstr ""
 
@@ -1329,11 +1403,11 @@ msgstr ""
 msgid "Only files listed in the official WordPress.org checksum manifest for the exact WordPress version and the installed core package's locale are compared. The manifest locale comes from the installed core package, never from the site's interface locale. Files that are not in the manifest are not reported."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:425
-msgid "Only https:// source links are shown, and API strings are escaped and truncated (names at 200 characters)."
+#: src/Admin/KnownVulnerabilitiesAdmin.php:563
+msgid "Only https:// source links are shown, API strings are escaped and truncated (names at 200 characters). API-derived alert text is neutralized per character without deleting it: < before a non-space character becomes a look-alike unless it is <= or before a digit, every @ is followed by a zero-width space, :// is written as [:]//, and ]( is broken, while the plugin own panel link stays intact."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:377
+#: src/Admin/KnownVulnerabilitiesAdmin.php:461
 msgid "Only malformed entries in the answer"
 msgstr ""
 
@@ -1361,7 +1435,7 @@ msgstr ""
 msgid "Opener isolation"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:375
+#: src/Admin/OnboardingAdmin.php:376
 msgid "Optional HTTP security header groups"
 msgstr ""
 
@@ -1393,7 +1467,7 @@ msgstr ""
 msgid "Permission-class-changed route keys"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:221 src/Admin/OutdatedSoftwareAdmin.php:252
+#: src/Admin/KnownVulnerabilitiesAdmin.php:305 src/Admin/OutdatedSoftwareAdmin.php:252
 msgid "Plugin"
 msgstr ""
 
@@ -1409,7 +1483,7 @@ msgstr ""
 msgid "Plugin activity email alert settings were already in the requested state."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:379 src/Admin/PluginActivityAlertAdmin.php:104 src/Security/PluginActivityAlertPolicy.php:122
+#: src/Admin/OnboardingAdmin.php:380 src/Admin/PluginActivityAlertAdmin.php:104 src/Security/PluginActivityAlertPolicy.php:122
 msgid "Plugin activity email alerts"
 msgstr ""
 
@@ -1429,7 +1503,7 @@ msgstr ""
 msgid "Plugin: %s"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:420
+#: src/Admin/KnownVulnerabilitiesAdmin.php:557
 msgid "Premium, custom and private components are usually not tracked by the database."
 msgstr ""
 
@@ -1445,11 +1519,11 @@ msgstr ""
 msgid "Queries WordPress.org for the latest published versions of the installed core, plugins and themes and stores one snapshot. Nothing is installed, updated or deleted."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:409
+#: src/Admin/KnownVulnerabilitiesAdmin.php:494
 msgid "Queries the WPVulnerability database for the installed core, plugins and themes and stores one snapshot. Nothing is installed, updated, deleted or changed; viewing this page makes no request."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:209
+#: src/Admin/OnboardingAdmin.php:210
 msgid "Quick setup"
 msgstr ""
 
@@ -1465,7 +1539,7 @@ msgstr ""
 msgid "REST Exposure Findings"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:376 src/Admin/RestRouteControlsAdmin.php:142
+#: src/Admin/OnboardingAdmin.php:377 src/Admin/RestRouteControlsAdmin.php:142
 msgid "REST Route Controls"
 msgstr ""
 
@@ -1489,7 +1563,7 @@ msgstr ""
 msgid "Reason: %s"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:121 src/Admin/CriticalSettingsAlertAdmin.php:129 src/Admin/FileIntegrityAdmin.php:717 src/Admin/PluginActivityAlertAdmin.php:118
+#: src/Admin/AdministratorAccountAlertAdmin.php:121 src/Admin/CriticalSettingsAlertAdmin.php:129 src/Admin/FileIntegrityAdmin.php:717 src/Admin/KnownVulnerabilitiesAdmin.php:518 src/Admin/PluginActivityAlertAdmin.php:118
 msgid "Recipients"
 msgstr ""
 
@@ -1537,6 +1611,10 @@ msgstr ""
 msgid "Resolved client address"
 msgstr ""
 
+#: src/Admin/KnownVulnerabilitiesAdmin.php:462
+msgid "Response exceeded the size limit"
+msgstr ""
+
 #: src/Admin/CoreIntegrityAdmin.php:405
 msgid "Results accumulate during a pass and reset when a new pass starts."
 msgstr ""
@@ -1545,8 +1623,8 @@ msgstr ""
 msgid "Results are a snapshot at the stored date and are not refreshed until the next run."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:428
-msgid "Results are one stored snapshot in a single non-autoloaded option and are not refreshed until the next check. Nothing is installed, updated, deleted or changed."
+#: src/Admin/KnownVulnerabilitiesAdmin.php:566
+msgid "Results are one stored snapshot in a single non-autoloaded option; the opt-in daily check keeps its recipients and bounded alerted set in a second non-autoloaded option, a failed alert write marker in a third, and a lock option prevents overlapping runs, all removed on uninstall. Results are not refreshed until the next check. Nothing is installed, updated, deleted or changed."
 msgstr ""
 
 #: src/Admin/SecurityDashboard.php:182
@@ -1557,6 +1635,10 @@ msgstr ""
 msgid "Review exact header policies, select bounded changes, and verify the final response at every serving edge."
 msgstr ""
 
+#: src/Security/KnownVulnerabilityAlertPolicy.php:483 src/Security/KnownVulnerabilityAlertPolicy.php:536
+msgid "Review in Cerrojo Security Toolkit: %s"
+msgstr ""
+
 #: src/Admin/SecurityDashboard.php:117
 msgid "Review the active REST route-template catalog and choose method-level blocks."
 msgstr ""
@@ -1565,15 +1647,15 @@ msgstr ""
 msgid "Role: administrator"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:256 src/Admin/OnboardingAdmin.php:261
+#: src/Admin/OnboardingAdmin.php:257 src/Admin/OnboardingAdmin.php:262
 msgid "Roll back all Cerrojo controls"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:257
-msgid "Rollback disables every Cerrojo control on this site: the file editor lock, Login Protection, XML-RPC Pingback Protection, the security headers baseline and every optional header group, REST route blocks, the alert delivery tools, the file change tripwire and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept, and no option is deleted. It never touches WordPress core, other files or other plugins."
+#: src/Admin/OnboardingAdmin.php:258
+msgid "Rollback disables every Cerrojo control on this site: the file editor lock, Login Protection, XML-RPC Pingback Protection, the security headers baseline and every optional header group, REST route blocks, the alert delivery tools, the file change tripwire, the known-vulnerability daily check and its scheduled event, and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept, and no option is deleted. It never touches WordPress core, other files or other plugins."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:324
+#: src/Admin/OnboardingAdmin.php:325
 msgid "Rollback: %1$d changed, %2$d unchanged, %3$d failed. Recipients, watched surfaces, baselines, stored results and every stored option were kept; a control that failed keeps its prior state."
 msgstr ""
 
@@ -1585,7 +1667,7 @@ msgstr ""
 msgid "Run a check now"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:375
+#: src/Admin/KnownVulnerabilitiesAdmin.php:459
 msgid "Run budget exhausted"
 msgstr ""
 
@@ -1611,6 +1693,10 @@ msgstr ""
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:127
 msgid "Save administrator account alert settings"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:526
+msgid "Save daily check and alert settings"
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:727
@@ -1661,8 +1747,12 @@ msgstr ""
 msgid "Send test"
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:136 src/Admin/CriticalSettingsAlertAdmin.php:144 src/Admin/FileIntegrityAdmin.php:733 src/Admin/PluginActivityAlertAdmin.php:133
+#: src/Admin/AdministratorAccountAlertAdmin.php:136 src/Admin/CriticalSettingsAlertAdmin.php:144 src/Admin/FileIntegrityAdmin.php:733 src/Admin/KnownVulnerabilitiesAdmin.php:535 src/Admin/PluginActivityAlertAdmin.php:133
 msgid "Send test email"
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:537
+msgid "Sends one test email to the saved recipients. It does not change the stored alert record and acceptance by the mail transport is not proof of delivery."
 msgstr ""
 
 #: src/Admin/AdministratorAccountAlertAdmin.php:138 src/Admin/CriticalSettingsAlertAdmin.php:146 src/Admin/FileIntegrityAdmin.php:735 src/Admin/PluginActivityAlertAdmin.php:135
@@ -1685,7 +1775,7 @@ msgstr ""
 msgid "Showing"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:270
+#: src/Admin/KnownVulnerabilitiesAdmin.php:354
 msgid "Showing %1$d of %2$d applicable entries; the remaining entries are omitted for length."
 msgstr ""
 
@@ -1717,7 +1807,7 @@ msgstr ""
 msgid "Since the baseline was captured, the registered route keys are unchanged."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:426
+#: src/Admin/KnownVulnerabilitiesAdmin.php:564
 msgid "Single-file plugins without a directory are not queried and are reported as not tracked."
 msgstr ""
 
@@ -1737,7 +1827,7 @@ msgstr ""
 msgid "Skipped"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:253
+#: src/Admin/KnownVulnerabilitiesAdmin.php:337
 msgid "Skipped %d malformed entry from the API answer."
 msgid_plural "Skipped %d malformed entries from the API answer."
 msgstr[0] ""
@@ -1767,7 +1857,7 @@ msgstr ""
 msgid "State"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:215
+#: src/Admin/KnownVulnerabilitiesAdmin.php:299
 msgid "Status"
 msgstr ""
 
@@ -1795,11 +1885,11 @@ msgstr ""
 msgid "Stored route count:"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:316
+#: src/Admin/OnboardingAdmin.php:317
 msgid "Suggested configuration: %1$d of %2$d controls applied, %3$d unchanged, %4$d failed. Nothing outside the suggested set was changed; a control that failed keeps its prior state."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:226
+#: src/Admin/OnboardingAdmin.php:227
 msgid "Suggested safe configuration"
 msgstr ""
 
@@ -1827,15 +1917,15 @@ msgstr ""
 msgid "Temporary Login Protection blocks were reset. Aggregate metrics were preserved."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:180 src/Admin/CriticalSettingsAlertAdmin.php:188 src/Admin/FileIntegrityAdmin.php:807 src/Admin/PluginActivityAlertAdmin.php:178
+#: src/Admin/AdministratorAccountAlertAdmin.php:180 src/Admin/CriticalSettingsAlertAdmin.php:188 src/Admin/FileIntegrityAdmin.php:807 src/Admin/KnownVulnerabilitiesAdmin.php:591 src/Admin/PluginActivityAlertAdmin.php:178
 msgid "Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:181 src/Admin/CriticalSettingsAlertAdmin.php:189 src/Admin/FileIntegrityAdmin.php:808 src/Admin/PluginActivityAlertAdmin.php:179
+#: src/Admin/AdministratorAccountAlertAdmin.php:181 src/Admin/CriticalSettingsAlertAdmin.php:189 src/Admin/FileIntegrityAdmin.php:808 src/Admin/KnownVulnerabilitiesAdmin.php:592 src/Admin/PluginActivityAlertAdmin.php:179
 msgid "Test email: the mail transport did not accept the message. Check the site's mail configuration."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:182 src/Admin/CriticalSettingsAlertAdmin.php:190 src/Admin/FileIntegrityAdmin.php:809 src/Admin/PluginActivityAlertAdmin.php:180
+#: src/Admin/AdministratorAccountAlertAdmin.php:182 src/Admin/CriticalSettingsAlertAdmin.php:190 src/Admin/FileIntegrityAdmin.php:809 src/Admin/KnownVulnerabilitiesAdmin.php:593 src/Admin/PluginActivityAlertAdmin.php:180
 msgid "Test email: the mail transport raised an error while sending the message."
 msgstr ""
 
@@ -1907,7 +1997,11 @@ msgstr ""
 msgid "The address dimension is applied for this request. The address itself is never displayed."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:350
+#: src/Admin/KnownVulnerabilitiesAdmin.php:590
+msgid "The alert was sent, but WordPress could not save the alerted findings, so the next check may alert about the same findings again."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:434
 msgid "The answer could not be verified (reason: %s). Not proof of safety."
 msgstr ""
 
@@ -1923,7 +2017,7 @@ msgstr ""
 msgid "The baseline was truncated: it stores only the first 500 registered route keys of the measured total, so keys beyond that bound are missing from every comparison. Recorded total:"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:437 src/Admin/OutdatedSoftwareAdmin.php:336
+#: src/Admin/KnownVulnerabilitiesAdmin.php:575 src/Admin/OutdatedSoftwareAdmin.php:336
 msgid "The check completed and its outcome is recorded below."
 msgstr ""
 
@@ -1931,15 +2025,15 @@ msgstr ""
 msgid "The check could not classify the core version or any installed item. Nothing is reported as up to date."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:439
+#: src/Admin/KnownVulnerabilitiesAdmin.php:577
 msgid "The check could not verify any component. Nothing is reported as safe."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:440 src/Admin/OutdatedSoftwareAdmin.php:339
+#: src/Admin/KnownVulnerabilitiesAdmin.php:578 src/Admin/OutdatedSoftwareAdmin.php:339
 msgid "The check did not complete and nothing was recorded. No change was made."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:438
+#: src/Admin/KnownVulnerabilitiesAdmin.php:576
 msgid "The check ran but some components could not be verified and are reported as unverified, never as safe."
 msgstr ""
 
@@ -1987,7 +2081,23 @@ msgstr ""
 msgid "The cycle ran and compared the watched files with the stored baseline. There are no changes that still demand an alert in this record; that alone is not proof that the site remains clean."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:348
+#: src/Admin/KnownVulnerabilitiesAdmin.php:540
+msgid "The daily check runs through WP-Cron, which only runs when the site receives traffic unless a real cron is configured. A real cron can run the hook %1$s, for example with \"wp cron event run %1$s\". Disabling, deactivating or deleting the plugin clears the schedule. While the setting is off, a stale event makes no request, and neither page views nor the Site Health test query WPVulnerability."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:586
+msgid "The daily known-vulnerability check settings were already in the requested state."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:585
+msgid "The daily known-vulnerability check was disabled. Configured recipients were preserved and the scheduled daily check was cleared."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:584
+msgid "The daily known-vulnerability check was enabled and scheduled. Re-enabling clears the alerted set, so the first run sends one fresh summary with everything currently applicable."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:432
 msgid "The database does not track this component. Not proof of safety."
 msgstr ""
 
@@ -2005,6 +2115,10 @@ msgstr ""
 
 #: src/Cli/CerrojoCli.php:313
 msgid "The file scan did not return a usable capture."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:507
+msgid "The last alert was sent at %s, but WordPress could not save the alerted findings. The next check may alert about the same findings again."
 msgstr ""
 
 #: src/Admin/FileIntegrityAdmin.php:388
@@ -2027,7 +2141,7 @@ msgstr ""
 msgid "The pass is not complete: the next run continues after this cursor and keeps the findings listed here."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:607 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:804 src/Admin/KnownVulnerabilitiesAdmin.php:442 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
+#: src/Admin/AdministratorAccountAlertAdmin.php:176 src/Admin/CoreIntegrityAdmin.php:607 src/Admin/CriticalSettingsAlertAdmin.php:184 src/Admin/FileEditorAdmin.php:141 src/Admin/FileIntegrityAdmin.php:804 src/Admin/KnownVulnerabilitiesAdmin.php:580 src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:354 src/Admin/OutdatedSoftwareAdmin.php:341 src/Admin/PluginActivityAlertAdmin.php:174 src/Admin/RestExposurePanel.php:329 src/Admin/RestRouteControlsAdmin.php:281 src/Admin/SecurityHeadersAdmin.php:731 src/Admin/WebhookChannelsAdmin.php:269 src/Admin/XmlRpcPingbackAdmin.php:126
 msgid "The request could not be verified. No change was made."
 msgstr ""
 
@@ -2035,7 +2149,7 @@ msgstr ""
 msgid "The request must use POST. No change was made."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:606 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:803 src/Admin/KnownVulnerabilitiesAdmin.php:441 src/Admin/OnboardingAdmin.php:352 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
+#: src/Admin/AdministratorAccountAlertAdmin.php:175 src/Admin/CoreIntegrityAdmin.php:606 src/Admin/CriticalSettingsAlertAdmin.php:183 src/Admin/FileIntegrityAdmin.php:803 src/Admin/KnownVulnerabilitiesAdmin.php:579 src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:340 src/Admin/PluginActivityAlertAdmin.php:173 src/Admin/WebhookChannelsAdmin.php:268
 msgid "The request was malformed or did not use POST. No change was made."
 msgstr ""
 
@@ -2075,11 +2189,11 @@ msgstr ""
 msgid "The requested file integrity command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:443
+#: src/Admin/KnownVulnerabilitiesAdmin.php:581
 msgid "The requested known-vulnerability command is not supported. No change was made."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:354
+#: src/Admin/OnboardingAdmin.php:355
 msgid "The requested onboarding command is not supported. No change was made."
 msgstr ""
 
@@ -2175,8 +2289,8 @@ msgstr ""
 msgid "The stored baseline was written before Cerrojo signed it, so this cycle refused to compare and did not overwrite it. Its hashes are not reused: capture a new baseline to restore the comparison, and expect the next hashing pass to re-hash every watched file."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:212
-msgid "The suggested safe configuration only turns on reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Each one can be turned off again from its own panel or with the global rollback. Alert delivery tools, webhook channels, REST route blocking and the file change tripwire are left to the administrator: they need recipients, endpoints or rules only you can decide."
+#: src/Admin/OnboardingAdmin.php:213
+msgid "The suggested safe configuration only turns on reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Each one can be turned off again from its own panel or with the global rollback. Alert delivery tools, webhook channels, REST route blocking, the file change tripwire and the known-vulnerability daily check are left to the administrator: they need recipients, endpoints or rules only you can decide."
 msgstr ""
 
 #: src/Cli/CerrojoCli.php:216 src/Cli/CerrojoCli.php:222
@@ -2243,7 +2357,7 @@ msgstr ""
 msgid "The webhook channel could not build a request."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:220 src/Admin/OutdatedSoftwareAdmin.php:251
+#: src/Admin/KnownVulnerabilitiesAdmin.php:304 src/Admin/OutdatedSoftwareAdmin.php:251
 msgid "Theme"
 msgstr ""
 
@@ -2339,11 +2453,15 @@ msgstr ""
 msgid "Total reports: %d"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:347
+#: src/Admin/KnownVulnerabilitiesAdmin.php:521
+msgid "Tracked alerted findings: %d of %d."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:431
 msgid "Tracked by the database, but no listed vulnerability applies to the installed version. Not proof of safety."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:371
+#: src/Admin/KnownVulnerabilitiesAdmin.php:455
 msgid "Transport error"
 msgstr ""
 
@@ -2367,7 +2485,7 @@ msgstr ""
 msgid "Trusted proxy addresses or ranges (one per line):"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:245
+#: src/Admin/OnboardingAdmin.php:246
 msgid "Turns on only the suggested controls above that are still disabled; controls that are already enabled are left as they are. Nothing outside the suggested set is changed."
 msgstr ""
 
@@ -2383,7 +2501,7 @@ msgstr ""
 msgid "URL Change Alert settings were updated."
 msgstr ""
 
-#: src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/OnboardingAdmin.php:378 src/Security/CriticalSettingsAlertPolicy.php:120
+#: src/Admin/CriticalSettingsAlertAdmin.php:111 src/Admin/OnboardingAdmin.php:379 src/Security/CriticalSettingsAlertPolicy.php:120
 msgid "URL Change Alerts"
 msgstr ""
 
@@ -2391,11 +2509,11 @@ msgstr ""
 msgid "Unavailable"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:364 src/Admin/OutdatedSoftwareAdmin.php:191
+#: src/Admin/KnownVulnerabilitiesAdmin.php:448 src/Admin/OutdatedSoftwareAdmin.php:191
 msgid "Unknown"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:378
+#: src/Admin/KnownVulnerabilitiesAdmin.php:463
 msgid "Unknown reason"
 msgstr ""
 
@@ -2415,7 +2533,7 @@ msgstr ""
 msgid "Unreadable files"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:197 src/Admin/KnownVulnerabilitiesAdmin.php:363
+#: src/Admin/KnownVulnerabilitiesAdmin.php:281 src/Admin/KnownVulnerabilitiesAdmin.php:447
 msgid "Unverified"
 msgstr ""
 
@@ -2443,11 +2561,11 @@ msgstr ""
 msgid "Version: %s"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:194 src/Admin/KnownVulnerabilitiesAdmin.php:360
+#: src/Admin/KnownVulnerabilitiesAdmin.php:278 src/Admin/KnownVulnerabilitiesAdmin.php:444
 msgid "Vulnerable"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:430
+#: src/Admin/KnownVulnerabilitiesAdmin.php:568
 msgid "WPVulnerability operator legal page"
 msgstr ""
 
@@ -2475,7 +2593,7 @@ msgstr ""
 msgid "Webhook channel settings were updated. The stored channel list was kept because the channels textarea was empty."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:381 src/Admin/WebhookChannelsAdmin.php:168
+#: src/Admin/OnboardingAdmin.php:383 src/Admin/WebhookChannelsAdmin.php:168
 msgid "Webhook channels"
 msgstr ""
 
@@ -2499,7 +2617,7 @@ msgstr ""
 msgid "Webhook transport error."
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:416
+#: src/Admin/KnownVulnerabilitiesAdmin.php:553
 msgid "What this check covers and what it does not"
 msgstr ""
 
@@ -2517,6 +2635,10 @@ msgstr ""
 
 #: src/Admin/CoreIntegrityAdmin.php:398
 msgid "When the core package locale is not en_US and WordPress.org publishes no manifest for it, the same run requests the en_US manifest once. On that fallback, wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match."
+msgstr ""
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:503
+msgid "While enabled, a daily WP-Cron event runs the same bounded check as the manual command and sends at most one plain-text summary for findings that apply and were not alerted before. Enabling stores the setting and schedule only: it makes no request."
 msgstr ""
 
 #: src/Admin/CoreIntegrityAdmin.php:580
@@ -2563,6 +2685,10 @@ msgstr ""
 msgid "WordPress could not save the administrator account alert settings. The prior state may remain."
 msgstr ""
 
+#: src/Admin/KnownVulnerabilitiesAdmin.php:589
+msgid "WordPress could not save the daily known-vulnerability check settings. The prior state may remain."
+msgstr ""
+
 #: src/Admin/PluginActivityAlertAdmin.php:177
 msgid "WordPress could not save the plugin activity email alert settings. The prior state may remain."
 msgstr ""
@@ -2579,7 +2705,7 @@ msgstr ""
 msgid "WordPress did not store every change from this save. Any setting that failed to save keeps its prior value."
 msgstr ""
 
-#: src/Admin/FileEditorAdmin.php:87 src/Admin/OnboardingAdmin.php:371 src/Security/OnboardingPolicy.php:125
+#: src/Admin/FileEditorAdmin.php:87 src/Admin/OnboardingAdmin.php:372 src/Security/OnboardingPolicy.php:136
 msgid "WordPress file editor lock"
 msgstr ""
 
@@ -2599,7 +2725,7 @@ msgstr ""
 msgid "WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The progress is kept."
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:373 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:135
+#: src/Admin/OnboardingAdmin.php:374 src/Admin/XmlRpcPingbackAdmin.php:91 src/Security/OnboardingPolicy.php:146
 msgid "XML-RPC Pingback Protection"
 msgstr ""
 
@@ -2619,7 +2745,7 @@ msgstr ""
 msgid "You are not allowed to manage Cerrojo Security Toolkit."
 msgstr ""
 
-#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:609 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:806 src/Admin/KnownVulnerabilitiesAdmin.php:444 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:355 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
+#: src/Admin/AdministratorAccountAlertAdmin.php:178 src/Admin/CoreIntegrityAdmin.php:609 src/Admin/CriticalSettingsAlertAdmin.php:186 src/Admin/FileEditorAdmin.php:143 src/Admin/FileIntegrityAdmin.php:806 src/Admin/KnownVulnerabilitiesAdmin.php:582 src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:356 src/Admin/OutdatedSoftwareAdmin.php:343 src/Admin/PluginActivityAlertAdmin.php:176 src/Admin/RestRouteControlsAdmin.php:283 src/Admin/SecurityHeadersAdmin.php:742 src/Admin/WebhookChannelsAdmin.php:271 src/Admin/XmlRpcPingbackAdmin.php:128
 msgid "You are not allowed to perform this action. No change was made."
 msgstr ""
 
@@ -2643,7 +2769,7 @@ msgstr ""
 msgid "a watched surface is absent while its stored entries remain"
 msgstr ""
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:313
+#: src/Admin/KnownVulnerabilitiesAdmin.php:397
 msgid "all versions"
 msgstr ""
 
