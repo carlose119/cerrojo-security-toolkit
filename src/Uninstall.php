@@ -43,6 +43,7 @@ final class Uninstall
         'bastion_security_wp_file_integrity_alerts',
         'bastion_security_wp_file_integrity_baseline',
         'bastion_security_wp_file_integrity_surfaces',
+        'bastion_security_wp_known_vulnerabilities_snapshot',
         'bastion_security_wp_login_protection',
         'bastion_security_wp_login_protection_metrics',
         'bastion_security_wp_outdated_software_report',
