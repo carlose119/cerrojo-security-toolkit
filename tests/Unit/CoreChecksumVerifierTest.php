@@ -1276,6 +1276,207 @@ final class CoreChecksumVerifierTest extends TestCase
         self::assertCount(2, $h['calls']['http']);
     }
 
+    public function testABudgetedRunDownloadsTheManifestAndTakesTheLockOnceAcrossSeveralSlices(): void
+    {
+        $entries = self::entries(500);
+        $changed = [
+            'wp-includes/file-005.php' => self::MD5_B,
+            'wp-includes/file-160.php' => self::MD5_B,
+            'wp-includes/file-310.php' => self::MD5_B,
+        ];
+
+        $h = $this->make();
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($changed + $entries);
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+        $locksDuringWrites = [];
+        $h['control']->afterWrite = static function () use (&$h, &$locksDuringWrites): void {
+            $locksDuringWrites[] = $h['locks'][CoreChecksumVerifier::LOCK_OPTION] ?? null;
+            $h['control']->now += 1;
+        };
+
+        $state = $h['verifier']->runBudgeted(3);
+
+        self::assertCount(1, $h['calls']['http'], 'One budgeted run downloads the manifest once for all its slices.');
+        self::assertCount(1, $h['calls']['lockAcquire'], 'One budgeted run takes one lock for all its slices.');
+        self::assertCount(1, $h['calls']['lockRelease'], 'The one lock is released when the budgeted run ends.');
+        self::assertCount(3, $h['writes'], 'The run persists after every slice, and the 3 s budget stops before a fourth slice.');
+        self::assertCount(3, $locksDuringWrites, 'Every persisted slice happens while the one run holds its lock.');
+        foreach ($locksDuringWrites as $token) {
+            self::assertSame($h['calls']['lockAcquire'][0], $token, 'The lock stays held by this run across every slice.');
+        }
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame(500, $state['total']);
+        self::assertSame(450, $state['cursor'], 'The 3 s budget is checked between slices, after three slices took one second each.');
+        self::assertFalse($state['pass_complete']);
+        self::assertSame(450, $state['hashed_this_run'], 'The run keeps the count of files hashed across all its slices.');
+        self::assertSame(3, $state['changed']['total'], 'Findings accumulate across every slice of the same run.');
+        self::assertSame(
+            ['wp-includes/file-005.php', 'wp-includes/file-160.php', 'wp-includes/file-310.php'],
+            array_column($state['changed']['items'], 'path')
+        );
+        self::assertCount(450, $h['calls']['md5'], 'No file is hashed twice across the slices of one run.');
+        self::assertSame($state, $h['verifier']->read(), 'The last persisted slice is a complete valid stored state.');
+
+        foreach ($h['writes'] as $index => $written) {
+            self::assertSame([
+                'schema',
+                'core_version',
+                'locale',
+                'cursor',
+                'total',
+                'hashed_this_run',
+                'pass_complete',
+                'changed',
+                'missing',
+                'unreadable',
+                'skipped',
+                'last_run_at',
+                'status',
+            ], array_keys($written), 'Every slice persists the documented schema.');
+            self::assertSame(150 * ($index + 1), $written['cursor']);
+            self::assertSame(150 * ($index + 1), $written['hashed_this_run']);
+            self::assertFalse($written['pass_complete']);
+            self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $written['status']);
+            self::assertSame($index + 1, $written['changed']['total'], 'Each persisted slice is a valid accumulation of the slices so far.');
+        }
+    }
+
+    public function testABudgetedRunCompletesTheCurrentPassAndNeverCrossesIntoAnother(): void
+    {
+        $entries = self::entries(200);
+        $changed = ['wp-includes/file-005.php' => self::MD5_B];
+
+        $h = $this->make();
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($changed + $entries);
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $first = $h['verifier']->runBudgeted(20);
+
+        self::assertTrue($first['pass_complete']);
+        self::assertSame(200, $first['cursor']);
+        self::assertSame(200, $first['hashed_this_run']);
+        self::assertSame(1, $first['changed']['total']);
+        self::assertCount(1, $h['calls']['http']);
+        self::assertCount(1, $h['calls']['lockAcquire']);
+        self::assertCount(1, $h['calls']['lockRelease']);
+        self::assertCount(2, $h['writes'], 'Two slices complete the pass and the run stops there.');
+
+        // The run after a completed pass begins a new pass, then stops when
+        // that new pass completes instead of starting yet another one.
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($entries);
+
+        $second = $h['verifier']->runBudgeted(20);
+
+        self::assertTrue($second['pass_complete']);
+        self::assertSame(200, $second['cursor']);
+        self::assertSame(200, $second['hashed_this_run'], 'The new pass clears the previous run count and counts its own files.');
+        self::assertSame(0, $second['changed']['total'], 'The new pass clears the accumulated findings.');
+        self::assertCount(2, $h['calls']['http'], 'Each budgeted run downloads the manifest once.');
+        self::assertCount(2, $h['calls']['lockAcquire']);
+        self::assertCount(2, $h['calls']['lockRelease']);
+        self::assertCount(4, $h['writes'], 'The second run persists only the two slices of its own pass.');
+        self::assertCount(400, $h['calls']['md5'], 'The two slices of the new pass hash the 200 files once each.');
+    }
+
+    public function testABudgetedRunUsesTheEnglishFallbackOnceForAllItsSlices(): void
+    {
+        $entries = self::entries(200);
+
+        $h = $this->make();
+        $h['control']->version = '7.2';
+        $h['control']->locale = 'es_ES';
+        $h['control']->http = static function (string $url, array $args) use ($entries): mixed {
+            if (str_contains($url, 'locale=es_ES')) {
+                return ['response' => ['code' => 200], 'body' => '{"checksums":false}'];
+            }
+
+            return self::manifestResponse($entries);
+        };
+        $h['control']->size = static fn (string $path): int|false => 100;
+        $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+        $state = $h['verifier']->runBudgeted(20);
+
+        self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status']);
+        self::assertSame('en_US', $state['locale']);
+        self::assertSame(200, $state['cursor']);
+        self::assertTrue($state['pass_complete']);
+        self::assertCount(2, $h['calls']['http'], 'The budgeted run makes the package and fallback requests once, not once per slice.');
+        self::assertSame(
+            ['locale=es_ES', 'locale=en_US'],
+            array_map(static fn (array $call): string => str_contains($call['url'], 'locale=es_ES') ? 'locale=es_ES' : 'locale=en_US', $h['calls']['http'])
+        );
+        self::assertCount(1, $h['calls']['lockAcquire']);
+        self::assertCount(1, $h['calls']['lockRelease']);
+        self::assertCount(2, $h['writes'], 'A fallback pass persisting two slices writes two valid states.');
+    }
+
+    public function testABudgetedRunStoresAManifestFailureOnceAndProbesNothing(): void
+    {
+        $h = $this->make();
+        $h['control']->http = static fn (string $url, array $args): mixed => null;
+
+        $state = $h['verifier']->runBudgeted(3);
+
+        self::assertSame(CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE, $state['status']);
+        self::assertCount(1, $h['calls']['http']);
+        self::assertCount(1, $h['writes']);
+        self::assertCount(1, $h['calls']['lockAcquire']);
+        self::assertCount(1, $h['calls']['lockRelease']);
+        self::assertSame([], $h['calls']['exists']);
+        self::assertSame([], $h['calls']['size']);
+        self::assertSame([], $h['calls']['md5']);
+        self::assertSame($state, $h['verifier']->read());
+    }
+
+    public function testABusyBudgetedRunFetchesProbesAndWritesNothing(): void
+    {
+        $h = $this->make(['locked' => true, 'locked_at' => 1_700_000_000]);
+        $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+
+        $state = $h['verifier']->runBudgeted(3);
+
+        self::assertSame(['status' => CoreChecksumVerifier::STATUS_BUSY], $state);
+        self::assertSame([], $h['calls']['http']);
+        self::assertSame([], $h['calls']['exists']);
+        self::assertSame([], $h['calls']['lockAcquire']);
+        self::assertSame([], $h['calls']['lockRelease']);
+        self::assertSame([], $h['writes']);
+    }
+
+    public function testABudgetedRunWithAStillOrBackwardsClockFinishesThePassWithOneManifestOneLockAndOneRelease(): void
+    {
+        foreach (['stands still' => false, 'goes backwards' => true] as $label => $backwards) {
+            $entries = self::entries(500);
+            $h = $this->make();
+            $h['control']->now = 1_700_000_100;
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($entries);
+            $h['control']->size = static fn (string $path): int|false => 100;
+            $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+            $h['control']->afterWrite = static function () use (&$h, $backwards): void {
+                if ($backwards) {
+                    $h['control']->now -= 10;
+                }
+            };
+
+            $state = $h['verifier']->runBudgeted(3);
+
+            self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $state['status'], $label);
+            self::assertSame(500, $state['cursor'], $label . ' must finish the pass instead of stopping on a non-advancing clock.');
+            self::assertSame(500, $state['total']);
+            self::assertTrue($state['pass_complete'], $label);
+            self::assertSame(500, $state['hashed_this_run'], $label);
+            self::assertCount(1, $h['calls']['http'], $label . ' downloads the manifest once.');
+            self::assertCount(1, $h['calls']['lockAcquire'], $label . ' takes one lock.');
+            self::assertCount(1, $h['calls']['lockRelease'], $label . ' releases that one lock.');
+            self::assertCount(4, $h['writes'], $label . ' persists each of the four slices.');
+            self::assertSame($state, $h['verifier']->read(), $label);
+        }
+    }
+
     /**
      * @param array<string, mixed> $config
      * @return array<string, mixed>
@@ -1288,6 +1489,7 @@ final class CoreChecksumVerifierTest extends TestCase
         }
 
         $store = &$this->store;
+        $writes = [];
         $useDefaultLocale = ($config['defaultLocale'] ?? false) === true;
         $locks = [];
         $heldAt = (int) ($config['locked_at'] ?? 0);
@@ -1302,6 +1504,7 @@ final class CoreChecksumVerifierTest extends TestCase
             'exists' => static fn (string $path): bool => true,
             'size' => static fn (string $path): int|false => 100,
             'md5' => static fn (string $path): string|false => self::MD5_A,
+            'afterWrite' => null,
         ];
         $calls = ['http' => [], 'exists' => [], 'size' => [], 'md5' => [], 'lockAcquire' => [], 'lockRelease' => []];
 
@@ -1333,8 +1536,12 @@ final class CoreChecksumVerifierTest extends TestCase
             readOption: static function () use (&$store): mixed {
                 return $store[CoreChecksumVerifier::STATE_OPTION_NAME] ?? null;
             },
-            writeOption: static function (array $value) use (&$store): bool {
+            writeOption: static function (array $value) use (&$store, &$writes, $control): bool {
                 $store[CoreChecksumVerifier::STATE_OPTION_NAME] = $value;
+                $writes[] = $value;
+                if (is_callable($control->afterWrite)) {
+                    ($control->afterWrite)($value);
+                }
 
                 return true;
             },
@@ -1366,6 +1573,7 @@ final class CoreChecksumVerifierTest extends TestCase
             'verifier' => $verifier,
             'control' => $control,
             'calls' => &$calls,
+            'writes' => &$writes,
             'store' => &$store,
             'locks' => &$locks,
         ];

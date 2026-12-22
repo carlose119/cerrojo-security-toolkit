@@ -185,6 +185,7 @@ final class Bootstrap
             \add_action('admin_post_' . SecurityHeadersAdmin::POST_ACTION, $securityHeadersAdmin->handleRequest(...));
             \add_action('admin_post_' . FileIntegrityAdmin::POST_ACTION, $fileIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
+            \add_action('wp_ajax_' . CoreIntegrityAdmin::AJAX_ACTION, $coreIntegrityAdmin->handleAjaxRequest(...));
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
             \add_action('admin_post_' . KnownVulnerabilitiesAdmin::POST_ACTION, $knownVulnerabilitiesAdmin->handleRequest(...));

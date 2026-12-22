@@ -23,9 +23,13 @@ use Throwable;
  * skipped (not verified), never as a match or a change, because its hash
  * carries the package's `$wp_local_package`.
  *
- * One run is one bounded slice: it starts at the stored index cursor, visits
- * at most 150 manifest entries and hashes at most 8 MiB, and stops at the
- * slice boundary so the next run continues exactly where this one stopped.
+ * One single-slice run (`run()`) is one bounded slice: it starts at the stored
+ * index cursor, visits at most 150 manifest entries and hashes at most 8 MiB,
+ * and stops at the slice boundary so the next run continues exactly where this
+ * one stopped. A time-budgeted run (`runBudgeted()`) holds one lock and one
+ * manifest download for several consecutive slices, checking the budget
+ * between slices and persisting the state after every slice, and stops when
+ * the current pass completes instead of crossing into a new one.
  * The only stored state is the pass cursor and its accumulated findings, one
  * option validated fail-closed on every read; a malformed stored value reads
  * as absent, and the stored `locale` is the locale of the manifest actually
@@ -203,6 +207,32 @@ final class CoreChecksumVerifier
      */
     public function run(): array
     {
+        return $this->withLock(fn (): array => $this->runLocked());
+    }
+
+    /**
+     * A time-budgeted run: one lock and one manifest download serve several
+     * consecutive bounded slices. The budget is checked between slices, the
+     * state is persisted after every slice so an interrupted run loses at most
+     * one slice, and the run stops when the current pass completes instead of
+     * crossing into a new pass.
+     *
+     * @return array<string, mixed>
+     */
+    public function runBudgeted(int $budgetSeconds): array
+    {
+        return $this->withLock(fn (): array => $this->runBudgetedLocked($budgetSeconds));
+    }
+
+    /**
+     * Run the work under the existing option lock with ownership, releasing it
+     * after whatever outcome and never releasing a foreign token.
+     *
+     * @param callable(): array<string, mixed> $work
+     * @return array<string, mixed>
+     */
+    private function withLock(callable $work): array
+    {
         $held = $this->lockHeld();
         if (is_string($held) && $held !== '') {
             return ['status' => self::STATUS_BUSY];
@@ -214,7 +244,7 @@ final class CoreChecksumVerifier
         }
 
         try {
-            return $this->runLocked();
+            return $work();
         } finally {
             $this->releaseLock($token);
         }
@@ -377,15 +407,85 @@ final class CoreChecksumVerifier
      */
     private function runLocked(): array
     {
-        $now = 1;
+        $context = $this->preparePass();
+        if (isset($context['failure'])) {
+            return $this->persist($context['failure']);
+        }
+
+        return $this->persist($this->runSlice($context, $context['previous'], (int) $context['now'], 0));
+    }
+
+    /**
+     * Run consecutive bounded slices under the lock already taken, stopping
+     * when the current pass completes or when the budget is spent between
+     * slices, and persisting the state after every slice.
+     *
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
+    private function runBudgetedLocked(int $budgetSeconds): array
+    {
+        $context = $this->preparePass();
+        if (isset($context['failure'])) {
+            return $this->persist($context['failure']);
+        }
+
+        $startedAt = (int) $context['now'];
+        $sliceNow = $startedAt;
+        $previous = $context['previous'];
+        $hashedBefore = 0;
+
+        while (true) {
+            $state = $this->persist($this->runSlice($context, $previous, $sliceNow, $hashedBefore));
+            if (($state['pass_complete'] ?? false) === true) {
+                return $state;
+            }
+
+            try {
+                $current = (int) ($this->clock)();
+            } catch (Throwable) {
+                return $state;
+            }
+
+            if ($current < 1) {
+                $current = $sliceNow;
+            }
+
+            if (($current - $startedAt) >= $budgetSeconds) {
+                return $state;
+            }
+
+            $sliceNow = $current;
+            $hashedBefore = (int) $state['hashed_this_run'];
+            $previous = $state;
+        }
+    }
+
+    /** The current run timestamp, clamped to at least one second. */
+    private function currentTime(): int
+    {
         try {
             $clock = (int) ($this->clock)();
             if ($clock >= 1) {
-                $now = $clock;
+                return $clock;
             }
         } catch (Throwable) {
-            $now = 1;
+            // Fall through to the documented baseline timestamp.
         }
+
+        return 1;
+    }
+
+    /**
+     * Resolve everything a run needs before its slices: clock, stored state,
+     * version, locale, root and the manifest (fetched once, plus at most the
+     * single en_US fallback request, for the whole run).
+     *
+     * @return array<string, mixed>
+     */
+    private function preparePass(): array
+    {
+        $now = $this->currentTime();
 
         $previous = $this->read();
 
@@ -397,14 +497,14 @@ final class CoreChecksumVerifier
             $locale = (string) ($this->locale)();
             $root = rtrim((string) ($this->root)(), "/\\");
         } catch (Throwable) {
-            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE)];
         }
 
         if ($version === '' || $locale === '' || $root === '') {
             // Without the exact core version, the locale, and the core root no
             // manifest comparison can be performed; reporting every file as
             // missing would be a false report, so the run fails closed.
-            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE)];
         }
 
         $manifest = $this->fetchManifest($version, $locale);
@@ -420,12 +520,43 @@ final class CoreChecksumVerifier
         }
 
         if ($manifest['status'] !== null) {
-            return $this->persist($this->fail($previous, $version, $locale, $now, $manifest['status']));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, $manifest['status'])];
         }
 
         $checksums = $manifest['checksums'];
         $paths = array_keys($checksums);
-        $total = count($paths);
+
+        return [
+            'now' => $now,
+            'previous' => $previous,
+            'version' => $version,
+            'locale' => $locale,
+            'manifestLocale' => $manifestLocale,
+            'fallback' => $fallback,
+            'checksums' => $checksums,
+            'paths' => $paths,
+            'total' => count($paths),
+            'root' => $root,
+        ];
+    }
+
+    /**
+     * Compare one bounded slice against the manifest already prepared for the
+     * run, accumulating its findings on the stored pass state.
+     *
+     * @param array<string, mixed> $context
+     * @param array<string, mixed>|null $previous
+     * @return array<string, mixed>
+     */
+    private function runSlice(array $context, ?array $previous, int $now, int $hashedBefore): array
+    {
+        $version = (string) $context['version'];
+        $manifestLocale = (string) $context['manifestLocale'];
+        $fallback = (bool) $context['fallback'];
+        $checksums = $context['checksums'];
+        $paths = $context['paths'];
+        $total = (int) $context['total'];
+        $root = (string) $context['root'];
 
         $restart = $previous === null
             || $previous['core_version'] !== $version
@@ -497,13 +628,13 @@ final class CoreChecksumVerifier
             ++$cursor;
         }
 
-        return $this->persist([
+        return [
             'schema' => self::SCHEMA_VERSION,
             'core_version' => $version,
             'locale' => $manifestLocale,
             'cursor' => $cursor,
             'total' => $total,
-            'hashed_this_run' => $hashedThisRun,
+            'hashed_this_run' => ($restart ? 0 : $hashedBefore) + $hashedThisRun,
             'pass_complete' => $cursor >= $total,
             'changed' => $records['changed'],
             'missing' => $records['missing'],
@@ -511,7 +642,7 @@ final class CoreChecksumVerifier
             'skipped' => $records['skipped'],
             'last_run_at' => $now,
             'status' => self::STATUS_CHECKED,
-        ]);
+        ];
     }
 
     /**

@@ -50,6 +50,28 @@ final class BootstrapWiringTest extends TestCase
         );
     }
 
+    public function testBootstrapRegistersOnlyTheLoggedInCoreIntegrityAjaxAction(): void
+    {
+        $output = $this->runDashboard('integrity');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+
+        $line = $this->scalarMarker($output, 'BASTION_STUB_ACTIONS');
+        $hooks = $line === '' ? [] : explode(',', $line);
+        $ajax = array_values(array_filter($hooks, static fn (string $hook): bool => str_starts_with($hook, 'wp_ajax_')));
+
+        self::assertSame(
+            ['wp_ajax_bastion_security_wp_core_integrity_step'],
+            $ajax,
+            'Bootstrap registers exactly the logged-in core integrity step AJAX action.'
+        );
+        self::assertSame(
+            [],
+            array_values(array_filter($hooks, static fn (string $hook): bool => str_starts_with($hook, 'wp_ajax_nopriv_'))),
+            'No unauthenticated AJAX handler is ever registered.'
+        );
+    }
+
     public function testRestApiTabRendersTheExposurePanelFromTheProductionGraph(): void
     {
         $output = $this->runDashboard('rest-api');

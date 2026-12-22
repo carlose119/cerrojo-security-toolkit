@@ -57,7 +57,7 @@ final class PackagingTest extends TestCase
         sort($sorted, SORT_STRING);
         self::assertSame($sorted, $entries);
 
-        foreach (['cerrojo-security-toolkit.php', 'readme.txt', 'uninstall.php', 'LICENSE', 'composer.json', 'src/Bootstrap.php', 'src/Uninstall.php', 'assets/css/admin.css', 'languages/cerrojo-security-toolkit.pot', 'vendor/autoload.php'] as $required) {
+        foreach (['cerrojo-security-toolkit.php', 'readme.txt', 'uninstall.php', 'LICENSE', 'composer.json', 'src/Bootstrap.php', 'src/Uninstall.php', 'assets/css/admin.css', 'assets/js/core-integrity.js', 'languages/cerrojo-security-toolkit.pot', 'vendor/autoload.php'] as $required) {
             self::assertContains(self::ROOT . $required, $entries);
         }
 
@@ -91,6 +91,24 @@ final class PackagingTest extends TestCase
                 static fn (string $entry): bool => str_starts_with($entry, $directory),
             )), sprintf('Development package %s appeared at %s.', $package['name'], $directory));
         }
+    }
+
+    public function testTheCoreIntegrityScriptIsOneDependencyFreeTextOnlyFile(): void
+    {
+        $root = dirname(__DIR__, 2);
+        $scripts = glob($root . '/assets/js/*.js') ?: [];
+        self::assertSame([$root . '/assets/js/core-integrity.js'], $scripts, 'The plugin ships one core integrity script in assets/js/.');
+
+        $source = (string) file_get_contents($root . '/assets/js/core-integrity.js');
+        self::assertNotSame('', trim($source));
+        self::assertDoesNotMatchRegularExpression('/\b(?:import|require)\s*\(/', $source, 'The script has no dependency imports.');
+        self::assertStringNotContainsString('innerHTML', $source, 'The script inserts text, never HTML.');
+        self::assertStringNotContainsString('outerHTML', $source);
+        self::assertStringNotContainsString('insertAdjacentHTML', $source);
+        self::assertStringNotContainsString('document.write', $source);
+        self::assertStringNotContainsString('http://', $source, 'The script makes no external request.');
+        self::assertStringNotContainsString('https://', $source, 'The script makes no external request.');
+        self::assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=/i', $source, 'The script installs listeners instead of inline handlers.');
     }
 
     public function testArchiveContainsOnlySanitizedProductionComposerMetadata(): void

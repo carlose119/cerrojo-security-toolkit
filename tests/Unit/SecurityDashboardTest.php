@@ -111,6 +111,38 @@ namespace {
         }
     }
 
+    if (! function_exists('wp_enqueue_script')) {
+        function wp_enqueue_script(string $handle, string $src = '', array $deps = [], string|bool|null $ver = false, bool $footer = false): bool
+        {
+            $GLOBALS['bastion_enqueued_scripts'][] = compact('handle', 'src', 'deps', 'ver', 'footer');
+
+            return true;
+        }
+    }
+
+    if (! function_exists('wp_localize_script')) {
+        function wp_localize_script(string $handle, string $name, array $data): bool
+        {
+            $GLOBALS['bastion_localized_scripts'][] = compact('handle', 'name', 'data');
+
+            return true;
+        }
+    }
+
+    if (! function_exists('wp_create_nonce')) {
+        function wp_create_nonce(string $action = '-1'): string
+        {
+            return 'nonce-for-' . $action;
+        }
+    }
+
+    if (! function_exists('get_file_data')) {
+        function get_file_data(string $file, array $headers): array
+        {
+            return ['Version' => '0.9.4'];
+        }
+    }
+
     if (! function_exists('sanitize_key')) {
         function sanitize_key(string $value): string
         {
@@ -150,6 +182,7 @@ namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\LoginProtectionAdmin;
     use BastionSecurityWP\Admin\CoreIntegrityAdmin;
     use BastionSecurityWP\Admin\OnboardingAdmin;
+    use BastionSecurityWP\Security\CoreChecksumVerifier;
     use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
     use BastionSecurityWP\Admin\SecurityDashboard;
     use BastionSecurityWP\Admin\SecurityHeadersAdmin;
@@ -176,7 +209,7 @@ namespace BastionSecurityWP\Tests\Unit {
         protected function tearDown(): void
         {
             unset($_GET['tab'], $_GET['bastion_notice'], $_GET['bastion_login_notice'], $_GET['bastion_xmlrpc_pingback_notice'], $_GET['bastion_rest_route_controls_notice'], $_GET['bastion_plugin_alert_notice'], $_GET['bastion_administrator_alert_notice'], $_GET[CriticalSettingsAlertAdmin::NOTICE_QUERY], $_GET[FileIntegrityAdmin::NOTICE_QUERY], $_GET[OnboardingAdmin::NOTICE_QUERY], $_GET[CoreIntegrityAdmin::NOTICE_QUERY]);
-            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles']);
+            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles'], $GLOBALS['bastion_enqueued_scripts'], $GLOBALS['bastion_localized_scripts']);
         }
 
         public function testRegisterPageAddsATopLevelMenuEntryInsteadOfAToolsSubmenu(): void
@@ -217,6 +250,54 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertSame('bastion-security-wp-admin', $GLOBALS['bastion_enqueued_styles'][0]['handle']);
             self::assertSame('https://example.test/wp-content/plugins/cerrojo-security-toolkit/assets/css/admin.css', $GLOBALS['bastion_enqueued_styles'][0]['src']);
             self::assertSame(['dashicons'], array_column(array_slice($GLOBALS['bastion_enqueued_styles'], 1), 'handle'), 'The dashicons stylesheet is enqueued alongside the plugin style for the tab and card icons.');
+        }
+
+        public function testTheCoreIntegrityScriptIsVersionedAndEnqueuedOnlyOnTheIntegrityTab(): void
+        {
+            $GLOBALS['bastion_admin_hooks'] = [];
+            $GLOBALS['bastion_enqueued_styles'] = [];
+            $GLOBALS['bastion_enqueued_scripts'] = [];
+            $GLOBALS['bastion_localized_scripts'] = [];
+            $coreIntegrityAdmin = new CoreIntegrityAdmin(
+                new CoreChecksumVerifier(readOption: static fn (): mixed => null),
+                currentUserCan: static fn (string $capability): bool => $capability === 'manage_options',
+                adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
+                createNonce: static fn (string $action): string => 'nonce-for-' . $action,
+            );
+            $this->dashboard(coreIntegrityAdmin: $coreIntegrityAdmin)->registerPage();
+            $enqueue = $GLOBALS['bastion_admin_hooks']['admin_enqueue_scripts'][0];
+
+            foreach (['overview', 'hardening', 'headers', 'rest-api'] as $tab) {
+                $_GET['tab'] = $tab;
+                $GLOBALS['bastion_enqueued_scripts'] = [];
+                $GLOBALS['bastion_localized_scripts'] = [];
+                $enqueue('toplevel_page_bastion-security-wp');
+                self::assertSame([], $GLOBALS['bastion_enqueued_scripts'], 'The core integrity script is not enqueued on the ' . $tab . ' tab.');
+                self::assertSame([], $GLOBALS['bastion_localized_scripts']);
+            }
+
+            $_GET['tab'] = 'integrity';
+            $GLOBALS['bastion_enqueued_scripts'] = [];
+            $GLOBALS['bastion_localized_scripts'] = [];
+            $enqueue('toplevel_page_other-plugin');
+            self::assertSame([], $GLOBALS['bastion_enqueued_scripts'], 'Another admin page never loads the script.');
+
+            $enqueue('toplevel_page_bastion-security-wp');
+            self::assertCount(1, $GLOBALS['bastion_enqueued_scripts']);
+            $script = $GLOBALS['bastion_enqueued_scripts'][0];
+            self::assertSame('bastion-security-wp-core-integrity', $script['handle']);
+            self::assertSame('https://example.test/wp-content/plugins/cerrojo-security-toolkit/assets/js/core-integrity.js', $script['src']);
+            self::assertSame([], $script['deps'], 'The script has no dependencies.');
+            self::assertSame('0.9.4', $script['ver'], 'The script is enqueued with the real plugin version so updates bust the browser cache.');
+            self::assertNotSame('1.0.0', $script['ver']);
+            self::assertTrue($script['footer']);
+            self::assertCount(1, $GLOBALS['bastion_localized_scripts']);
+            $localized = $GLOBALS['bastion_localized_scripts'][0];
+            self::assertSame('bastionCoreIntegrity', $localized['name']);
+            self::assertSame(CoreIntegrityAdmin::AJAX_ACTION, $localized['data']['action']);
+            self::assertSame('nonce-for-' . CoreIntegrityAdmin::ajaxNonceAction(), $localized['data']['nonce']);
+            self::assertArrayHasKey('strings', $localized['data']);
+            self::assertArrayHasKey('initial', $localized['data']);
         }
 
         public function testTabsUseNativeMarkupAndOnlyRenderTheActivePanel(): void
@@ -698,6 +779,7 @@ namespace BastionSecurityWP\Tests\Unit {
             ?RestExposurePanel $restExposurePanel = null,
             ?FileIntegrityAdmin $fileIntegrityAdmin = null,
             ?OnboardingAdmin $onboardingAdmin = null,
+            ?CoreIntegrityAdmin $coreIntegrityAdmin = null,
         ): SecurityDashboard {
             $values = [
                 'wp_debug' => false,
@@ -858,6 +940,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 restExposurePanel: $restExposurePanel,
                 fileIntegrityAdmin: $fileIntegrityAdmin,
                 onboardingAdmin: $onboardingAdmin,
+                coreIntegrityAdmin: $coreIntegrityAdmin,
             );
         }
     }

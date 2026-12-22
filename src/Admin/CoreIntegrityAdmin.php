@@ -14,31 +14,48 @@ use Throwable;
  *
  * Rendering is read-only: it reads the verifier's stored state, never fetches
  * a manifest, never probes a file, and never writes or deletes an option. The
- * one command (`verify`) is capability gated and verified against its own
- * operation-bound nonce before the run starts, then follows the admin-post and
- * redirect shape of the other mutating panels.
+ * one admin-post command (`verify`) is capability gated and verified against
+ * its own operation-bound nonce before the run starts, then follows the
+ * admin-post and redirect shape of the other mutating panels. A logged-in-only
+ * AJAX action (`wp_ajax_`, never `nopriv`) drives a time-budgeted step behind
+ * its own operation-bound nonce and answers only the documented minimal JSON
+ * shape; the File integrity tab enqueues one dependency-free script that
+ * repeats those steps with a native progress element.
  *
  * The copy states every limit the verifier has: only manifest files for the
  * exact version and the installed core package's locale are compared (never
  * the interface locale), entries under wp-content/ are excluded, the en_US
  * fallback is requested once when a non-English package's manifest is not
- * served and reports wp-includes/version.php as skipped (not verified), a full
- * pass spans several bounded runs, the manifest is fetched on every run with
- * no cache, a network failure leaves the previous progress untouched and is
- * reported as unreachable, an option-based lock with ownership stops
- * overlapping runs, and nothing is ever repaired, quarantined or deleted.
+ * served and reports wp-includes/version.php as skipped (not verified), each
+ * slice visits at most 150 entries and hashes at most 8 MiB, a time-budgeted
+ * run holds one lock and downloads the manifest once for all its slices,
+ * persists after every slice and stops when the current pass completes; with
+ * JavaScript one click repeats about 3 s steps with Stop, while without
+ * JavaScript the form runs one about 20 s budgeted request; the manifest is
+ * fetched per run with no cache, a network failure leaves the previous progress
+ * untouched and is reported as unreachable, an option-based lock with ownership
+ * stops overlapping runs, and nothing is ever repaired, quarantined or
+ * deleted.
  */
 final class CoreIntegrityAdmin
 {
     public const POST_ACTION = 'bastion_security_wp_core_integrity';
+    public const AJAX_ACTION = 'bastion_security_wp_core_integrity_step';
     public const TARGET = 'core_integrity';
     public const CAPABILITY = 'manage_options';
     public const NOTICE_QUERY = 'bastion_core_integrity_notice';
+    public const AJAX_BUDGET_SECONDS = 3;
+    public const FORM_BUDGET_SECONDS = 20;
+    public const SCRIPT_HANDLE = 'bastion-security-wp-core-integrity';
 
     /** @var list<string> */
     private const COMMANDS = ['verify'];
 
     private Closure $verify;
+    private Closure $verifyAjax;
+    private Closure $sendJson;
+    private Closure $createNonce;
+    private Closure $pluginVersion;
     private Closure $currentUserCan;
     private Closure $verifyNonce;
     private Closure $nonceField;
@@ -59,8 +76,26 @@ final class CoreIntegrityAdmin
         ?callable $safeRedirect = null,
         ?callable $terminate = null,
         ?callable $formatDate = null,
+        ?callable $verifyAjax = null,
+        ?callable $sendJson = null,
+        ?callable $createNonce = null,
+        ?callable $pluginVersion = null,
     ) {
-        $this->verify = Closure::fromCallable($verify ?? fn (): array => $this->verifier->run());
+        $this->verify = Closure::fromCallable($verify ?? fn (): array => $this->verifier->runBudgeted(self::FORM_BUDGET_SECONDS));
+        $this->verifyAjax = Closure::fromCallable($verifyAjax ?? fn (): array => $this->verifier->runBudgeted(self::AJAX_BUDGET_SECONDS));
+        $this->sendJson = Closure::fromCallable($sendJson ?? static function (array $payload, int $status): void {
+            \wp_send_json($payload, $status);
+        });
+        $this->createNonce = Closure::fromCallable($createNonce ?? static fn (string $action): string => (string) \wp_create_nonce($action));
+        $this->pluginVersion = Closure::fromCallable($pluginVersion ?? static function (): string {
+            if (! \function_exists('get_file_data')) {
+                return '';
+            }
+
+            $data = \get_file_data(\dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php', ['Version' => 'Version']);
+
+            return is_array($data) && is_string($data['Version'] ?? null) ? $data['Version'] : '';
+        });
         $this->currentUserCan = Closure::fromCallable($currentUserCan ?? static fn (string $capability): bool => \current_user_can($capability));
         $this->verifyNonce = Closure::fromCallable($verifyNonce ?? static fn (string $nonce, string $action): bool => (bool) \wp_verify_nonce($nonce, $action));
         $this->nonceField = Closure::fromCallable($nonceField ?? static fn (string $action): string => (string) \wp_nonce_field($action, '_wpnonce', true, false));
@@ -78,6 +113,11 @@ final class CoreIntegrityAdmin
     public static function nonceAction(string $command): string
     {
         return self::POST_ACTION . ':' . self::TARGET . ':' . $command;
+    }
+
+    public static function ajaxNonceAction(): string
+    {
+        return self::nonceAction('step');
     }
 
     /** @param array<string, mixed> $post */
@@ -145,6 +185,190 @@ final class CoreIntegrityAdmin
         $this->handle($post);
     }
 
+    /**
+     * Logged-in-only AJAX step: POST, capability, its own operation-bound nonce
+     * and then one time-budgeted run. Refusals answer 4xx and change nothing;
+     * the JSON answer carries only status, cursor, total, complete flag and the
+     * four finding counts.
+     *
+     * @param array<string, mixed> $post
+     */
+    public function handleAjax(array $post): void
+    {
+        if (strtoupper((string) ($this->requestMethod)()) !== 'POST') {
+            $this->respondJson(405, $this->minimalPayload('invalid_request', null));
+
+            return;
+        }
+
+        if (! ($this->currentUserCan)(self::CAPABILITY)) {
+            $this->respondJson(403, $this->minimalPayload('forbidden', null));
+
+            return;
+        }
+
+        $nonce = $post['nonce'] ?? null;
+        if (! is_string($nonce) || ! ($this->verifyNonce)($nonce, self::ajaxNonceAction())) {
+            $this->respondJson(403, $this->minimalPayload('invalid_nonce', null));
+
+            return;
+        }
+
+        try {
+            $state = ($this->verifyAjax)();
+        } catch (Throwable) {
+            $this->respondJson(500, $this->minimalPayload('verify_failed', null));
+
+            return;
+        }
+
+        if (! is_array($state)) {
+            $this->respondJson(500, $this->minimalPayload('verify_failed', null));
+
+            return;
+        }
+
+        $status = $state['status'] ?? null;
+        if (! is_string($status)) {
+            $this->respondJson(500, $this->minimalPayload('verify_failed', null));
+
+            return;
+        }
+
+        if ($status === CoreChecksumVerifier::STATUS_BUSY) {
+            $this->respondJson(200, $this->minimalPayload($status, $this->verifier->read()));
+
+            return;
+        }
+
+        if ($status === CoreChecksumVerifier::STATUS_NOT_RECORDED) {
+            $this->respondJson(500, $this->minimalPayload($status, null));
+
+            return;
+        }
+
+        if (! in_array($status, [
+            CoreChecksumVerifier::STATUS_CHECKED,
+            CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE,
+            CoreChecksumVerifier::STATUS_MANIFEST_INVALID,
+            CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED,
+        ], true) || ! isset($state['cursor'])) {
+            $this->respondJson(500, $this->minimalPayload('verify_failed', null));
+
+            return;
+        }
+
+        $this->respondJson(200, $this->minimalPayload($status, $state));
+    }
+
+    public function handleAjaxRequest(): void
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- handleAjax() verifies the request method, capability, and its own operation-bound nonce before the run.
+        $post = $_POST;
+        if (is_string($post['nonce'] ?? null)) {
+            $post['nonce'] = \sanitize_text_field(\wp_unslash($post['nonce']));
+        }
+
+        $this->handleAjax($post);
+    }
+
+    /**
+     * Enqueue the one dependency-free script on the File integrity tab only.
+     * The localized strings are translated in PHP and inserted as text by the
+     * script.
+     */
+    public function enqueueAssets(): void
+    {
+        if (! ($this->currentUserCan)(self::CAPABILITY)) {
+            return;
+        }
+
+        $pluginVersion = '';
+        try {
+            $pluginVersion = (string) ($this->pluginVersion)();
+        } catch (Throwable) {
+            $pluginVersion = '';
+        }
+
+        \wp_enqueue_script(
+            self::SCRIPT_HANDLE,
+            \plugins_url('assets/js/core-integrity.js', dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php'),
+            [],
+            $pluginVersion === '' ? false : $pluginVersion,
+            true,
+        );
+        \wp_localize_script(self::SCRIPT_HANDLE, 'bastionCoreIntegrity', $this->scriptData());
+    }
+
+    /** @return array<string, mixed> */
+    public function scriptData(): array
+    {
+        $state = $this->verifier->read();
+
+        return [
+            'ajaxUrl' => ($this->adminUrl)('admin-ajax.php'),
+            'action' => self::AJAX_ACTION,
+            'nonce' => ($this->createNonce)(self::ajaxNonceAction()),
+            'retryDelayMs' => 1000,
+            'maxRetries' => 5,
+            'strings' => $this->scriptStrings(),
+            'initial' => [
+                'cursor' => is_array($state) ? (int) $state['cursor'] : 0,
+                'total' => is_array($state) ? (int) $state['total'] : 0,
+                'passComplete' => is_array($state) && $state['pass_complete'] === true,
+                'changed' => is_array($state) ? (int) ($state['changed']['total'] ?? 0) : 0,
+                'missing' => is_array($state) ? (int) ($state['missing']['total'] ?? 0) : 0,
+                'unreadable' => is_array($state) ? (int) ($state['unreadable']['total'] ?? 0) : 0,
+                'skipped' => is_array($state) ? (int) ($state['skipped']['total'] ?? 0) : 0,
+            ],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function scriptStrings(): array
+    {
+        return [
+            'progress' => \__('%1$d of %2$d files', 'cerrojo-security-toolkit'),
+            'findings' => \__('Findings so far: %1$d changed, %2$d missing, %3$d unreadable, %4$d skipped.', 'cerrojo-security-toolkit'),
+            'statusRunning' => \__('Verifying core files…', 'cerrojo-security-toolkit'),
+            'statusRetrying' => \__('The server is busy or did not answer. Retrying shortly…', 'cerrojo-security-toolkit'),
+            'statusStopping' => \__('Stopping after the current step…', 'cerrojo-security-toolkit'),
+            'statusStopped' => \__('Stopped. The progress is kept.', 'cerrojo-security-toolkit'),
+            'stop' => \__('Stop', 'cerrojo-security-toolkit'),
+            'manifestUnavailable' => \__('The checksum manifest was unreachable, so no comparison happened. The progress is kept.', 'cerrojo-security-toolkit'),
+            'manifestInvalid' => \__('The checksum manifest response was not usable, so no comparison happened. The progress is kept.', 'cerrojo-security-toolkit'),
+            'manifestNotServed' => \__('WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The progress is kept.', 'cerrojo-security-toolkit'),
+            'sessionExpired' => \__('Your session or security token expired. Reload the page and try again. The progress is kept.', 'cerrojo-security-toolkit'),
+            'permissionDenied' => \__('You no longer have permission to verify core files. The progress is kept.', 'cerrojo-security-toolkit'),
+            'invalidResponse' => \__('The server answer was not usable, so the verification stopped. The progress is kept.', 'cerrojo-security-toolkit'),
+            'noProgress' => \__('A verification step did not advance, so the verification stopped. The progress is kept.', 'cerrojo-security-toolkit'),
+            'retriesExhausted' => \__('The server stayed busy or unavailable, so the verification stopped. The progress is kept.', 'cerrojo-security-toolkit'),
+            'serverFailed' => \__('The verification could not continue because of a server error. The progress is kept.', 'cerrojo-security-toolkit'),
+        ];
+    }
+
+    /** @param array<string, mixed>|null $state */
+    private function minimalPayload(string $status, ?array $state): array
+    {
+        return [
+            'status' => $status,
+            'cursor' => is_array($state) ? (int) ($state['cursor'] ?? 0) : 0,
+            'total' => is_array($state) ? (int) ($state['total'] ?? 0) : 0,
+            'pass_complete' => is_array($state) && ($state['pass_complete'] ?? false) === true,
+            'changed' => is_array($state) ? (int) ($state['changed']['total'] ?? 0) : 0,
+            'missing' => is_array($state) ? (int) ($state['missing']['total'] ?? 0) : 0,
+            'unreadable' => is_array($state) ? (int) ($state['unreadable']['total'] ?? 0) : 0,
+            'skipped' => is_array($state) ? (int) ($state['skipped']['total'] ?? 0) : 0,
+        ];
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function respondJson(int $status, array $payload): void
+    {
+        ($this->sendJson)($payload, $status);
+        ($this->terminate)();
+    }
+
     public function renderToolSection(string $notice = ''): void
     {
         if (! ($this->currentUserCan)(self::CAPABILITY)) {
@@ -156,7 +380,7 @@ final class CoreIntegrityAdmin
         echo '<section id="bastion-core-integrity" class="bastion-tools bastion-core-integrity">';
         echo '<div class="bastion-card bastion-card--tool">';
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-media-code"></span></span><h2>' . \esc_html__('WordPress core checksum verification', 'cerrojo-security-toolkit') . '</h2></div>';
-        $this->renderNotice($notice);
+        $this->renderNotice($notice, $state);
         echo '<p class="bastion-card-subtitle">' . \esc_html__('Cerrojo compares the core files installed on this site against the official WordPress.org checksum manifest for the exact WordPress version and the installed core package\'s locale (en_US unless the package declares another locale).', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
         $this->renderLimits();
@@ -173,9 +397,9 @@ final class CoreIntegrityAdmin
         echo '<li>' . \esc_html__('Only files listed in the official WordPress.org checksum manifest for the exact WordPress version and the installed core package\'s locale are compared. The manifest locale comes from the installed core package, never from the site\'s interface locale. Files that are not in the manifest are not reported.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('When the core package locale is not en_US and WordPress.org publishes no manifest for it, the same run requests the en_US manifest once. On that fallback, wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Entries under wp-content/ are not compared, counted in the total or reported by this check; the file change tripwire watches their executable files instead.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('A full pass covers the manifest over several runs, because each run hashes a bounded slice of at most 150 files and 8 MiB and then stops at that boundary.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('Every run fetches the manifest from api.wordpress.org and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable.', 'cerrojo-security-toolkit') . '</li>';
-        echo '<li>' . \esc_html__('A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Each slice still visits at most 150 manifest entries and hashes at most 8 MiB. With JavaScript, one click repeats steps of about 3 seconds until the pass completes, showing a progress bar with the findings so far; Stop ends after the current step and keeps the progress. Without JavaScript, the same form submits one budgeted request of about 20 seconds, and another click continues when the budget ran out.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('Every run fetches the manifest from api.wordpress.org once for all its slices and nothing is cached. When the manifest cannot be reached, the previous progress and findings are left untouched and the run is reported as unreachable.', 'cerrojo-security-toolkit') . '</li>';
+        echo '<li>' . \esc_html__('A lock option prevents two overlapping verification runs: a run that finds the lock held stops without fetching or probing anything, and the lock is released only by the run that took it. A time-budgeted run holds one lock and downloads the manifest once for all its slices.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A changed, missing or unreadable file is reported and never repaired, quarantined or deleted.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('A file larger than 8 MiB is skipped as unverifiable, never as a match, and so is wp-includes/version.php on the en_US fallback; a file whose md5 cannot be computed is unreadable, also never a match.', 'cerrojo-security-toolkit') . '</li>';
         echo '<li>' . \esc_html__('Results accumulate during a pass and reset when a new pass starts.', 'cerrojo-security-toolkit') . '</li>';
@@ -270,7 +494,7 @@ final class CoreIntegrityAdmin
     private function renderStatusMessage(string $status): void
     {
         $message = match ($status) {
-            CoreChecksumVerifier::STATUS_CHECKED => \__('The run compared a slice of the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end.', 'cerrojo-security-toolkit'),
+            CoreChecksumVerifier::STATUS_CHECKED => \__('The run compared the manifest with the files installed under the WordPress core directory. A matching file is not proof that the site is clean: only the files listed in the manifest are compared, and the pass covers the whole manifest only when the cursor reaches the end.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE => \__('The checksum manifest was unreachable at api.wordpress.org, so no comparison happened on this run. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_INVALID => \__('The response from api.wordpress.org was not a usable checksum manifest, so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED => \__('WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened on this run and the previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
@@ -346,21 +570,34 @@ final class CoreIntegrityAdmin
     {
         echo '<div class="bastion-card bastion-form-card">';
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-admin-generic"></span></span><h3>' . \esc_html__('Commands', 'cerrojo-security-toolkit') . '</h3></div>';
-        echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
+        echo '<form class="bastion-form-row" data-bastion-core-integrity-form method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
         echo '<input type="hidden" name="action" value="' . \esc_attr(self::POST_ACTION) . '">';
         echo '<input type="hidden" name="target" value="' . \esc_attr(self::TARGET) . '">';
         echo '<input type="hidden" name="command" value="' . \esc_attr('verify') . '">';
         echo ($this->nonceField)(self::nonceAction('verify'));
         \submit_button(\esc_html__('Verify core files now', 'cerrojo-security-toolkit'), 'secondary');
         echo '</form>';
-        echo '<p class="description">' . \esc_html__('Runs one bounded slice of the comparison against a freshly fetched manifest. When the pass completes, the next run starts a new pass and clears the findings above.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="description">' . \esc_html__('With JavaScript, runs steps of about 3 seconds until the pass completes and shows progress; without JavaScript, submits one run of about 20 seconds. When the pass completes, the next run starts a new pass and clears the findings above.', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
     }
 
-    private function renderNotice(string $notice): void
+    /** @param array<string, mixed>|null $state */
+    private function renderNotice(string $notice, ?array $state = null): void
     {
+        $verifiedMessage = \__('The verification run completed and its outcome is recorded below.', 'cerrojo-security-toolkit');
+        if ($notice === 'verified' && is_array($state)) {
+            $verifiedMessage = ($state['pass_complete'] ?? false) === true
+                ? \__('The verification pass completed and its outcome is recorded below.', 'cerrojo-security-toolkit')
+                : \sprintf(
+                    /* translators: %1$d visited manifest entries, %2$d total manifest entries. */
+                    \__('The verification stopped at %1$d of %2$d manifest entries. Another click continues the pass and keeps the findings.', 'cerrojo-security-toolkit'),
+                    (int) ($state['cursor'] ?? 0),
+                    (int) ($state['total'] ?? 0),
+                );
+        }
+
         $message = match ($notice) {
-            'verified' => \__('The verification run completed and its outcome is recorded below.', 'cerrojo-security-toolkit'),
+            'verified' => $verifiedMessage,
             'manifest_unavailable' => \__('The checksum manifest was unreachable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'manifest_invalid' => \__('The checksum manifest response was not usable, so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
             'manifest_not_served' => \__('WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The previous progress and findings are untouched.', 'cerrojo-security-toolkit'),
@@ -378,7 +615,7 @@ final class CoreIntegrityAdmin
         }
 
         $severity = match ($notice) {
-            'verified' => 'success',
+            'verified' => is_array($state) && ($state['pass_complete'] ?? false) !== true ? 'warning' : 'success',
             'manifest_unavailable', 'manifest_invalid', 'busy' => 'warning',
             default => 'error',
         };

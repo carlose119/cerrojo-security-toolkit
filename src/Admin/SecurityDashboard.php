@@ -55,7 +55,7 @@ final class SecurityDashboard
             'dashicons-shield-alt',
             26,
         );
-        \add_action('admin_enqueue_scripts', static function (string $hook) use ($pageHook): void {
+        \add_action('admin_enqueue_scripts', function (string $hook) use ($pageHook): void {
             if ($hook !== $pageHook) {
                 return;
             }
@@ -67,6 +67,9 @@ final class SecurityDashboard
                 '1.0.0',
             );
             \wp_enqueue_style('dashicons');
+            if ($this->activeTab() === 'integrity') {
+                $this->coreIntegrityAdmin?->enqueueAssets();
+            }
         });
     }
 

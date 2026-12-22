@@ -177,7 +177,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'does not prove who caused', 'IP addresses', 'user agents', 'one plain-text `wp_mail` call per recipient',
                 '`remove_user_from_blog`', '`remove_all_caps`', 'super-admin', 'network deletion',
                 'does not call `switch_to_blog`', 'does not reverse account changes',
-                '`bastion_security_wp_administrator_account_alerts`', 'no enforcement', 'no AJAX or REST mutation path',
+                '`bastion_security_wp_administrator_account_alerts`', 'no enforcement', 'the only AJAX endpoint is the logged-in-only core integrity step action with its own nonce', 'there is no REST mutation path',
             ] as $expected) {
                 self::assertStringContainsString($expected, $readme, $expected);
             }
