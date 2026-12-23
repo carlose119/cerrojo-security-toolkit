@@ -51,11 +51,11 @@ msgstr ""
 msgid "%d watched file(s) were skipped for exceeding the size bound."
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:501
+#: src/Security/KnownVulnerabilityAlertPolicy.php:677
 msgid "- %1$s (%2$s), installed %3$s: %4$s"
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:502
+#: src/Security/KnownVulnerabilityAlertPolicy.php:678
 msgid "- %1$s (%2$s), installed %3$s: %4$s [%5$s]"
 msgstr ""
 
@@ -459,11 +459,11 @@ msgstr ""
 msgid "Cerrojo diagnostics"
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:482
+#: src/Security/KnownVulnerabilityAlertPolicy.php:658
 msgid "Cerrojo found known vulnerabilities that apply to installed versions and were not alerted before."
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:534
+#: src/Security/KnownVulnerabilityAlertPolicy.php:710
 msgid "Cerrojo found more known vulnerability findings than the alert tracking capacity can record."
 msgstr ""
 
@@ -503,7 +503,7 @@ msgstr ""
 msgid "Cerrojo stores one WordPress option per site. Disabling it stops Cerrojo from defining the constant on the next request. No configuration file is edited."
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:473
+#: src/Security/KnownVulnerabilityAlertPolicy.php:649
 msgid "Cerrojo: %d new known vulnerability finding"
 msgid_plural "Cerrojo: %d new known vulnerability findings"
 msgstr[0] ""
@@ -515,7 +515,7 @@ msgid_plural "Cerrojo: %d watched code files changed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:532
+#: src/Security/KnownVulnerabilityAlertPolicy.php:708
 msgid "Cerrojo: known vulnerability findings beyond alert capacity grew"
 msgstr ""
 
@@ -1087,7 +1087,7 @@ msgstr ""
 msgid "Findings accumulated in this pass"
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:485 src/Security/KnownVulnerabilityAlertPolicy.php:535
+#: src/Security/KnownVulnerabilityAlertPolicy.php:661 src/Security/KnownVulnerabilityAlertPolicy.php:711
 msgid "Findings beyond the alert tracking bound: %d"
 msgstr ""
 
@@ -1095,7 +1095,7 @@ msgstr ""
 msgid "Findings from this cycle"
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:491 src/Security/KnownVulnerabilityAlertPolicy.php:514
+#: src/Security/KnownVulnerabilityAlertPolicy.php:667 src/Security/KnownVulnerabilityAlertPolicy.php:690
 msgid "Findings omitted: %d"
 msgstr ""
 
@@ -1215,7 +1215,7 @@ msgstr ""
 msgid "Kind"
 msgstr ""
 
-#: src/Admin/OnboardingAdmin.php:382 src/Security/KnownVulnerabilityAlertPolicy.php:198
+#: src/Admin/OnboardingAdmin.php:382 src/Security/KnownVulnerabilityAlertPolicy.php:267
 msgid "Known vulnerability alerts"
 msgstr ""
 
@@ -1855,7 +1855,7 @@ msgstr ""
 msgid "Review exact header policies, select bounded changes, and verify the final response at every serving edge."
 msgstr ""
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:483 src/Security/KnownVulnerabilityAlertPolicy.php:536
+#: src/Security/KnownVulnerabilityAlertPolicy.php:659 src/Security/KnownVulnerabilityAlertPolicy.php:712
 msgid "Review in Cerrojo Security Toolkit: %s"
 msgstr ""
 

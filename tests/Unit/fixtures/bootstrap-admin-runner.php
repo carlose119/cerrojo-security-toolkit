@@ -45,6 +45,112 @@ if (getenv('BASTION_STUB_HOLD_KNOWN_VULN_LOCK') === '1') {
 
 $GLOBALS['bastion_stub_http_calls'] = 0;
 
+/**
+ * Minimal $wpdb surface so the production OptionLock and OptionCompareAndSwap
+ * can run against the same stub option store during bootstrap wiring tests.
+ */
+final class BastionStubWpdb
+{
+    public string $options = 'wp_options';
+    public string $last_error = '';
+    public int $last_errno = 0;
+    /** @var list<mixed> */
+    private array $pendingArgs = [];
+
+    public function prepare(string $sql, mixed ...$args): string
+    {
+        $this->pendingArgs = $args;
+
+        return $sql;
+    }
+
+    public function get_var(string $sql): mixed
+    {
+        if (preg_match('/SELECT option_value FROM \S+ WHERE option_name = %s LIMIT 1/i', $sql) === 1) {
+            $name = (string) ($this->pendingArgs[0] ?? '');
+
+            return $this->raw($name);
+        }
+
+        return null;
+    }
+
+    public function query(string $sql): int|false
+    {
+        $this->last_error = '';
+        $this->last_errno = 0;
+        $args = $this->pendingArgs;
+        $this->pendingArgs = [];
+        if (preg_match("/^INSERT IGNORE INTO \\S+ \\(option_name, option_value, autoload\\) VALUES \\(%s, %s, (?:'no'|%s)\\)$/i", $sql) === 1) {
+            $name = (string) ($args[0] ?? '');
+            $value = (string) ($args[1] ?? '');
+            if ($this->raw($name) !== null) {
+                return 0;
+            }
+            $this->storeRaw($name, $value);
+
+            return 1;
+        }
+        if (preg_match('/^UPDATE \S+ SET option_value = %s, autoload = %s WHERE option_name = %s AND CAST\(option_value AS BINARY\) = CAST\(%s AS BINARY\)$/i', $sql) === 1) {
+            $name = (string) ($args[2] ?? '');
+            $expected = (string) ($args[3] ?? '');
+            $current = $this->raw($name);
+            if ($current === null || $current !== $expected) {
+                return 0;
+            }
+            $this->storeRaw($name, (string) ($args[0] ?? ''));
+
+            return 1;
+        }
+        if (preg_match('/^UPDATE \S+ SET option_value = %s WHERE option_name = %s AND option_value = %s$/i', $sql) === 1) {
+            $name = (string) ($args[1] ?? '');
+            $expected = (string) ($args[2] ?? '');
+            $current = $this->raw($name);
+            if ($current === null || $current !== $expected) {
+                return 0;
+            }
+            $this->storeRaw($name, (string) ($args[0] ?? ''));
+
+            return 1;
+        }
+        if (preg_match('/^DELETE FROM \S+ WHERE option_name = %s AND option_value = %s$/i', $sql) === 1) {
+            $name = (string) ($args[0] ?? '');
+            $expected = (string) ($args[1] ?? '');
+            if ($this->raw($name) !== $expected) {
+                return 0;
+            }
+            unset($GLOBALS['bastion_stub_options'][$name]);
+            ++$GLOBALS['bastion_stub_option_writes'];
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private function raw(string $name): ?string
+    {
+        if (! array_key_exists($name, $GLOBALS['bastion_stub_options'])) {
+            return null;
+        }
+        $value = $GLOBALS['bastion_stub_options'][$name];
+        if (is_string($value)) {
+            return $value;
+        }
+
+        return serialize($value);
+    }
+
+    private function storeRaw(string $name, string $raw): void
+    {
+        $decoded = @unserialize($raw, ['allowed_classes' => false]);
+        $GLOBALS['bastion_stub_options'][$name] = is_array($decoded) ? $decoded : $raw;
+        ++$GLOBALS['bastion_stub_option_writes'];
+    }
+}
+
+$GLOBALS['wpdb'] = new BastionStubWpdb();
+
 function bastion_rerender(string $tab): string
 {
     $_GET['tab'] = $tab;
