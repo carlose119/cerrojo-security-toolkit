@@ -53,11 +53,16 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
   - A failed save remembers its components, and goes away when none of them has anything left to alert, even if other components do not answer.
   - For the late rule, a check dated beyond the accepted clock difference counts as no check.
   - Settings that could not be read mean that no alert was sent, also in the notice shown when recording that failure fails.
+- S19 (small follow-ups, T2):
+  - Saving the settings with the alerts on keeps the mark of an interrupted send; turning them off removes it. A failure recorded after a save that ran during the send is not lost.
+  - The panel reads the mark again after it finds that no check is running, so a run that has just ended is never shown as interrupted.
+  - The docs say when a failed save stops being shown exactly as the code does.
+  - A test covers component A with an earlier failed save that does not answer while component B alerts, and while B's delivery fails.
 
 ## Tasks
 
 - T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
-- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S18. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S19. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
 
 ## Log
 
@@ -74,3 +79,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L11 (T2, S17 evidence): the late rule is one pure function with a table test; `composer check` exit 0, 1219 tests; syntax check on PHP 8.1.10.
 - L12 (T2 candidate f453b81, db052ce): native review approved with five advisory findings; re-check in WordPress with the real wp-cron.php: the late rule is right in 12 of 13 states. Left: a run in progress reads as unfinished, and a run killed around the send leaves no trace and can repeat its alert. Both, and the reviewers' findings, go to S18. Accepted: a manual check newer than 36 hours hides a dying daily run; Site Health does not report it before 7 days.
 - L13 (T2, S18 evidence): sequences with a separate PHP process that dies before and after the send; `composer check` exit 0, 1230 tests; syntax check on PHP 8.1.10. The result option moves to schema 3 and still reads schemas 1 and 2.
+- L14 (T2 candidate 407b6cf, c59a503): native review approved with seven advisory findings; focused re-check in WordPress: nothing blocking, ready to integrate. T2 commits: f7c48a2, bdc484a, c960029, 9677b1d, f453b81, db052ce, 407b6cf, c59a503. Small follow-ups in S19. Accepted: chains of several failures can lose an explanation in the panel, never the alert; a clock set back by days delays the late warning.
