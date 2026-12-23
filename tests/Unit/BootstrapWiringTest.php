@@ -44,6 +44,7 @@ final class BootstrapWiringTest extends TestCase
                 'admin_post_bastion_security_wp_webhook_channels',
                 'admin_post_bastion_security_wp_outdated_software',
                 'admin_post_bastion_security_wp_known_vulnerabilities',
+                'admin_post_bastion_security_wp_exposed_files',
                 'admin_post_bastion_security_wp_onboarding',
             ],
             $adminPost,
@@ -111,6 +112,18 @@ final class BootstrapWiringTest extends TestCase
         self::assertStringContainsString('name="action" value="bastion_security_wp_known_vulnerabilities"', $output);
         self::assertStringContainsString('Check known vulnerabilities', $output);
         self::assertMatchesRegularExpression('/^BASTION_STUB_OPTION_WRITES=0$/m', $output, 'Rendering the overview must not make an outbound request or store a snapshot.');
+    }
+
+    public function testOverviewRendersTheExposedFilesPanelFromTheProductionGraphWithoutProbingOrWriting(): void
+    {
+        $output = $this->runDashboard('overview');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+        self::assertStringContainsString('Exposed sensitive files', $output, 'Bootstrap must construct the exposed-files panel; the administrator must see it.');
+        self::assertStringContainsString('name="action" value="bastion_security_wp_exposed_files"', $output);
+        self::assertStringContainsString('Check exposed files', $output);
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_HTTP_CALLS'), 'Rendering the overview must never probe.');
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_OPTION_WRITES'), 'Rendering the overview must not store a snapshot.');
     }
 
     public function testOtherTabsDoNotRenderTheExposurePanel(): void

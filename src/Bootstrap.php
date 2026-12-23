@@ -7,6 +7,7 @@ namespace BastionSecurityWP;
 use BastionSecurityWP\Admin\AdministratorAccountAlertAdmin;
 use BastionSecurityWP\Admin\CriticalSettingsAlertAdmin;
 use BastionSecurityWP\Admin\CoreIntegrityAdmin;
+use BastionSecurityWP\Admin\ExposedFileAdmin;
 use BastionSecurityWP\Admin\FileIntegrityAdmin;
 use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
@@ -24,6 +25,7 @@ use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\ExposedFileReport;
 use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
@@ -75,6 +77,7 @@ final class Bootstrap
         $restRouteCatalog = new RestRouteCatalog();
         $restSurfaceSnapshot = new RestSurfaceSnapshot();
         $knownVulnerabilityReport = new KnownVulnerabilityReport();
+        $exposedFileReport = new ExposedFileReport();
         $knownVulnerabilityAlertPolicy = new KnownVulnerabilityAlertPolicy(
             notifyWebhooks: $webhookChannelsPolicy->notify(...),
         );
@@ -88,6 +91,7 @@ final class Bootstrap
             xmlRpcPingbackPolicy: $xmlRpcPingbackPolicy,
             restRouteControlsPolicy: $restRouteControlsPolicy,
             knownVulnerabilityReport: $knownVulnerabilityReport,
+            exposedFileReport: $exposedFileReport,
         );
 
         if (function_exists('add_filter')) {
@@ -125,6 +129,7 @@ final class Bootstrap
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
             $knownVulnerabilitiesAdmin = new KnownVulnerabilitiesAdmin($knownVulnerabilityReport, alertPolicy: $knownVulnerabilityAlertPolicy);
+            $exposedFilesAdmin = new ExposedFileAdmin($exposedFileReport);
             $onboardingPolicy = new OnboardingPolicy(
                 fileEditor: static fn (): FileEditorPolicy => $fileEditorPolicy,
                 loginProtection: static fn (): LoginProtectionPolicy => $loginProtectionPolicy,
@@ -156,6 +161,7 @@ final class Bootstrap
                 outdatedSoftwareAdmin: $outdatedSoftwareAdmin,
                 onboardingAdmin: $onboardingAdmin,
                 knownVulnerabilitiesAdmin: $knownVulnerabilitiesAdmin,
+                exposedFilesAdmin: $exposedFilesAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -196,6 +202,7 @@ final class Bootstrap
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
             \add_action('admin_post_' . KnownVulnerabilitiesAdmin::POST_ACTION, $knownVulnerabilitiesAdmin->handleRequest(...));
+            \add_action('admin_post_' . ExposedFileAdmin::POST_ACTION, $exposedFilesAdmin->handleRequest(...));
             \add_action('admin_post_' . OnboardingAdmin::POST_ACTION, $onboardingAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a

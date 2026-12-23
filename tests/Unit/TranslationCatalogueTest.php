@@ -132,6 +132,17 @@ final class TranslationCatalogueTest extends TestCase
         }
     }
 
+    public function testTheSpanishRESTApiTabLabelDoesNotRepeatPestana(): void
+    {
+        $catalogue = $this->parse($this->poPath());
+
+        self::assertArrayHasKey('REST API tab', $catalogue);
+        self::assertSame('REST API', $catalogue['REST API tab']['msgstr']);
+        foreach ($catalogue as $key => $entry) {
+            self::assertStringNotContainsString('Pestaña Pestaña', $entry['msgstr'], 'Duplicate tab word in: ' . $key);
+        }
+    }
+
     private function parse(string $path): array
     {
         self::assertFileExists($path);

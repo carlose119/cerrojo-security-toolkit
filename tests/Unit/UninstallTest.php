@@ -21,6 +21,8 @@ final class UninstallTest extends TestCase
         'bastion_security_wp_core_integrity_state',
         'bastion_security_wp_critical_settings_alert_result',
         'bastion_security_wp_critical_settings_alerts',
+        'bastion_security_wp_exposed_files_lock',
+        'bastion_security_wp_exposed_files_snapshot',
         'bastion_security_wp_file_editor_lock',
         'bastion_security_wp_file_integrity_alert_result',
         'bastion_security_wp_file_integrity_alerts',
@@ -57,6 +59,7 @@ final class UninstallTest extends TestCase
         'bastion_plugin_alert_notice',
         'bastion_administrator_alert_notice',
         'bastion_rest_route_controls_notice',
+        'bastion_exposed_files_notice',
         'bastion_rest_route_disabled',
         'bastion_xmlrpc_pingback_notice',
         'bastion_security_wp_transport',
@@ -76,7 +79,7 @@ final class UninstallTest extends TestCase
 
         self::assertSame(self::PINNED_OPTIONS, $names);
         self::assertSame(array_values(array_unique($names)), $names, 'Duplicate removal target.');
-        self::assertCount(27, $names);
+        self::assertCount(29, $names);
     }
 
     public function testOptionInventoryExcludesForeignAndUnpersistedIdentifiers(): void

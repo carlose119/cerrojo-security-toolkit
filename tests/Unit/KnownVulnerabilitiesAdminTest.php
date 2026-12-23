@@ -530,7 +530,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 self::assertStringContainsString('first run after enabling, and the first run after re-enabling, sends one fresh summary', $text);
                 self::assertStringContainsString('bounded at 500', $text);
                 self::assertStringContainsString('bastion_security_wp_known_vulnerabilities_alerts', $text);
-                self::assertStringContainsString('twenty-seven options', $text);
+                self::assertStringContainsString('twenty-nine options', $text);
                 self::assertStringContainsString('Site Health test', $text);
             }
         }

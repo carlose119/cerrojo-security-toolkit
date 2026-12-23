@@ -38,6 +38,8 @@ final class Uninstall
         'bastion_security_wp_core_integrity_state',
         'bastion_security_wp_critical_settings_alert_result',
         'bastion_security_wp_critical_settings_alerts',
+        'bastion_security_wp_exposed_files_lock',
+        'bastion_security_wp_exposed_files_snapshot',
         'bastion_security_wp_file_editor_lock',
         'bastion_security_wp_file_integrity_alert_result',
         'bastion_security_wp_file_integrity_alerts',

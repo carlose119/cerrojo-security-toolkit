@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BastionSecurityWP;
 
 use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
+use BastionSecurityWP\Security\ExposedFileReport;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
 use BastionSecurityWP\Security\KnownVulnerabilityReport;
@@ -22,6 +23,7 @@ final class SiteHealthDiagnostics
     private RestSurfaceInventory $restInventory;
     private PluginUpdateCompatibility $pluginUpdateCompatibility;
     private KnownVulnerabilityReport $knownVulnerabilityReport;
+    private ExposedFileReport $exposedFileReport;
     private Closure $now;
 
     public function __construct(
@@ -38,12 +40,14 @@ final class SiteHealthDiagnostics
         private readonly ?RestRouteControlsPolicy $restRouteControlsPolicy = null,
         ?KnownVulnerabilityReport $knownVulnerabilityReport = null,
         ?callable $now = null,
+        ?ExposedFileReport $exposedFileReport = null,
     ) {
         $this->observe = Closure::fromCallable($observe ?? self::observe(...));
         $this->escape = Closure::fromCallable($escape ?? static fn (string $value): string => \esc_html($value));
         $this->restInventory = $restInventory ?? new RestSurfaceInventory();
         $this->pluginUpdateCompatibility = $pluginUpdateCompatibility ?? new PluginUpdateCompatibility();
         $this->knownVulnerabilityReport = $knownVulnerabilityReport ?? new KnownVulnerabilityReport();
+        $this->exposedFileReport = $exposedFileReport ?? new ExposedFileReport();
         $this->now = Closure::fromCallable($now ?? static fn (): int => \function_exists('time') ? \time() : 0);
     }
 
@@ -127,6 +131,10 @@ final class SiteHealthDiagnostics
             'bastion_security_wp_known_vulnerabilities' => [
                 'label' => 'Cerrojo: Known vulnerability check',
                 'test' => $this->knownVulnerabilities(...),
+            ],
+            'bastion_security_wp_exposed_files' => [
+                'label' => 'Cerrojo: Exposed sensitive files',
+                'test' => $this->exposedFiles(...),
             ],
         ];
     }
@@ -520,6 +528,77 @@ final class SiteHealthDiagnostics
         }
     }
 
+    /** @return array<string, mixed> */
+    public function exposedFiles(): array
+    {
+        $label = 'Cerrojo: Exposed sensitive files';
+        try {
+            $snapshot = $this->exposedFileReport->lastSnapshot();
+            if ($snapshot === null) {
+                return $this->result(
+                    DiagnosticStatus::Recommended,
+                    $label,
+                    'Evidence: No exposed-files check has been recorded yet.',
+                    'Meaning: Not assessed. A good result only means the stored snapshot has no exposed probe; not exposed covers only the listed paths and signatures, and unverified is not proof of safety.',
+                    'Remediation: Open Cerrojo Security Toolkit > Overview and run Check exposed files; the Site Health test only reads the stored snapshot and makes no probe.',
+                );
+            }
+
+            $criticalKeys = [
+                ExposedFileReport::PROBE_DEBUG_LOG,
+                ExposedFileReport::PROBE_ENV_FILE,
+                ExposedFileReport::PROBE_WP_CONFIG_BACKUP,
+                ExposedFileReport::PROBE_GIT_REPOSITORY,
+            ];
+            $critical = false;
+            $otherExposed = 0;
+            $exposedTotal = 0;
+            $unverified = 0;
+            $lastExposedAt = 0;
+            foreach ($snapshot['probes'] as $probe) {
+                $status = is_array($probe) ? ($probe['status'] ?? '') : '';
+                if ($status === ExposedFileReport::STATUS_EXPOSED) {
+                    ++$exposedTotal;
+                    if (in_array($probe['key'] ?? '', $criticalKeys, true)) {
+                        $critical = true;
+                    } else {
+                        ++$otherExposed;
+                    }
+                } elseif ($status === ExposedFileReport::STATUS_UNVERIFIED) {
+                    ++$unverified;
+                    $lastExposedAt = max($lastExposedAt, (int) ($probe['last_exposed_at'] ?? 0));
+                }
+            }
+
+            $evidence = sprintf(
+                'Evidence: The stored exposed-files check was recorded %s; %d %s exposed and %d %s could not be checked.',
+                gmdate('Y-m-d H:i:s T', (int) $snapshot['checked_at']),
+                $exposedTotal,
+                $exposedTotal === 1 ? 'probe' : 'probes',
+                $unverified,
+                $unverified === 1 ? 'probe' : 'probes',
+            );
+            if ($lastExposedAt > 0) {
+                $evidence .= sprintf(' A probe was last seen exposed on %s, not current.', gmdate('Y-m-d H:i:s T', $lastExposedAt));
+            }
+            $meaning = 'Meaning: A critical result means a probe in the high-risk set (debug_log, env_file, wp_config_backup or git_repository) is exposed; recommended covers the other exposed probes, no recorded check or any unverified probe; a good result only means the stored snapshot has no exposed probe and no unverified probe. The check runs from the server itself, so a CDN or firewall may answer outside visitors differently, and not exposed covers only the listed paths; unverified is not proof of safety.';
+            $remediation = $exposedTotal > 0
+                ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each exposed finding and its remediation line, remove or deny the file, disable directory indexes or restrict the REST users endpoint, then run Check exposed files again. The check only reports what this server observed at that time.'
+                : 'Remediation: Open Cerrojo Security Toolkit > Overview and run Check exposed files; the stored snapshot is what Site Health reads and Site Health makes no probe.';
+
+            $status = DiagnosticStatus::Good;
+            if ($critical) {
+                $status = DiagnosticStatus::Critical;
+            } elseif ($otherExposed > 0 || $unverified > 0) {
+                $status = DiagnosticStatus::Recommended;
+            }
+
+            return $this->result($status, $label, $evidence, $meaning, $remediation);
+        } catch (Throwable) {
+            return $this->notAssessed($label);
+        }
+    }
+
     private static function observe(string $key): mixed
     {
         global $wp_version;
@@ -577,6 +656,7 @@ final class SiteHealthDiagnostics
                 'Cerrojo: File modification posture' => 'file_modifications',
                 'Cerrojo: Debug display configuration' => 'debug_display',
                 'Cerrojo: Known vulnerability check' => 'known_vulnerabilities',
+                'Cerrojo: Exposed sensitive files' => 'exposed_files',
                 default => 'runtime',
             },
         ];
