@@ -633,8 +633,8 @@ final class KnownVulnerabilitiesAdmin
                 (string) ($this->formatDate)((int) $readFailure['at']),
             )) . '</p></div>';
         }
-        $interrupted = $this->alertPolicy->lastInterruptedSend();
         $lockLive = $this->report->hasLiveLock();
+        $interrupted = $this->alertPolicy->lastInterruptedSend();
         if ($interrupted !== null) {
             if (! $lockLive) {
                 echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
