@@ -42,11 +42,16 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
   - A check dated in the future beyond a small clock difference is not current, in the panel and in Site Health.
   - The advice for each state works: nothing suggests running an event that is not scheduled, or that disabling WP-Cron prevents scheduling.
   - An empty option row can be overwritten in real WordPress, where `get_var()` answers null for an empty string; the test database answers like WordPress.
+- S17 (last corrections, T2; wins over S16 and L9 where they differ):
+  - Late rule. With the alerts on: no event is "not scheduled". Otherwise the last expected start is the event's time when it is already due, or the event's time minus one day when it is in the future (WordPress schedules the next event before it runs the current one). The panel warns only when that expected start is more than one hour ago and there is no check, or the last check is older than both 36 hours and that expected start. An event still due says that the check did not start; an event in the future says that it started but did not finish, and what to do (time or memory limits, the PHP error log, a manual check).
+  - A pending component that is no longer tracked or has no version counts as resolved for a failed delivery; one that could still answer does not. A later failure keeps the earlier pending components that were not checked in that run.
+  - Whether an alert was sent comes from the evaluation itself. When the panel cannot know, it says so instead of claiming either.
+  - A failed save stays shown until a save of the bookkeeping succeeds or the finding no longer applies.
 
 ## Tasks
 
 - T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
-- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15, S16. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S17. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
 
 ## Log
 
@@ -59,3 +64,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L7 (T2 evidence): S9, S11, S15 written test-first on the rebased tree; `composer check` exit 0, 1194 tests; syntax check on PHP 8.1.10. Decision: a snapshot older than 7 days is recommended, never critical or good, and says that it is not current.
 - L8 (T2 candidate f7c48a2, bdc484a): native review approved with nine advisory findings; independent verification in WordPress 7.1.5 on private MySQL found three false or premature panel messages, no alert lost or repeated. Both go to S16. Accepted: a failed webhook with a working email is not mentioned; two servers whose clocks differ by more than about 10 minutes could run a check at the same time.
 - L9 (T2, S16 evidence): written test-first with panel and Site Health sequences; `composer check` exit 0, 1211 tests; syntax check on PHP 8.1.10. Decision: the panel warns about the daily check only when its event is missing or more than one hour late; the age of the last check no longer warns there. The result option moves to schema 2 and still reads schema 1.
+- L10 (T2 candidate c960029, 9677b1d): native review approved with seven advisory findings; re-check in WordPress: the three false messages are fixed, no alert repeated, no change lost. The decision in L9 to drop the age of the last check silenced a daily run that always dies halfway, because its next event is already in the future. Corrected in S17 with the other findings.
