@@ -31,6 +31,10 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
   - Only deadlocks are retried. A lock wait timeout fails at once instead of multiplying the wait.
   - A test fails when the byte-exact comparison is replaced by a plain one.
 - S14 (last correction, T1): a failed read of the option at the start of a run is recorded and reported as `write_failed`, never taken for disabled alerts. A row that is absent, or alerts that are off, still read as disabled.
+- S15 (from the native review of T1, done with T2):
+  - A failed delivery that carried growth restores the previous count only for the components that grew.
+  - A lock dated further in the future than its stale period counts as stale, so a corrected clock never blocks the check for long.
+  - An existing option row with an empty value is told apart from an absent one, and can be overwritten by a save.
 
 ## Tasks
 
@@ -44,3 +48,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L3 (T1 candidate b15a857): on a private MySQL 8.0.30 the lock never had two winners (thousands of rounds, 12 processes), and S4 to S7 pass. S2 failed: get_option answers from the request cache, so a change made in another process during a delivery was still overwritten in 5 of 6 scenarios. S10 failed in one case (repeated growth message after the update when a component times out) and S8 did not prove the 1000 bound. Corrected in S12. Downgrading to 7c239dc after the option is rewritten makes alerts appear disabled; accepted, it was never released.
 - L4 (T1 candidate bf6181c): second verification on private MySQL 8.0.30, MariaDB and a full WordPress: no change lost, one email per run, never two lock winners. One regression: a single untracked plugin kept the legacy total forever and silenced growth messages. Corrected in S13 with three small items. Accepted: option hooks fire after the write, and `added_option` is not fired. Not verified: WP-CLI, a real persistent object cache.
 - L5 (T1 candidate decb02a): short re-check on real MySQL: nothing blocking. S14 covers a failed read at the start of a run. Accepted: one possible repeated growth message if the owner of a legacy total becomes untracked and returns; a component that never answers keeps the legacy total.
+- L6 (T1 native review): b7b4508 approved with six advisory findings. Three go to S15. R4-001 (a slug over 100 bytes disabling the alerts) is not reachable: the report bounds slugs to 100 bytes first. R3-004 asked for tests: they are in the next commit. R3-001 (a later identity counted as growth with 500 alerted entries) is accepted. T1 commits: 64c7b50, b7b4508, 1288318; `composer check` exit 0, 1091 tests.
