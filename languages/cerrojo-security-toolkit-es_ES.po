@@ -4129,6 +4129,17 @@ msgstr "El editor de archivos está desactivado por Cerrojo para esta petición.
 msgid "The file scan did not return a usable capture."
 msgstr "El escaneo de archivos no devolvió una captura utilizable."
 
+#: src/Admin/KnownVulnerabilitiesAdmin.php:641
+msgid ""
+"The known-vulnerability check on %s was interrupted while sending an alert. "
+"Whether the alert was sent is unknown, so the next check may repeat it. Run "
+"Check known vulnerabilities again to confirm the result."
+msgstr ""
+"La comprobación de vulnerabilidades conocidas del %s se interrumpió mientras "
+"enviaba una alerta. Se desconoce si la alerta se envió, así que la próxima "
+"comprobación podría repetirla. Ejecuta Comprobar vulnerabilidades conocidas "
+"de nuevo para confirmar el resultado."
+
 #: src/Admin/KnownVulnerabilitiesAdmin.php:637
 msgid ""
 "The last alert was sent on %s, but WordPress could not save the alerted "
