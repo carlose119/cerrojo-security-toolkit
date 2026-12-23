@@ -35,11 +35,18 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
   - A failed delivery that carried growth restores the previous count only for the components that grew.
   - A lock dated further in the future than its stale period counts as stale, so a corrected clock never blocks the check for long.
   - An existing option row with an empty value is told apart from an absent one, and can be overwritten by a save.
+- S16 (corrections from the verification and native review of T2; wins over S9 and S15 where they differ):
+  - A failed delivery is shown while there is something left to send. It goes away when a delivery succeeds, when a completed evaluation ends with nothing pending, and when the alerts are turned off (from the panel or the global rollback). An evaluation that could not check the components with pending findings does not clear it.
+  - The panel and the notices say that an alert was sent only when it was. A failed delivery and a failed save are kept apart: neither hides the other, and a successful save of the settings does not clear a failed delivery. Settings that could not be read at the start of a run have their own text.
+  - A site is not warned about a late or missing check right after enabling: there is no such warning while the scheduled event is in the future, or less than one hour late, unless the last check is older than 36 hours and the alerts were already on through that time.
+  - A check dated in the future beyond a small clock difference is not current, in the panel and in Site Health.
+  - The advice for each state works: nothing suggests running an event that is not scheduled, or that disabling WP-Cron prevents scheduling.
+  - An empty option row can be overwritten in real WordPress, where `get_var()` answers null for an empty string; the test database answers like WordPress.
 
 ## Tasks
 
 - T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
-- T2 - Panel, Site Health, docs and catalogue: S9, S11. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15, S16. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
 
 ## Log
 
@@ -50,3 +57,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L5 (T1 candidate decb02a): short re-check on real MySQL: nothing blocking. S14 covers a failed read at the start of a run. Accepted: one possible repeated growth message if the owner of a legacy total becomes untracked and returns; a component that never answers keeps the legacy total.
 - L6 (T1 native review): b7b4508 approved with six advisory findings. Three go to S15. R4-001 (a slug over 100 bytes disabling the alerts) is not reachable: the report bounds slugs to 100 bytes first. R3-004 asked for tests: they are in the next commit. R3-001 (a later identity counted as growth with 500 alerted entries) is accepted. T1 commits: 64c7b50, b7b4508, 1288318; `composer check` exit 0, 1091 tests.
 - L7 (T2 evidence): S9, S11, S15 written test-first on the rebased tree; `composer check` exit 0, 1194 tests; syntax check on PHP 8.1.10. Decision: a snapshot older than 7 days is recommended, never critical or good, and says that it is not current.
+- L8 (T2 candidate f7c48a2, bdc484a): native review approved with nine advisory findings; independent verification in WordPress 7.1.5 on private MySQL found three false or premature panel messages, no alert lost or repeated. Both go to S16. Accepted: a failed webhook with a working email is not mentioned; two servers whose clocks differ by more than about 10 minutes could run a check at the same time.
