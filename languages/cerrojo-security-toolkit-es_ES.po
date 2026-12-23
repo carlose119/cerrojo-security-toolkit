@@ -62,11 +62,11 @@ msgstr ""
 msgid "%d watched file(s) were skipped for exceeding the size bound."
 msgstr "Se omitieron %d archivo(s) vigilados por superar el límite de tamaño."
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:822
+#: src/Security/KnownVulnerabilityAlertPolicy.php:851
 msgid "- %1$s (%2$s), installed %3$s: %4$s"
 msgstr "- %1$s (%2$s), versión instalada %3$s: %4$s"
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:823
+#: src/Security/KnownVulnerabilityAlertPolicy.php:852
 msgid "- %1$s (%2$s), installed %3$s: %4$s [%5$s]"
 msgstr "- %1$s (%2$s), versión instalada %3$s: %4$s [%5$s]"
 
@@ -94,17 +94,27 @@ msgstr ""
 "Un archivo cambiado, ausente o ilegible se informa y nunca se repara, se "
 "pone en cuarentena ni se elimina."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:582
+#: src/Admin/KnownVulnerabilitiesAdmin.php:630
 msgid ""
 "A check run on %s could not read the saved alert settings, so no alert was "
 "sent. Nothing was changed; the next check will try again. If this repeats, "
 "check database read access for the options table."
 msgstr ""
 "Una ejecución de la comprobación el %s no pudo leer la configuración "
-"guardada de las alertas, así que no se envió ninguna alerta. No se "
-"cambió nada; la próxima comprobación lo intentará de nuevo. Si esto se "
-"repite, comprueba el acceso de lectura a la base de datos para la tabla de "
-"opciones."
+"guardada de las alertas, así que no se envió ninguna alerta. No se cambió "
+"nada; la próxima comprobación lo intentará de nuevo. Si esto se repite, "
+"comprueba el acceso de lectura a la base de datos para la tabla de opciones."
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:641
+msgid ""
+"A check run on %s could not save the alert bookkeeping, and whether an alert "
+"was sent could not be determined. The next check will try again; review the "
+"site's mail logs or recipients before then."
+msgstr ""
+"Una ejecución de la comprobación el %s no pudo guardar el registro de "
+"alertas y no se pudo determinar si se envió una alerta. La próxima "
+"comprobación lo intentará de nuevo; revisa los registros de correo o los "
+"destinatarios del sitio antes de entonces."
 
 #: src/Admin/RestRouteControlsAdmin.php:276
 msgid "A compatibility acknowledgement is required before adding route rules."
@@ -112,7 +122,7 @@ msgstr ""
 "Se requiere un reconocimiento de compatibilidad antes de añadir reglas de "
 "rutas."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:672
+#: src/Admin/KnownVulnerabilitiesAdmin.php:739
 msgid ""
 "A component with no known vulnerabilities is not proof of safety, and "
 "neither not tracked nor unverified is."
@@ -120,7 +130,7 @@ msgstr ""
 "Que un componente no tenga vulnerabilidades conocidas no demuestra que sea "
 "seguro, y tampoco lo demuestran no rastreado ni sin verificar."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:681
+#: src/Admin/KnownVulnerabilitiesAdmin.php:748
 msgid ""
 "A component without an installed version is reported as unverified without "
 "querying it. A component whose answer has only malformed entries is reported "
@@ -248,7 +258,7 @@ msgstr ""
 "Se requiere un reconocimiento de riesgos antes de activar las políticas "
 "seleccionadas de alto impacto. No se realizó ningún cambio."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:675
+#: src/Admin/KnownVulnerabilitiesAdmin.php:742
 msgid ""
 "A run stops issuing requests after a total of 20 seconds; components not "
 "queried within that budget are reported as unverified."
@@ -328,11 +338,11 @@ msgstr ""
 "y no se alcanzó; un resultado parcial enumera los sufijos expuestos y los no "
 "comprobados y hace que la ejecución quede parcial."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:524
+#: src/Admin/KnownVulnerabilitiesAdmin.php:572
 msgid "API error"
 msgstr "Error de la API"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:684
+#: src/Admin/KnownVulnerabilitiesAdmin.php:751
 msgid "About WPVulnerability"
 msgstr "Acerca de WPVulnerability"
 
@@ -365,7 +375,7 @@ msgstr ""
 msgid "Add at least one valid recipient before enabling alerts."
 msgstr "Añade al menos un destinatario válido antes de activar las alertas."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:706
+#: src/Admin/KnownVulnerabilitiesAdmin.php:773
 msgid ""
 "Add at least one valid recipient before enabling the daily known-"
 "vulnerability check."
@@ -423,7 +433,7 @@ msgstr "Rol de administrador concedido"
 msgid "Administrator role removed"
 msgstr "Rol de administrador retirado"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:462
+#: src/Admin/KnownVulnerabilitiesAdmin.php:510
 msgid "Affected versions: %s"
 msgstr "Versiones afectadas: %s"
 
@@ -450,7 +460,7 @@ msgstr ""
 "hallazgo(s) sin entregar quedan a la espera de un destinatario configurado. "
 "Cada ciclo sigue calculando el hash de su siguiente segmento de rotación."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:633
+#: src/Admin/KnownVulnerabilitiesAdmin.php:685
 msgid ""
 "Alerts use the saved recipients and the existing opt-in webhook channels "
 "only for a finding not alerted before: component plus uuid for plugins and "
@@ -517,7 +527,7 @@ msgstr ""
 "Ya se está ejecutando otra comprobación de archivos expuestos, así que esta "
 "solicitud no cambió nada. Inténtelo de nuevo más tarde."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:699
+#: src/Admin/KnownVulnerabilitiesAdmin.php:766
 msgid ""
 "Another known-vulnerability check is already running, so this check did not "
 "run and made no change. Wait for the running check to finish and try again; "
@@ -530,7 +540,7 @@ msgstr ""
 "diaria está habilitada, su próxima ejecución programada sigue su calendario "
 "normal."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:676
+#: src/Admin/KnownVulnerabilitiesAdmin.php:743
 msgid ""
 "Answered components are reused for 12 hours; a rerun queries only components "
 "that are unverified, stale or whose installed version changed, and pending "
@@ -557,7 +567,7 @@ msgstr ""
 msgid "Apache (.htaccess)"
 msgstr "Apache (.htaccess)"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:612
+#: src/Admin/KnownVulnerabilitiesAdmin.php:664
 msgid ""
 "Applicable findings beyond the alert tracking bound are not tracked or "
 "alerted: %d."
@@ -670,7 +680,7 @@ msgstr ""
 "WordPress. Los nombres de usuario, las direcciones de correo y las "
 "direcciones IP en bruto no se almacenan en estos cubos ni se muestran."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:454
+#: src/Admin/KnownVulnerabilitiesAdmin.php:502
 msgid "CVSS 3: %s"
 msgstr "CVSS 3: %s"
 
@@ -839,7 +849,7 @@ msgstr ""
 msgid "Cerrojo diagnostics"
 msgstr "Diagnósticos de Cerrojo"
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:803
+#: src/Security/KnownVulnerabilityAlertPolicy.php:832
 msgid ""
 "Cerrojo found known vulnerabilities that apply to installed versions and "
 "were not alerted before."
@@ -847,7 +857,7 @@ msgstr ""
 "Cerrojo encontró vulnerabilidades conocidas que aplican a versiones "
 "instaladas y que no se alertaron antes."
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:855
+#: src/Security/KnownVulnerabilityAlertPolicy.php:884
 msgid ""
 "Cerrojo found more known vulnerability findings than the alert tracking "
 "capacity can record."
@@ -894,7 +904,7 @@ msgstr ""
 "mayúsculas; la ortografía, los valores y el orden externos quedan sin "
 "cambios."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:288
+#: src/Admin/KnownVulnerabilitiesAdmin.php:336
 msgid ""
 "Cerrojo queries the WPVulnerability community database for the installed "
 "WordPress core, plugins and themes and shows known vulnerabilities that "
@@ -952,7 +962,7 @@ msgstr ""
 "Cerrojo defina la constante en la siguiente petición. No se edita ningún "
 "archivo de configuración."
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:794
+#: src/Security/KnownVulnerabilityAlertPolicy.php:823
 msgid "Cerrojo: %d new known vulnerability finding"
 msgid_plural "Cerrojo: %d new known vulnerability findings"
 msgstr[0] "Cerrojo: %d hallazgo nuevo de vulnerabilidad conocida"
@@ -964,7 +974,7 @@ msgid_plural "Cerrojo: %d watched code files changed"
 msgstr[0] "Cerrojo: cambió %d archivo de código vigilado"
 msgstr[1] "Cerrojo: cambiaron %d archivos de código vigilados"
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:853
+#: src/Security/KnownVulnerabilityAlertPolicy.php:882
 msgid "Cerrojo: known vulnerability findings beyond alert capacity grew"
 msgstr ""
 "Cerrojo: aumentaron los hallazgos de vulnerabilidades conocidas más allá de "
@@ -1001,7 +1011,7 @@ msgstr "Ajustes de canales"
 msgid "Channels"
 msgstr "Canales"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:606
+#: src/Admin/KnownVulnerabilitiesAdmin.php:658
 msgid "Check daily and alert"
 msgstr "Comprobar a diario y alertar"
 
@@ -1009,7 +1019,7 @@ msgstr "Comprobar a diario y alertar"
 msgid "Check exposed files"
 msgstr "Comprobar archivos expuestos"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:558
+#: src/Admin/KnownVulnerabilitiesAdmin.php:606
 msgid "Check known vulnerabilities"
 msgstr "Comprobar vulnerabilidades conocidas"
 
@@ -1073,17 +1083,17 @@ msgstr ""
 "Un archivo que cambia de nuevo vuelve a generar una alerta; un cambio que la "
 "referencia rotatoria ya absorbió no se vuelve a informar."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:382
+#: src/Admin/KnownVulnerabilitiesAdmin.php:430
 msgid "Closed on WordPress.org"
 msgstr "Cerrado en WordPress.org"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:383
+#: src/Admin/KnownVulnerabilitiesAdmin.php:431
 msgid "Closed on WordPress.org: %s"
 msgstr "Cerrado en WordPress.org: %s"
 
 #: src/Admin/CoreIntegrityAdmin.php:572 src/Admin/ExposedFileAdmin.php:403
 #: src/Admin/FileIntegrityAdmin.php:711
-#: src/Admin/KnownVulnerabilitiesAdmin.php:552
+#: src/Admin/KnownVulnerabilitiesAdmin.php:600
 #: src/Admin/OutdatedSoftwareAdmin.php:306
 msgid "Commands"
 msgstr "Comandos"
@@ -1107,7 +1117,7 @@ msgstr "Restricciones de compatibilidad"
 msgid "Compatibility warning:"
 msgstr "Aviso de compatibilidad:"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:365
+#: src/Admin/KnownVulnerabilitiesAdmin.php:413
 msgid "Component"
 msgstr "Componente"
 
@@ -1172,7 +1182,7 @@ msgstr "Control"
 msgid "Cooldowns"
 msgstr "Períodos de espera"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:369
+#: src/Admin/KnownVulnerabilitiesAdmin.php:417
 msgid "Core"
 msgstr "Núcleo"
 
@@ -1279,15 +1289,15 @@ msgstr ""
 "DISALLOW_FILE_EDIT está definida fuera de Cerrojo, así que Cerrojo no cambió "
 "su preferencia."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:605
+#: src/Admin/KnownVulnerabilitiesAdmin.php:657
 msgid "Daily check and alert settings"
 msgstr "Ajustes de comprobación diaria y alertas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:569
+#: src/Admin/KnownVulnerabilitiesAdmin.php:617
 msgid "Daily check and alerts"
 msgstr "Comprobación diaria y alertas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:671
+#: src/Admin/KnownVulnerabilitiesAdmin.php:738
 msgid ""
 "Data comes from the third-party community database WPVulnerability; Cerrojo "
 "does not maintain it and cannot guarantee that it is complete or current."
@@ -1342,7 +1352,7 @@ msgstr ""
 "su sitio."
 
 #: src/Admin/ExposedFileAdmin.php:201
-#: src/Admin/KnownVulnerabilitiesAdmin.php:365
+#: src/Admin/KnownVulnerabilitiesAdmin.php:413
 msgid "Details"
 msgstr "Detalles"
 
@@ -1428,7 +1438,7 @@ msgstr "Desactivar selección"
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/KnownVulnerabilitiesAdmin.php:569
+#: src/Admin/KnownVulnerabilitiesAdmin.php:617
 #: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:278
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
@@ -1497,7 +1507,7 @@ msgstr ""
 "tokens se cuentan por tipo y nunca se muestran. No se envía nada mientras "
 "esté desactivado."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:674
+#: src/Admin/KnownVulnerabilitiesAdmin.php:741
 msgid ""
 "Each check sends only the installed component slugs and the WordPress core "
 "version, one HTTPS request per component from this server IP address, to "
@@ -1510,7 +1520,7 @@ msgstr ""
 "wpvulnerability.net/; no se envía la URL del sitio, credenciales, contenido, "
 "cookies ni el agente de usuario predeterminado de WordPress."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:677
+#: src/Admin/KnownVulnerabilitiesAdmin.php:744
 msgid ""
 "Each component lists at most 20 applicable entries and up to 10 HTTPS source "
 "links per entry, ordered by CVSS 3 score with the highest first and unscored "
@@ -1552,7 +1562,7 @@ msgstr ""
 "bytes=0-4095 y Accept-Encoding: identity y leen solo los primeros 4 KB; la "
 "enumeración de autores puede leer hasta 64 KB."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:678
+#: src/Admin/KnownVulnerabilitiesAdmin.php:745
 msgid ""
 "Each request is capped at 2 MiB; an answer cut by that cap is reported as "
 "unverified, never parsed as complete."
@@ -1663,7 +1673,7 @@ msgstr "Activar canales de webhook"
 #: src/Admin/AdministratorAccountAlertAdmin.php:104
 #: src/Admin/CriticalSettingsAlertAdmin.php:111
 #: src/Admin/FileEditorAdmin.php:87 src/Admin/FileIntegrityAdmin.php:177
-#: src/Admin/KnownVulnerabilitiesAdmin.php:569
+#: src/Admin/KnownVulnerabilitiesAdmin.php:617
 #: src/Admin/LoginProtectionAdmin.php:115 src/Admin/OnboardingAdmin.php:278
 #: src/Admin/PluginActivityAlertAdmin.php:104
 #: src/Admin/SecurityHeadersAdmin.php:271
@@ -1716,7 +1726,7 @@ msgstr ""
 "La desactivación conserva la lista de destinatarios configurada y elimina la "
 "comprobación diaria programada."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:609
+#: src/Admin/KnownVulnerabilitiesAdmin.php:661
 msgid ""
 "Enter email addresses separated by commas or new lines. Every address must "
 "be valid. Enabling requires at least one recipient. Disabling preserves the "
@@ -1771,7 +1781,7 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:173
 #: src/Admin/CriticalSettingsAlertAdmin.php:181
 #: src/Admin/FileIntegrityAdmin.php:798
-#: src/Admin/KnownVulnerabilitiesAdmin.php:705
+#: src/Admin/KnownVulnerabilitiesAdmin.php:772
 #: src/Admin/PluginActivityAlertAdmin.php:171
 msgid "Every recipient must be a valid email address. No change was made."
 msgstr ""
@@ -1877,8 +1887,8 @@ msgstr "Archivos informados ahora (se muestran hasta %d de %d):"
 msgid "Findings accumulated in this pass"
 msgstr "Hallazgos acumulados en este recorrido"
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:806
-#: src/Security/KnownVulnerabilityAlertPolicy.php:856
+#: src/Security/KnownVulnerabilityAlertPolicy.php:835
+#: src/Security/KnownVulnerabilityAlertPolicy.php:885
 msgid "Findings beyond the alert tracking bound: %d"
 msgstr "Hallazgos más allá del límite de seguimiento de alertas: %d"
 
@@ -1886,8 +1896,8 @@ msgstr "Hallazgos más allá del límite de seguimiento de alertas: %d"
 msgid "Findings from this cycle"
 msgstr "Hallazgos de este ciclo"
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:812
-#: src/Security/KnownVulnerabilityAlertPolicy.php:835
+#: src/Security/KnownVulnerabilityAlertPolicy.php:841
+#: src/Security/KnownVulnerabilityAlertPolicy.php:864
 msgid "Findings omitted: %d"
 msgstr "Hallazgos omitidos: %d"
 
@@ -1936,7 +1946,7 @@ msgid "HTTP security header policies"
 msgstr "Políticas de cabeceras de seguridad HTTP"
 
 #: src/Admin/ExposedFileAdmin.php:363
-#: src/Admin/KnownVulnerabilitiesAdmin.php:522
+#: src/Admin/KnownVulnerabilitiesAdmin.php:570
 msgid "HTTP status error"
 msgstr "Error de estado HTTP"
 
@@ -2048,12 +2058,12 @@ msgstr "Respuesta incompleta"
 msgid "Individual controls"
 msgstr "Controles individuales"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:365
+#: src/Admin/KnownVulnerabilitiesAdmin.php:413
 #: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Installed"
 msgstr "Instalado"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:523
+#: src/Admin/KnownVulnerabilitiesAdmin.php:571
 msgid "Invalid response"
 msgstr "Respuesta no válida"
 
@@ -2065,21 +2075,21 @@ msgstr ""
 "Invalida todos los depósitos actuales de la Protección de inicio de sesión "
 "conservando el estado de activación y las métricas agregadas."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:365
+#: src/Admin/KnownVulnerabilitiesAdmin.php:413
 #: src/Admin/OutdatedSoftwareAdmin.php:248
 msgid "Kind"
 msgstr "Tipo"
 
 #: src/Admin/OnboardingAdmin.php:382
-#: src/Security/KnownVulnerabilityAlertPolicy.php:374
+#: src/Security/KnownVulnerabilityAlertPolicy.php:380
 msgid "Known vulnerability alerts"
 msgstr "Alertas de vulnerabilidades conocidas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:286
+#: src/Admin/KnownVulnerabilitiesAdmin.php:334
 msgid "Known vulnerability check"
 msgstr "Comprobación de vulnerabilidades conocidas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:496
+#: src/Admin/KnownVulnerabilitiesAdmin.php:544
 msgid "Known vulnerability entries apply to the installed version."
 msgstr ""
 "Hay entradas de vulnerabilidades conocidas que aplican a la versión "
@@ -2097,12 +2107,12 @@ msgid "Last check cycle"
 msgstr "Último ciclo de comprobación"
 
 #: src/Admin/ExposedFileAdmin.php:168
-#: src/Admin/KnownVulnerabilitiesAdmin.php:301
+#: src/Admin/KnownVulnerabilitiesAdmin.php:349
 msgid "Last check summary"
 msgstr "Resumen de la última comprobación"
 
 #: src/Admin/ExposedFileAdmin.php:178
-#: src/Admin/KnownVulnerabilitiesAdmin.php:326
+#: src/Admin/KnownVulnerabilitiesAdmin.php:374
 msgid "Last check: %s."
 msgstr "Última comprobación: %s."
 
@@ -2242,7 +2252,7 @@ msgstr "Ausente"
 msgid "Missing files"
 msgstr "Archivos ausentes"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:526
+#: src/Admin/KnownVulnerabilitiesAdmin.php:574
 msgid "Missing installed version"
 msgstr "Falta la versión instalada"
 
@@ -2445,8 +2455,8 @@ msgstr ""
 "Aún no hay una comprobación de archivos expuestos registrada, lo que no "
 "demuestra que el sitio sea seguro."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:466
-#: src/Admin/KnownVulnerabilitiesAdmin.php:470
+#: src/Admin/KnownVulnerabilitiesAdmin.php:514
+#: src/Admin/KnownVulnerabilitiesAdmin.php:518
 msgid "No fixed version known"
 msgstr "No se conoce versión corregida"
 
@@ -2454,15 +2464,15 @@ msgstr "No se conoce versión corregida"
 msgid "No global"
 msgstr "Ninguna cabecera global"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:345
+#: src/Admin/KnownVulnerabilitiesAdmin.php:393
 msgid "No known"
 msgstr "Sin conocidas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:511
+#: src/Admin/KnownVulnerabilitiesAdmin.php:559
 msgid "No known vulnerabilities"
 msgstr "Sin vulnerabilidades conocidas"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:304
+#: src/Admin/KnownVulnerabilitiesAdmin.php:352
 msgid ""
 "No known-vulnerability check recorded yet, which is not proof the site is "
 "safe."
@@ -2482,7 +2492,7 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:183
 #: src/Admin/CriticalSettingsAlertAdmin.php:191
 #: src/Admin/FileIntegrityAdmin.php:810
-#: src/Admin/KnownVulnerabilitiesAdmin.php:714
+#: src/Admin/KnownVulnerabilitiesAdmin.php:782
 #: src/Admin/PluginActivityAlertAdmin.php:181
 msgid ""
 "No recipient is saved, so no test email was sent. Add and save at least one "
@@ -2556,8 +2566,8 @@ msgstr "No expuesto"
 msgid "Not sent"
 msgstr "No enviada"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:346
-#: src/Admin/KnownVulnerabilitiesAdmin.php:512
+#: src/Admin/KnownVulnerabilitiesAdmin.php:394
+#: src/Admin/KnownVulnerabilitiesAdmin.php:560
 msgid "Not tracked"
 msgstr "No rastreado"
 
@@ -2650,7 +2660,7 @@ msgstr ""
 "la configuración regional de la interfaz del sitio. Los archivos que no "
 "están en el manifiesto no se informan."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:679
+#: src/Admin/KnownVulnerabilitiesAdmin.php:746
 msgid ""
 "Only https:// source links are shown, API strings are escaped and truncated "
 "(names at 200 characters). API-derived alert text is neutralized per "
@@ -2667,7 +2677,7 @@ msgstr ""
 "ancho cero, :// se escribe como [:]// y ]( se rompe, mientras el enlace "
 "propio del panel del plugin permanece intacto."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:527
+#: src/Admin/KnownVulnerabilitiesAdmin.php:575
 msgid "Only malformed entries in the answer"
 msgstr "Solo hay entradas mal formadas en la respuesta"
 
@@ -2762,7 +2772,7 @@ msgstr "Clase de permiso cambiada"
 msgid "Permission-class-changed route keys"
 msgstr "Claves de rutas con clase de permiso cambiada"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:371
+#: src/Admin/KnownVulnerabilitiesAdmin.php:419
 #: src/Admin/OutdatedSoftwareAdmin.php:252
 msgid "Plugin"
 msgstr "Plugin"
@@ -2807,7 +2817,7 @@ msgstr "Plugin instalado"
 msgid "Plugin: %s"
 msgstr "Plugin: %s"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:673
+#: src/Admin/KnownVulnerabilitiesAdmin.php:740
 msgid ""
 "Premium, custom and private components are usually not tracked by the "
 "database."
@@ -2842,7 +2852,7 @@ msgstr ""
 "plugins y los temas instalados y almacena una instantánea. No se instala, "
 "actualiza ni elimina nada."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:560
+#: src/Admin/KnownVulnerabilitiesAdmin.php:608
 msgid ""
 "Queries the WPVulnerability database for the installed core, plugins and "
 "themes and stores one snapshot. Nothing is installed, updated, deleted or "
@@ -2930,7 +2940,7 @@ msgstr "Motivo: %s."
 #: src/Admin/AdministratorAccountAlertAdmin.php:121
 #: src/Admin/CriticalSettingsAlertAdmin.php:129
 #: src/Admin/FileIntegrityAdmin.php:717
-#: src/Admin/KnownVulnerabilitiesAdmin.php:607
+#: src/Admin/KnownVulnerabilitiesAdmin.php:659
 #: src/Admin/PluginActivityAlertAdmin.php:118
 msgid "Recipients"
 msgstr "Destinatarios"
@@ -3040,7 +3050,7 @@ msgstr ""
 "respuesta, la fecha de la última respuesta, la fecha de la última exposición "
 "y la fecha del último intento."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:528
+#: src/Admin/KnownVulnerabilitiesAdmin.php:576
 msgid "Response exceeded the size limit"
 msgstr "La respuesta superó el límite de tamaño"
 
@@ -3076,7 +3086,7 @@ msgstr ""
 "eliminan al desinstalar. En multisitio la comprobación y la instantánea "
 "permanecen en el sitio actual. No se cambia nada en el sitio."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:682
+#: src/Admin/KnownVulnerabilitiesAdmin.php:749
 msgid ""
 "Results are one stored snapshot in a single non-autoloaded option; the opt-"
 "in daily check keeps its recipients and bounded alerted set in a second non-"
@@ -3109,8 +3119,8 @@ msgstr ""
 "Revisa las políticas de cabecera exactas, selecciona cambios acotados y "
 "verifica la respuesta final en cada borde de servicio."
 
-#: src/Security/KnownVulnerabilityAlertPolicy.php:804
-#: src/Security/KnownVulnerabilityAlertPolicy.php:857
+#: src/Security/KnownVulnerabilityAlertPolicy.php:833
+#: src/Security/KnownVulnerabilityAlertPolicy.php:886
 msgid "Review in Cerrojo Security Toolkit: %s"
 msgstr "Revisar en Cerrojo Security Toolkit: %s"
 
@@ -3179,7 +3189,7 @@ msgid "Run a check now"
 msgstr "Ejecutar una comprobación ahora"
 
 #: src/Admin/ExposedFileAdmin.php:361
-#: src/Admin/KnownVulnerabilitiesAdmin.php:525
+#: src/Admin/KnownVulnerabilitiesAdmin.php:573
 msgid "Run budget exhausted"
 msgstr "Presupuesto de ejecución agotado"
 
@@ -3211,7 +3221,7 @@ msgstr "Guardar los ajustes de la alerta de cambio de URL"
 msgid "Save administrator account alert settings"
 msgstr "Guardar los ajustes de alertas de cuentas de administrador"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:615
+#: src/Admin/KnownVulnerabilitiesAdmin.php:667
 msgid "Save daily check and alert settings"
 msgstr "Guardar ajustes de comprobación diaria y alertas"
 
@@ -3275,12 +3285,12 @@ msgstr "Enviar prueba"
 #: src/Admin/AdministratorAccountAlertAdmin.php:136
 #: src/Admin/CriticalSettingsAlertAdmin.php:144
 #: src/Admin/FileIntegrityAdmin.php:733
-#: src/Admin/KnownVulnerabilitiesAdmin.php:624
+#: src/Admin/KnownVulnerabilitiesAdmin.php:676
 #: src/Admin/PluginActivityAlertAdmin.php:133
 msgid "Send test email"
 msgstr "Enviar correo de prueba"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:626
+#: src/Admin/KnownVulnerabilitiesAdmin.php:678
 msgid ""
 "Sends one test email to the saved recipients. It does not change the stored "
 "alert record and acceptance by the mail transport is not proof of delivery."
@@ -3321,7 +3331,7 @@ msgstr "Ajuste: %s"
 msgid "Showing"
 msgstr "Mostrando"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:420
+#: src/Admin/KnownVulnerabilitiesAdmin.php:468
 msgid ""
 "Showing %1$d of %2$d applicable entries; the remaining entries are omitted "
 "for length."
@@ -3372,7 +3382,7 @@ msgstr ""
 "Desde que se capturó la línea base, las claves de rutas registradas están "
 "sin cambios."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:680
+#: src/Admin/KnownVulnerabilitiesAdmin.php:747
 msgid ""
 "Single-file plugins without a directory are not queried and are reported as "
 "not tracked."
@@ -3401,7 +3411,7 @@ msgstr "Sitio: %s"
 msgid "Skipped"
 msgstr "Omitido"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:403
+#: src/Admin/KnownVulnerabilitiesAdmin.php:451
 msgid "Skipped %d malformed entry from the API answer."
 msgid_plural "Skipped %d malformed entries from the API answer."
 msgstr[0] "Se omitió %d entrada mal formada de la respuesta de la API."
@@ -3445,7 +3455,7 @@ msgid "State"
 msgstr "Estado"
 
 #: src/Admin/ExposedFileAdmin.php:201
-#: src/Admin/KnownVulnerabilitiesAdmin.php:365
+#: src/Admin/KnownVulnerabilitiesAdmin.php:413
 msgid "Status"
 msgstr "Estado"
 
@@ -3536,7 +3546,7 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:180
 #: src/Admin/CriticalSettingsAlertAdmin.php:188
 #: src/Admin/FileIntegrityAdmin.php:807
-#: src/Admin/KnownVulnerabilitiesAdmin.php:711
+#: src/Admin/KnownVulnerabilitiesAdmin.php:779
 #: src/Admin/PluginActivityAlertAdmin.php:178
 msgid ""
 "Test email: the mail transport accepted the message. Acceptance is not proof "
@@ -3548,7 +3558,7 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:181
 #: src/Admin/CriticalSettingsAlertAdmin.php:189
 #: src/Admin/FileIntegrityAdmin.php:808
-#: src/Admin/KnownVulnerabilitiesAdmin.php:712
+#: src/Admin/KnownVulnerabilitiesAdmin.php:780
 #: src/Admin/PluginActivityAlertAdmin.php:179
 msgid ""
 "Test email: the mail transport did not accept the message. Check the site's "
@@ -3560,7 +3570,7 @@ msgstr ""
 #: src/Admin/AdministratorAccountAlertAdmin.php:182
 #: src/Admin/CriticalSettingsAlertAdmin.php:190
 #: src/Admin/FileIntegrityAdmin.php:809
-#: src/Admin/KnownVulnerabilitiesAdmin.php:713
+#: src/Admin/KnownVulnerabilitiesAdmin.php:781
 #: src/Admin/PluginActivityAlertAdmin.php:180
 msgid ""
 "Test email: the mail transport raised an error while sending the message."
@@ -3716,7 +3726,7 @@ msgstr ""
 "La dimensión de dirección se aplica en esta petición. La dirección en sí "
 "nunca se muestra."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:708
+#: src/Admin/KnownVulnerabilitiesAdmin.php:775
 msgid ""
 "The alert was sent, but WordPress could not save the alerted findings. The "
 "finding stays unrecorded, so the next check will try to alert again and may "
@@ -3728,7 +3738,7 @@ msgstr ""
 "alertar de nuevo y podría repetir los mismos hallazgos; si esto se repite, "
 "comprueba que WordPress pueda escribir en la tabla de opciones."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:500
+#: src/Admin/KnownVulnerabilitiesAdmin.php:548
 msgid "The answer could not be verified (reason: %s). Not proof of safety."
 msgstr ""
 "No se pudo verificar la respuesta (motivo: %s). No demuestra que sea seguro."
@@ -3760,7 +3770,7 @@ msgstr ""
 "faltan en cada comparación. Total registrado:"
 
 #: src/Admin/ExposedFileAdmin.php:451
-#: src/Admin/KnownVulnerabilitiesAdmin.php:691
+#: src/Admin/KnownVulnerabilitiesAdmin.php:758
 #: src/Admin/OutdatedSoftwareAdmin.php:336
 msgid "The check completed and its outcome is recorded below."
 msgstr "La comprobación se completó y su resultado queda registrado abajo."
@@ -3773,7 +3783,7 @@ msgstr ""
 "La comprobación no pudo clasificar la versión del núcleo ni ningún elemento "
 "instalado. No se informa nada como actualizado."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:693
+#: src/Admin/KnownVulnerabilitiesAdmin.php:760
 msgid "The check could not verify any component. Nothing is reported as safe."
 msgstr ""
 "La comprobación no pudo verificar ningún componente. Nada se informa como "
@@ -3787,7 +3797,7 @@ msgstr ""
 "expuesto."
 
 #: src/Admin/ExposedFileAdmin.php:454
-#: src/Admin/KnownVulnerabilitiesAdmin.php:694
+#: src/Admin/KnownVulnerabilitiesAdmin.php:761
 #: src/Admin/OutdatedSoftwareAdmin.php:339
 msgid ""
 "The check did not complete and nothing was recorded. No change was made."
@@ -3795,7 +3805,7 @@ msgstr ""
 "La comprobación no se completó y no se registró nada. No se realizó ningún "
 "cambio."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:692
+#: src/Admin/KnownVulnerabilitiesAdmin.php:759
 msgid ""
 "The check ran but some components could not be verified and are reported as "
 "unverified, never as safe."
@@ -3819,39 +3829,49 @@ msgstr ""
 "La comprobación se ejecutó, pero algunas sondas no se pudieron verificar y "
 "se informan como sin verificar, nunca como no expuestas."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:590
+#: src/Admin/KnownVulnerabilitiesAdmin.php:639
 msgid ""
 "The check ran on %s, but WordPress could not save the alert bookkeeping and "
 "no alert was sent. The next check will try again. If this repeats, check "
 "that WordPress can write to the options table."
 msgstr ""
-"La comprobación se ejecutó el %s, pero WordPress no pudo guardar el "
-"registro de alertas y no se envió ninguna alerta. La próxima "
-"comprobación lo intentará de nuevo. Si esto se repite, comprueba que "
-"WordPress pueda escribir en la tabla de opciones."
+"La comprobación se ejecutó el %s, pero WordPress no pudo guardar el registro "
+"de alertas y no se envió ninguna alerta. La próxima comprobación lo "
+"intentará de nuevo. Si esto se repite, comprueba que WordPress pueda "
+"escribir en la tabla de opciones."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:710
+#: src/Admin/KnownVulnerabilitiesAdmin.php:777
 msgid ""
 "The check ran, but WordPress could not read the saved alert settings, so no "
 "alert was sent. Nothing was changed; the next check will try again. If this "
 "repeats, check database read access for the options table."
 msgstr ""
 "La comprobación se ejecutó, pero WordPress no pudo leer la configuración "
-"guardada de las alertas, así que no se envió ninguna alerta. No se "
-"cambió nada; la próxima comprobación lo intentará de nuevo. Si esto se "
-"repite, comprueba el acceso de lectura a la base de datos para la tabla de "
-"opciones."
+"guardada de las alertas, así que no se envió ninguna alerta. No se cambió "
+"nada; la próxima comprobación lo intentará de nuevo. Si esto se repite, "
+"comprueba el acceso de lectura a la base de datos para la tabla de opciones."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:709
+#: src/Admin/KnownVulnerabilitiesAdmin.php:776
 msgid ""
 "The check ran, but WordPress could not save the alert bookkeeping and no "
 "alert was sent. The next check will try again. If this repeats, check that "
 "WordPress can write to the options table."
 msgstr ""
 "La comprobación se ejecutó, pero WordPress no pudo guardar el registro de "
-"alertas y no se envió ninguna alerta. La próxima comprobación lo "
-"intentará de nuevo. Si esto se repite, comprueba que WordPress pueda "
-"escribir en la tabla de opciones."
+"alertas y no se envió ninguna alerta. La próxima comprobación lo intentará "
+"de nuevo. Si esto se repite, comprueba que WordPress pueda escribir en la "
+"tabla de opciones."
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:778
+msgid ""
+"The check ran, but WordPress could not save the alert bookkeeping, and "
+"whether an alert was sent could not be determined. Review the site's mail "
+"logs or recipients before the next check, which will try again."
+msgstr ""
+"La comprobación se ejecutó, pero WordPress no pudo guardar el registro de "
+"alertas y no se pudo determinar si se envió una alerta. Revisa los registros "
+"de correo o los destinatarios del sitio antes de la próxima comprobación, "
+"que lo intentará de nuevo."
 
 #: src/Admin/ExposedFileAdmin.php:420
 msgid ""
@@ -3966,7 +3986,7 @@ msgstr ""
 "almacenada. En este registro no hay cambios que todavía exijan una alerta; "
 "eso por sí solo no es prueba de que el sitio siga limpio."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:629
+#: src/Admin/KnownVulnerabilitiesAdmin.php:681
 msgid ""
 "The daily check runs through WP-Cron, which only runs when the site receives "
 "traffic unless a real cron is configured. When the event is scheduled, a "
@@ -3980,38 +4000,53 @@ msgstr ""
 "el evento está programado, un cron real puede ejecutar el gancho %1$s "
 "directamente. Deshabilitar, desactivar o eliminar el plugin borra la "
 "programación. Mientras la opción está desactivada, un evento obsoleto no "
-"hace ninguna solicitud, y ni las vistas de página ni la prueba de Salud "
-"del sitio consultan WPVulnerability."
+"hace ninguna solicitud, y ni las vistas de página ni la prueba de Salud del "
+"sitio consultan WPVulnerability."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:660
+#: src/Admin/KnownVulnerabilitiesAdmin.php:716
 msgid ""
-"The daily known-vulnerability check is enabled, but its scheduled WP-Cron "
-"event is overdue: it was due on %1$s, more than one hour ago. Run Check "
+"The daily known-vulnerability check is enabled, but an expected daily run "
+"did not start: its event was due on %1$s, more than one hour ago. Run Check "
 "known vulnerabilities now, check that WP-Cron runs on site traffic or from a "
 "real cron, or run the scheduled hook %2$s, for example with \"wp cron event "
 "run %2$s\"."
 msgstr ""
-"La comprobación diaria de vulnerabilidades conocidas está habilitada, "
-"pero su evento programado de WP-Cron está atrasado: debía ejecutarse el "
+"La comprobación diaria de vulnerabilidades conocidas está habilitada, pero "
+"una ejecución diaria esperada no comenzó: su evento debía ejecutarse el "
 "%1$s, hace más de una hora. Ejecuta Comprobar vulnerabilidades conocidas "
-"ahora, comprueba que WP-Cron se ejecute con el tráfico del sitio o desde "
-"un cron real, o ejecuta el gancho programado %2$s, por ejemplo con \"wp "
-"cron event run %2$s\"."
+"ahora, comprueba que WP-Cron se ejecute con el tráfico del sitio o desde un "
+"cron real, o ejecuta el gancho programado %2$s, por ejemplo con \"wp cron "
+"event run %2$s\"."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:644
+#: src/Admin/KnownVulnerabilitiesAdmin.php:726
+msgid ""
+"The daily known-vulnerability check is enabled, but an expected daily run "
+"started but did not finish: it was expected to start on %1$s, more than one "
+"hour ago. Check PHP time and memory limits and the PHP error log, run a "
+"manual check now, or run the scheduled hook %2$s with a real cron, for "
+"example with \"wp cron event run %2$s\"."
+msgstr ""
+"La comprobación diaria de vulnerabilidades conocidas está habilitada, pero "
+"una ejecución diaria esperada comenzó y no terminó: debía comenzar el %1$s, "
+"hace más de una hora. Comprueba los límites de tiempo y memoria de PHP y el "
+"registro de errores de PHP, ejecuta una comprobación manual ahora o ejecuta "
+"el gancho programado %2$s con un cron real, por ejemplo con \"wp cron event "
+"run %2$s\"."
+
+#: src/Admin/KnownVulnerabilitiesAdmin.php:707
 msgid ""
 "The daily known-vulnerability check is enabled, but no daily WP-Cron event "
 "is scheduled. Save these settings again to retry scheduling; check that "
 "scheduled events are allowed on this site, or call the hook %s directly from "
 "a real cron."
 msgstr ""
-"La comprobación diaria de vulnerabilidades conocidas está habilitada, "
-"pero no hay ningún evento diario de WP-Cron programado. Guarda esta "
-"configuración de nuevo para reintentar la programación; comprueba que los "
-"eventos programados estén permitidos en este sitio o llama al gancho %s "
-"directamente desde un cron real."
+"La comprobación diaria de vulnerabilidades conocidas está habilitada, pero "
+"no hay ningún evento diario de WP-Cron programado. Guarda esta configuración "
+"de nuevo para reintentar la programación; comprueba que los eventos "
+"programados estén permitidos en este sitio o llama al gancho %s directamente "
+"desde un cron real."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:702
+#: src/Admin/KnownVulnerabilitiesAdmin.php:769
 msgid ""
 "The daily known-vulnerability check settings were already in the requested "
 "state, but WordPress did not confirm the daily WP-Cron schedule. The setting "
@@ -4019,14 +4054,14 @@ msgid ""
 "scheduled events are allowed on this site, or call the hook %1$s directly "
 "from a real cron."
 msgstr ""
-"La configuración de la comprobación diaria de vulnerabilidades conocidas "
-"ya estaba en el estado solicitado, pero WordPress no confirmó la "
-"programación diaria de WP-Cron. La configuración está guardada; guarda "
-"esta configuración de nuevo para reintentar la programación, comprueba "
-"que los eventos programados estén permitidos en este sitio o llama al "
-"gancho %1$s directamente desde un cron real."
+"La configuración de la comprobación diaria de vulnerabilidades conocidas ya "
+"estaba en el estado solicitado, pero WordPress no confirmó la programación "
+"diaria de WP-Cron. La configuración está guardada; guarda esta configuración "
+"de nuevo para reintentar la programación, comprueba que los eventos "
+"programados estén permitidos en este sitio o llama al gancho %1$s "
+"directamente desde un cron real."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:704
+#: src/Admin/KnownVulnerabilitiesAdmin.php:771
 msgid ""
 "The daily known-vulnerability check settings were already in the requested "
 "state."
@@ -4034,7 +4069,7 @@ msgstr ""
 "Los ajustes de la comprobación diaria de vulnerabilidades conocidas ya "
 "estaban en el estado solicitado."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:703
+#: src/Admin/KnownVulnerabilitiesAdmin.php:770
 msgid ""
 "The daily known-vulnerability check was disabled. Configured recipients were "
 "preserved and the scheduled daily check was cleared."
@@ -4043,7 +4078,7 @@ msgstr ""
 "conservaron los destinatarios configurados y se borró la comprobación diaria "
 "programada."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:700
+#: src/Admin/KnownVulnerabilitiesAdmin.php:767
 msgid ""
 "The daily known-vulnerability check was enabled and scheduled. Re-enabling "
 "clears the alerted set, so the first run sends one fresh summary with "
@@ -4053,7 +4088,7 @@ msgstr ""
 "programó. Volver a activar borra el conjunto de alertados, así que la "
 "primera ejecución envía un resumen nuevo con todo lo aplicable actualmente."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:701
+#: src/Admin/KnownVulnerabilitiesAdmin.php:768
 msgid ""
 "The daily known-vulnerability check was enabled, but WordPress did not "
 "confirm the daily WP-Cron schedule. The setting is saved; save these "
@@ -4061,13 +4096,12 @@ msgid ""
 "on this site, or call the hook %1$s directly from a real cron."
 msgstr ""
 "La comprobación diaria de vulnerabilidades conocidas se habilitó, pero "
-"WordPress no confirmó la programación diaria de WP-Cron. La "
-"configuración está guardada; guarda esta configuración de nuevo para "
-"reintentar la programación, comprueba que los eventos programados estén "
-"permitidos en este sitio o llama al gancho %1$s directamente desde un cron "
-"real."
+"WordPress no confirmó la programación diaria de WP-Cron. La configuración "
+"está guardada; guarda esta configuración de nuevo para reintentar la "
+"programación, comprueba que los eventos programados estén permitidos en este "
+"sitio o llama al gancho %1$s directamente desde un cron real."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:498
+#: src/Admin/KnownVulnerabilitiesAdmin.php:546
 msgid "The database does not track this component. Not proof of safety."
 msgstr ""
 "La base de datos no rastrea este componente. No demuestra que sea seguro."
@@ -4095,7 +4129,7 @@ msgstr "El editor de archivos está desactivado por Cerrojo para esta petición.
 msgid "The file scan did not return a usable capture."
 msgstr "El escaneo de archivos no devolvió una captura utilizable."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:589
+#: src/Admin/KnownVulnerabilitiesAdmin.php:637
 msgid ""
 "The last alert was sent on %s, but WordPress could not save the alerted "
 "findings. The finding stays unrecorded, so the next check will try to alert "
@@ -4108,7 +4142,7 @@ msgstr ""
 "hallazgos. Si esto se repite, comprueba que WordPress pueda escribir en la "
 "tabla de opciones."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:575
+#: src/Admin/KnownVulnerabilitiesAdmin.php:623
 msgid ""
 "The last known-vulnerability alert could not be sent to any enabled channel "
 "on %s. Nothing was recorded as alerted, so the next check will try again. "
@@ -4208,7 +4242,7 @@ msgstr ""
 #: src/Admin/CriticalSettingsAlertAdmin.php:184
 #: src/Admin/ExposedFileAdmin.php:456 src/Admin/FileEditorAdmin.php:141
 #: src/Admin/FileIntegrityAdmin.php:804
-#: src/Admin/KnownVulnerabilitiesAdmin.php:696
+#: src/Admin/KnownVulnerabilitiesAdmin.php:763
 #: src/Admin/LoginProtectionAdmin.php:226 src/Admin/OnboardingAdmin.php:354
 #: src/Admin/OutdatedSoftwareAdmin.php:341
 #: src/Admin/PluginActivityAlertAdmin.php:174
@@ -4237,7 +4271,7 @@ msgstr ""
 #: src/Admin/CoreIntegrityAdmin.php:606
 #: src/Admin/CriticalSettingsAlertAdmin.php:183
 #: src/Admin/ExposedFileAdmin.php:455 src/Admin/FileIntegrityAdmin.php:803
-#: src/Admin/KnownVulnerabilitiesAdmin.php:695
+#: src/Admin/KnownVulnerabilitiesAdmin.php:762
 #: src/Admin/OnboardingAdmin.php:353 src/Admin/OutdatedSoftwareAdmin.php:340
 #: src/Admin/PluginActivityAlertAdmin.php:173
 #: src/Admin/WebhookChannelsAdmin.php:268
@@ -4317,7 +4351,7 @@ msgstr ""
 "El comando de integridad de archivos solicitado no está admitido. No se "
 "realizó ningún cambio."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:697
+#: src/Admin/KnownVulnerabilitiesAdmin.php:764
 msgid ""
 "The requested known-vulnerability command is not supported. No change was "
 "made."
@@ -4560,16 +4594,15 @@ msgstr ""
 "espera que el siguiente pase de hashing vuelva a hashear todos los archivos "
 "vigilados."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:318
+#: src/Admin/KnownVulnerabilitiesAdmin.php:366
 msgid ""
 "The stored known-vulnerability check is dated in the future (%s), so this "
 "snapshot is not shown as current. Check the site clock and run Check known "
 "vulnerabilities again."
 msgstr ""
 "La comprobación de vulnerabilidades conocidas guardada tiene una fecha "
-"futura (%s), así que esta instantánea no se muestra como actual. "
-"Comprueba el reloj del sitio y ejecuta Comprobar vulnerabilidades conocidas "
-"de nuevo."
+"futura (%s), así que esta instantánea no se muestra como actual. Comprueba "
+"el reloj del sitio y ejecuta Comprobar vulnerabilidades conocidas de nuevo."
 
 #: src/Admin/OnboardingAdmin.php:213
 msgid ""
@@ -4705,7 +4738,7 @@ msgstr "La configuración de canales de webhook no es válida."
 msgid "The webhook channel could not build a request."
 msgstr "El canal de webhook no pudo construir una petición."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:370
+#: src/Admin/KnownVulnerabilitiesAdmin.php:418
 #: src/Admin/OutdatedSoftwareAdmin.php:251
 msgid "Theme"
 msgstr "Tema"
@@ -4905,11 +4938,11 @@ msgstr "Diagnósticos totales"
 msgid "Total reports: %d"
 msgstr "Total de informes: %d"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:610
+#: src/Admin/KnownVulnerabilitiesAdmin.php:662
 msgid "Tracked alerted findings: %d of %d."
 msgstr "Hallazgos alertados rastreados: %d de %d."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:497
+#: src/Admin/KnownVulnerabilitiesAdmin.php:545
 msgid ""
 "Tracked by the database, but no listed vulnerability applies to the "
 "installed version. Not proof of safety."
@@ -4918,7 +4951,7 @@ msgstr ""
 "versión instalada. No demuestra que sea seguro."
 
 #: src/Admin/ExposedFileAdmin.php:358
-#: src/Admin/KnownVulnerabilitiesAdmin.php:521
+#: src/Admin/KnownVulnerabilitiesAdmin.php:569
 msgid "Transport error"
 msgstr "Error de transporte"
 
@@ -4992,7 +5025,7 @@ msgid "Unexpected answer error"
 msgstr "Error inesperado al leer la respuesta"
 
 #: src/Admin/ExposedFileAdmin.php:341
-#: src/Admin/KnownVulnerabilitiesAdmin.php:514
+#: src/Admin/KnownVulnerabilitiesAdmin.php:562
 #: src/Admin/OutdatedSoftwareAdmin.php:191
 msgid "Unknown"
 msgstr "Desconocido"
@@ -5002,7 +5035,7 @@ msgid "Unknown probe"
 msgstr "Sonda desconocida"
 
 #: src/Admin/ExposedFileAdmin.php:371
-#: src/Admin/KnownVulnerabilitiesAdmin.php:529
+#: src/Admin/KnownVulnerabilitiesAdmin.php:577
 msgid "Unknown reason"
 msgstr "Motivo desconocido"
 
@@ -5027,8 +5060,8 @@ msgid "Unreadable files"
 msgstr "Archivos ilegibles"
 
 #: src/Admin/ExposedFileAdmin.php:197 src/Admin/ExposedFileAdmin.php:340
-#: src/Admin/KnownVulnerabilitiesAdmin.php:347
-#: src/Admin/KnownVulnerabilitiesAdmin.php:513
+#: src/Admin/KnownVulnerabilitiesAdmin.php:395
+#: src/Admin/KnownVulnerabilitiesAdmin.php:561
 msgid "Unverified"
 msgstr "Sin verificar"
 
@@ -5070,12 +5103,12 @@ msgstr "Verificando los archivos del núcleo…"
 msgid "Version: %s"
 msgstr "Versión: %s"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:344
-#: src/Admin/KnownVulnerabilitiesAdmin.php:510
+#: src/Admin/KnownVulnerabilitiesAdmin.php:392
+#: src/Admin/KnownVulnerabilitiesAdmin.php:558
 msgid "Vulnerable"
 msgstr "Vulnerable"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:684
+#: src/Admin/KnownVulnerabilitiesAdmin.php:751
 msgid "WPVulnerability operator legal page"
 msgstr "Página legal del operador de WPVulnerability"
 
@@ -5158,7 +5191,7 @@ msgid "Webhook transport error."
 msgstr "Error de transporte del webhook."
 
 #: src/Admin/ExposedFileAdmin.php:418
-#: src/Admin/KnownVulnerabilitiesAdmin.php:669
+#: src/Admin/KnownVulnerabilitiesAdmin.php:736
 msgid "What this check covers and what it does not"
 msgstr "Qué cubre esta comprobación y qué no"
 
@@ -5213,7 +5246,7 @@ msgstr ""
 "version.php no se compara y se informa como omitido (no verificado), nunca "
 "como cambiado ni como coincidencia."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:570
+#: src/Admin/KnownVulnerabilitiesAdmin.php:618
 msgid ""
 "While enabled, a daily WP-Cron event runs the same bounded check as the "
 "manual command and sends at most one plain-text summary for findings that "
@@ -5304,7 +5337,7 @@ msgstr ""
 "WordPress no pudo guardar los ajustes de alertas de cuentas de "
 "administrador. Puede que el estado anterior permanezca."
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:707
+#: src/Admin/KnownVulnerabilitiesAdmin.php:774
 msgid ""
 "WordPress could not save the daily known-vulnerability check settings. The "
 "prior state may remain. Save again to retry; if this repeats, check that "
@@ -5414,7 +5447,7 @@ msgstr "No tienes permiso para gestionar Cerrojo Security Toolkit."
 #: src/Admin/CriticalSettingsAlertAdmin.php:186
 #: src/Admin/ExposedFileAdmin.php:458 src/Admin/FileEditorAdmin.php:143
 #: src/Admin/FileIntegrityAdmin.php:806
-#: src/Admin/KnownVulnerabilitiesAdmin.php:698
+#: src/Admin/KnownVulnerabilitiesAdmin.php:765
 #: src/Admin/LoginProtectionAdmin.php:228 src/Admin/OnboardingAdmin.php:356
 #: src/Admin/OutdatedSoftwareAdmin.php:343
 #: src/Admin/PluginActivityAlertAdmin.php:176
@@ -5454,7 +5487,7 @@ msgstr ""
 "una superficie vigilada está ausente mientras sus entradas almacenadas "
 "permanecen"
 
-#: src/Admin/KnownVulnerabilitiesAdmin.php:463
+#: src/Admin/KnownVulnerabilitiesAdmin.php:511
 msgid "all versions"
 msgstr "todas las versiones"
 
