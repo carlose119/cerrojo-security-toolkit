@@ -196,6 +196,13 @@ final class OptionLock
         }
 
         if ($value === null || $value === false) {
+            // WordPress wpdb::get_var() answers null for an empty string; the
+            // row is still present when num_rows reports one row.
+            $rows = $this->db->num_rows ?? 0;
+            if (is_numeric($rows) && (int) $rows > 0) {
+                return '';
+            }
+
             return null;
         }
         if (! is_string($value)) {

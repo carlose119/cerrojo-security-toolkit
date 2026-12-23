@@ -513,8 +513,11 @@ final class SiteHealthDiagnostics
             } catch (Throwable) {
                 $now = 0;
             }
+            $future = $now >= 1 && $checkedAt > $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS;
             $stale = $now < 1 || ($now - $checkedAt) > 604800;
-            if ($stale) {
+            if ($future) {
+                $evidence .= ' The stored snapshot is dated in the future, so this result is not current; run a new check.';
+            } elseif ($stale) {
                 $evidence .= ' The stored snapshot is older than 7 days, so this result is not current; run a new check.';
             }
             if ($answered === 0) {
@@ -528,7 +531,7 @@ final class SiteHealthDiagnostics
                     : 'Remediation: Open Cerrojo Security Toolkit > Overview to review the stored snapshot; enable the daily check to keep it current.');
 
             $status = DiagnosticStatus::Good;
-            if ($stale) {
+            if ($stale || $future) {
                 $status = DiagnosticStatus::Recommended;
             } elseif ($vulnerable) {
                 $status = DiagnosticStatus::Critical;

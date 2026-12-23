@@ -78,8 +78,17 @@ final class OptionCompareAndSwap
         }
         if ($value === null || $value === false) {
             $error = $this->db->last_error ?? '';
+            if (is_string($error) && $error !== '') {
+                return false;
+            }
+            // WordPress wpdb::get_var() answers null for an empty string; the
+            // row is still present when num_rows reports one row.
+            $rows = $this->db->num_rows ?? 0;
+            if (is_numeric($rows) && (int) $rows > 0) {
+                return '';
+            }
 
-            return is_string($error) && $error !== '' ? false : null;
+            return null;
         }
 
         return is_string($value) ? $value : (is_scalar($value) ? (string) $value : false);

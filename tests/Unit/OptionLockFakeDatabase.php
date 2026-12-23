@@ -19,6 +19,8 @@ final class OptionLockFakeDatabase
     public PDO $pdo;
     public string $last_error = '';
     public int $last_errno = 0;
+    /** WordPress wpdb::$num_rows after the last query. */
+    public int $num_rows = 0;
     /** @var list<string> */
     public array $queries = [];
     /** @var callable(string, self): mixed|null */
@@ -74,18 +76,29 @@ final class OptionLockFakeDatabase
     {
         $this->last_error = '';
         $this->last_errno = 0;
+        $this->num_rows = 0;
         $this->queries[] = $sql;
         if (is_callable($this->beforeGetVar)) {
             $value = ($this->beforeGetVar)($sql, $this);
             if ($value !== null) {
+                if ($value !== false) {
+                    $this->num_rows = 1;
+                }
+
                 return $value;
             }
         }
         try {
             $stmt = $this->pdo->query($this->translate($sql));
             $value = $stmt->fetchColumn();
+            if ($value === false) {
+                return null;
+            }
+            $this->num_rows = 1;
 
-            return $value === false ? null : (string) $value;
+            // WordPress wpdb::get_var() returns null for an empty string; the
+            // row is still present and num_rows says so.
+            return $value === '' ? null : (string) $value;
         } catch (Throwable $exception) {
             $this->last_error = $exception->getMessage();
 

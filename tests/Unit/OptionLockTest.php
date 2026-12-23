@@ -248,6 +248,21 @@ PHP;
             self::assertNull($db2->storedRaw('bastion_security_wp_known_vulnerabilities_lock'));
         }
 
+        public function testALockDatedWithinTheStalePeriodAndExactly600SecondsAheadIsStillHeld(): void
+        {
+            foreach ([self::NOW + 300, self::NOW + 600] as $ahead) {
+                $db = new OptionLockFakeDatabase();
+                $name = 'bastion_security_wp_known_vulnerabilities_lock';
+                $token = 'future-token-' . $ahead;
+                $db->putRaw($name, $token);
+                $lock = new OptionLock($name, 600, $db, static fn (): int => self::NOW);
+
+                self::assertSame($token, $lock->held(), 'A lock dated at or inside the stale period ahead is still held.');
+                self::assertFalse($lock->acquire('mine-' . self::NOW));
+                self::assertSame($token, $db->storedRaw($name));
+            }
+        }
+
         public function testAFutureLockFurtherThanTheStalePeriodCountsAsStale(): void
         {
             $db = new OptionLockFakeDatabase();

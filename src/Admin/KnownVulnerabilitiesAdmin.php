@@ -31,7 +31,8 @@ final class KnownVulnerabilitiesAdmin
     public const TARGET = 'known_vulnerabilities';
     public const CAPABILITY = 'manage_options';
     public const NOTICE_QUERY = 'bastion_known_vulnerabilities_notice';
-    public const OVERDUE_AFTER = 129600;
+    public const OVERDUE_AFTER = 36 * 3600;
+    public const LATE_AFTER = 3600;
 
     /** @var list<string> */
     private const COMMANDS = ['check', 'save', 'test'];
@@ -152,6 +153,17 @@ final class KnownVulnerabilitiesAdmin
         }
 
         if ($alertResult === 'write_failed') {
+            if ($this->alertPolicy->lastReadFailure() !== null) {
+                $this->redirect('alert_read_failed');
+
+                return;
+            }
+            $writeFailure = $this->alertPolicy->lastWriteFailure();
+            if ($writeFailure === null || ! $writeFailure['sent']) {
+                $this->redirect('alert_not_saved');
+
+                return;
+            }
             $this->redirect('alert_write_failed');
 
             return;
@@ -205,10 +217,7 @@ final class KnownVulnerabilitiesAdmin
             if ($scheduled === false || $scheduled === null) {
                 return false;
             }
-            if (is_object($scheduled) && method_exists($scheduled, 'get_error_message')) {
-                return false;
-            }
-            if (\function_exists('is_wp_error') && \is_wp_error($scheduled)) {
+            if (self::isWpError($scheduled)) {
                 return false;
             }
 
@@ -217,6 +226,15 @@ final class KnownVulnerabilitiesAdmin
             // The schedule is best effort; the enabled setting remains stored.
             return false;
         }
+    }
+
+    private static function isWpError(mixed $value): bool
+    {
+        if (\function_exists('is_wp_error')) {
+            return \is_wp_error($value);
+        }
+
+        return is_object($value) && method_exists($value, 'get_error_message');
     }
 
     private function scheduledNext(): int|false
@@ -289,9 +307,24 @@ final class KnownVulnerabilitiesAdmin
             return;
         }
 
+        $checkedAt = (int) $snapshot['checked_at'];
+        try {
+            $now = (int) ($this->now)();
+        } catch (Throwable) {
+            $now = 0;
+        }
+        if ($now >= 1 && $checkedAt > $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS) {
+            echo '<div class="notice notice-warning inline bastion-notice"><p>' . \esc_html(\sprintf(
+                \__('The stored known-vulnerability check is dated in the future (%s), so this snapshot is not shown as current. Check the site clock and run Check known vulnerabilities again.', 'cerrojo-security-toolkit'),
+                (string) ($this->formatDate)($checkedAt),
+            )) . '</p></div>';
+            echo '</div>';
+
+            return;
+        }
         echo '<p class="bastion-card-subtitle">' . \esc_html(\sprintf(
             \__('Last check: %s.', 'cerrojo-security-toolkit'),
-            (string) ($this->formatDate)((int) $snapshot['checked_at']),
+            (string) ($this->formatDate)($checkedAt),
         )) . '</p>';
 
         $counts = [
@@ -537,21 +570,31 @@ final class KnownVulnerabilitiesAdmin
         echo '<p class="bastion-card-subtitle">' . \esc_html__('While enabled, a daily WP-Cron event runs the same bounded check as the manual command and sends at most one plain-text summary for findings that apply and were not alerted before. Enabling stores the setting and schedule only: it makes no request.', 'cerrojo-security-toolkit') . '</p>';
 
         $deliveryFailure = $this->alertPolicy->lastDeliveryFailure();
-        if ($deliveryFailure !== null) {
+        if ($state['enabled'] && $deliveryFailure !== null) {
             echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
                 \__('The last known-vulnerability alert could not be sent to any enabled channel on %s. Nothing was recorded as alerted, so the next check will try again. Review the saved recipients and webhook channels, and verify the site\'s mail transport.', 'cerrojo-security-toolkit'),
                 (string) ($this->formatDate)((int) $deliveryFailure['at']),
             )) . '</p></div>';
         }
-        $failure = $this->alertPolicy->lastFailure();
-        if ($failure !== null) {
+        $readFailure = $this->alertPolicy->lastReadFailure();
+        if ($readFailure !== null) {
             echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
-                \__('The last alert was sent on %s, but WordPress could not save the alerted findings. The finding stays unrecorded, so the next check will try to alert again and may repeat the same findings. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit'),
-                (string) ($this->formatDate)((int) $failure['at']),
+                \__('A check run on %s could not read the saved alert settings, so no alert was sent. Nothing was changed; the next check will try again. If this repeats, check database read access for the options table.', 'cerrojo-security-toolkit'),
+                (string) ($this->formatDate)((int) $readFailure['at']),
+            )) . '</p></div>';
+        }
+        $writeFailure = $this->alertPolicy->lastWriteFailure();
+        if ($writeFailure !== null) {
+            $writeMessage = $writeFailure['sent']
+                ? \__('The last alert was sent on %s, but WordPress could not save the alerted findings. The finding stays unrecorded, so the next check will try to alert again and may repeat the same findings. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit')
+                : \__('The check ran on %s, but WordPress could not save the alert bookkeeping and no alert was sent. The next check will try again. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit');
+            echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
+                $writeMessage,
+                (string) ($this->formatDate)((int) $writeFailure['at']),
             )) . '</p></div>';
         }
         if ($state['enabled']) {
-            $this->renderScheduleAndLatencyWarnings($snapshot);
+            $this->renderScheduleAndLatencyWarnings();
         }
 
         echo '<form class="bastion-form-row" method="post" action="' . \esc_url(($this->adminUrl)('admin-post.php')) . '">';
@@ -583,7 +626,7 @@ final class KnownVulnerabilitiesAdmin
         echo '<p class="description">' . \esc_html__('Sends one test email to the saved recipients. It does not change the stored alert record and acceptance by the mail transport is not proof of delivery.', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
         echo '<p class="description">' . \esc_html(\sprintf(
-            \__('The daily check runs through WP-Cron, which only runs when the site receives traffic unless a real cron is configured. A real cron can run the hook %1$s, for example with "wp cron event run %1$s". Disabling, deactivating or deleting the plugin clears the schedule. While the setting is off, a stale event makes no request, and neither page views nor the Site Health test query WPVulnerability.', 'cerrojo-security-toolkit'),
+            \__('The daily check runs through WP-Cron, which only runs when the site receives traffic unless a real cron is configured. When the event is scheduled, a real cron can run the hook %1$s directly. Disabling, deactivating or deleting the plugin clears the schedule. While the setting is off, a stale event makes no request, and neither page views nor the Site Health test query WPVulnerability.', 'cerrojo-security-toolkit'),
             KnownVulnerabilityAlertPolicy::CRON_HOOK,
         )) . '</p>';
         echo '<p class="description">' . \esc_html(\sprintf(
@@ -593,37 +636,29 @@ final class KnownVulnerabilitiesAdmin
         echo '</div>';
     }
 
-    /** @param array<string, mixed>|null $snapshot */
-    private function renderScheduleAndLatencyWarnings(?array $snapshot): void
+    private function renderScheduleAndLatencyWarnings(): void
     {
-        if ($this->scheduledNext() === false) {
+        $next = $this->scheduledNext();
+        if ($next === false) {
             echo '<div class="notice notice-warning inline bastion-notice"><p>' . \esc_html(\sprintf(
-                \__('The daily known-vulnerability check is enabled, but no daily WP-Cron event is scheduled. Saving these settings again retries the schedule; check that WP-Cron is not disabled, or run the hook %1$s with a real cron, for example "wp cron event run %1$s".', 'cerrojo-security-toolkit'),
-                KnownVulnerabilityAlertPolicy::CRON_HOOK,
-            )) . '</p></div>';
-        }
-
-        if ($snapshot === null) {
-            echo '<div class="notice notice-warning inline bastion-notice"><p>' . \esc_html(\sprintf(
-                \__('The daily known-vulnerability check is enabled, but no check has been recorded yet. Run Check known vulnerabilities now, or verify that WP-Cron runs on site traffic or from a real cron with the hook %s.', 'cerrojo-security-toolkit'),
+                \__('The daily known-vulnerability check is enabled, but no daily WP-Cron event is scheduled. Save these settings again to retry scheduling; check that scheduled events are allowed on this site, or call the hook %s directly from a real cron.', 'cerrojo-security-toolkit'),
                 KnownVulnerabilityAlertPolicy::CRON_HOOK,
             )) . '</p></div>';
 
             return;
         }
 
-        $checkedAt = (int) $snapshot['checked_at'];
         try {
             $now = (int) ($this->now)();
         } catch (Throwable) {
             $now = 0;
         }
-        if ($now < 1 || $checkedAt < 1 || ($now - $checkedAt) <= self::OVERDUE_AFTER) {
+        if ($now < 1 || ($now - $next) <= self::LATE_AFTER) {
             return;
         }
         echo '<div class="notice notice-warning inline bastion-notice"><p>' . \esc_html(\sprintf(
-            \__('The last known-vulnerability check ran on %1$s, more than 36 hours ago. The daily check depends on WP-Cron, which only runs when the site receives traffic unless a real cron is configured; run Check known vulnerabilities now, check WP-Cron, or run the hook %2$s with a real cron, for example "wp cron event run %2$s".', 'cerrojo-security-toolkit'),
-            (string) ($this->formatDate)($checkedAt),
+            \__('The daily known-vulnerability check is enabled, but its scheduled WP-Cron event is overdue: it was due on %1$s, more than one hour ago. Run Check known vulnerabilities now, check that WP-Cron runs on site traffic or from a real cron, or run the scheduled hook %2$s, for example with "wp cron event run %2$s".', 'cerrojo-security-toolkit'),
+            (string) ($this->formatDate)($next),
             KnownVulnerabilityAlertPolicy::CRON_HOOK,
         )) . '</p></div>';
     }
@@ -663,14 +698,16 @@ final class KnownVulnerabilitiesAdmin
             'forbidden' => \__('You are not allowed to perform this action. No change was made.', 'cerrojo-security-toolkit'),
             'busy' => \__('Another known-vulnerability check is already running, so this check did not run and made no change. Wait for the running check to finish and try again; if the daily check is enabled, its next scheduled run continues on its normal schedule.', 'cerrojo-security-toolkit'),
             'enabled' => \__('The daily known-vulnerability check was enabled and scheduled. Re-enabling clears the alerted set, so the first run sends one fresh summary with everything currently applicable.', 'cerrojo-security-toolkit'),
-            'enabled_not_scheduled' => \sprintf(\__('The daily known-vulnerability check was enabled, but WordPress did not confirm the daily WP-Cron schedule. The setting is saved; save these settings again to retry scheduling, check that WP-Cron is not disabled, or run the hook %1$s with a real cron, for example "wp cron event run %1$s".', 'cerrojo-security-toolkit'), KnownVulnerabilityAlertPolicy::CRON_HOOK),
-            'unchanged_not_scheduled' => \sprintf(\__('The daily known-vulnerability check settings were already in the requested state, but WordPress did not confirm the daily WP-Cron schedule. The setting is saved; save these settings again to retry scheduling, check that WP-Cron is not disabled, or run the hook %1$s with a real cron, for example "wp cron event run %1$s".', 'cerrojo-security-toolkit'), KnownVulnerabilityAlertPolicy::CRON_HOOK),
+            'enabled_not_scheduled' => \sprintf(\__('The daily known-vulnerability check was enabled, but WordPress did not confirm the daily WP-Cron schedule. The setting is saved; save these settings again to retry scheduling, check that scheduled events are allowed on this site, or call the hook %1$s directly from a real cron.', 'cerrojo-security-toolkit'), KnownVulnerabilityAlertPolicy::CRON_HOOK),
+            'unchanged_not_scheduled' => \sprintf(\__('The daily known-vulnerability check settings were already in the requested state, but WordPress did not confirm the daily WP-Cron schedule. The setting is saved; save these settings again to retry scheduling, check that scheduled events are allowed on this site, or call the hook %1$s directly from a real cron.', 'cerrojo-security-toolkit'), KnownVulnerabilityAlertPolicy::CRON_HOOK),
             'disabled' => \__('The daily known-vulnerability check was disabled. Configured recipients were preserved and the scheduled daily check was cleared.', 'cerrojo-security-toolkit'),
             'unchanged' => \__('The daily known-vulnerability check settings were already in the requested state.', 'cerrojo-security-toolkit'),
             'invalid_recipients' => \__('Every recipient must be a valid email address. No change was made.', 'cerrojo-security-toolkit'),
             'recipients_required' => \__('Add at least one valid recipient before enabling the daily known-vulnerability check.', 'cerrojo-security-toolkit'),
             'write_failed' => \__('WordPress could not save the daily known-vulnerability check settings. The prior state may remain. Save again to retry; if this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit'),
             'alert_write_failed' => \__('The alert was sent, but WordPress could not save the alerted findings. The finding stays unrecorded, so the next check will try to alert again and may repeat the same findings; if this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit'),
+            'alert_not_saved' => \__('The check ran, but WordPress could not save the alert bookkeeping and no alert was sent. The next check will try again. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit'),
+            'alert_read_failed' => \__('The check ran, but WordPress could not read the saved alert settings, so no alert was sent. Nothing was changed; the next check will try again. If this repeats, check database read access for the options table.', 'cerrojo-security-toolkit'),
             'accepted' => \__('Test email: the mail transport accepted the message. Acceptance is not proof that the message reached its destination.', 'cerrojo-security-toolkit'),
             'not_accepted' => \__('Test email: the mail transport did not accept the message. Check the site\'s mail configuration.', 'cerrojo-security-toolkit'),
             'error' => \__('Test email: the mail transport raised an error while sending the message.', 'cerrojo-security-toolkit'),

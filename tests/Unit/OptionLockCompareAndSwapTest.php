@@ -102,6 +102,18 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertFalse($none->readRaw());
             self::assertSame('error', $none->swapRaw(null, 'x'));
         }
+        public function testTheFakeDatabaseAnswersLikeWordPressForEmptyValues(): void
+        {
+            $db = new OptionLockFakeDatabase();
+            $db->putRaw('alert_option', '');
+            self::assertNull($db->get_var("SELECT option_value FROM wp_options WHERE option_name = 'alert_option' LIMIT 1"), 'WordPress get_var returns null for an empty string.');
+            self::assertSame(1, $db->num_rows, 'num_rows still reports the existing row.');
+
+            $db->removeRaw('alert_option');
+            self::assertNull($db->get_var("SELECT option_value FROM wp_options WHERE option_name = 'alert_option' LIMIT 1"));
+            self::assertSame(0, $db->num_rows);
+        }
+
         public function testAnExistingEmptyRowIsDistinctFromAbsentAndCanBeOverwritten(): void
         {
             $db = new OptionLockFakeDatabase();

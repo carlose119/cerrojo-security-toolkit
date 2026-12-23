@@ -435,6 +435,9 @@ namespace BastionSecurityWP\Tests\Unit {
                 'invalid_recipients' => ['warning', 'Every recipient must be a valid email address. No change was made.'],
                 'recipients_required' => ['warning', 'Add at least one valid recipient before enabling'],
                 'write_failed' => ['error', 'WordPress could not save the daily known-vulnerability check settings.'],
+                'alert_write_failed' => ['error', 'The alert was sent, but WordPress could not save'],
+                'alert_not_saved' => ['error', 'could not save the alert bookkeeping and no alert was sent'],
+                'alert_read_failed' => ['error', 'could not read the saved alert settings, so no alert was sent'],
                 'accepted' => ['success', 'Test email: the mail transport accepted the message.'],
                 'not_accepted' => ['warning', 'Test email: the mail transport did not accept the message.'],
                 'error' => ['error', 'Test email: the mail transport raised an error'],
@@ -733,7 +736,7 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertSame($before, $this->store);
         }
 
-        public function testPanelRenderingShowsUnscheduledAndLateCheckWarningsWithWhatToDoAtTheBoundary(): void
+        public function testPanelRenderingShowsMissingScheduleAndLateEventAdviceWithoutMisleadingCronWording(): void
         {
             $enabled = ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1];
 
@@ -743,40 +746,35 @@ namespace BastionSecurityWP\Tests\Unit {
             $unscheduled['admin']->renderToolSection();
             $decoded = html_entity_decode((string) ob_get_clean());
             self::assertStringContainsString('no daily WP-Cron event is scheduled', $decoded);
-            self::assertStringContainsString('Saving these settings again retries the schedule', $decoded);
-            self::assertStringContainsString('wp cron event run ' . KnownVulnerabilityAlertPolicy::CRON_HOOK, $decoded);
+            self::assertStringContainsString('Save these settings again to retry scheduling', $decoded);
+            self::assertStringNotContainsString('wp cron event run', $decoded, 'An unscheduled event cannot be run with wp cron event run.');
+            self::assertStringNotContainsString('WP-Cron is not disabled', $decoded, 'DISABLE_WP_CRON does not prevent scheduling.');
             self::assertSame($before, $this->store);
             self::assertSame([], $unscheduled['cron']->scheduled);
             self::assertSame([], $unscheduled['cron']->cleared);
 
-            $boundary = $this->admin(
-                stored: $this->snapshot(['checked_at' => self::NOW - (36 * 3600)]),
-                alertConfig: $enabled,
-                cronNextInitially: self::NOW + 3600,
-            );
+            $fresh = $this->admin(alertConfig: $enabled, cronNextInitially: self::NOW + 3600);
             ob_start();
-            $boundary['admin']->renderToolSection();
-            $boundaryHtml = html_entity_decode((string) ob_get_clean());
-            self::assertStringNotContainsString('more than 36 hours ago', $boundaryHtml, 'Exactly 36 hours is not older than 36 hours.');
+            $fresh['admin']->renderToolSection();
+            $freshHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('no check has been recorded yet', $freshHtml, 'A healthy site is not warned right after enabling.');
 
-            $lateAt = self::NOW - (36 * 3600) - 1;
-            $late = $this->admin(
-                stored: $this->snapshot(['checked_at' => $lateAt]),
-                alertConfig: $enabled,
-                cronNextInitially: self::NOW + 3600,
-            );
+            $early = $this->admin(stored: $this->snapshot(), alertConfig: $enabled, cronNextInitially: self::NOW - (59 * 60));
+            ob_start();
+            $early['admin']->renderToolSection();
+            $earlyHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('scheduled WP-Cron event is overdue', $earlyHtml, 'A scheduled event less than one hour late is not warned.');
+
+            $lateAt = self::NOW - (61 * 60);
+            $late = $this->admin(stored: $this->snapshot(), alertConfig: $enabled, cronNextInitially: $lateAt);
             ob_start();
             $late['admin']->renderToolSection();
             $lateHtml = html_entity_decode((string) ob_get_clean());
-            self::assertStringContainsString('ran on DATE-' . $lateAt . ', more than 36 hours ago', $lateHtml);
-            self::assertStringContainsString('run Check known vulnerabilities now', $lateHtml);
-            self::assertStringContainsString('wp cron event run ' . KnownVulnerabilityAlertPolicy::CRON_HOOK, $lateHtml);
-
-            $never = $this->admin(alertConfig: $enabled, cronNextInitially: self::NOW + 3600);
-            ob_start();
-            $never['admin']->renderToolSection();
-            $neverHtml = html_entity_decode((string) ob_get_clean());
-            self::assertStringContainsString('no check has been recorded yet', $neverHtml);
+            self::assertStringContainsString('scheduled WP-Cron event is overdue', $lateHtml);
+            self::assertStringContainsString('DATE-' . $lateAt, $lateHtml);
+            self::assertStringContainsString('more than one hour ago', $lateHtml);
+            self::assertStringContainsString('Run Check known vulnerabilities now', $lateHtml);
+            self::assertStringContainsString('wp cron event run ' . KnownVulnerabilityAlertPolicy::CRON_HOOK, $lateHtml, 'A scheduled late event can be run on demand.');
         }
 
         public function testSavingEnabledNeverClaimsScheduledWhenTheScheduleWasNotConfirmed(): void
@@ -811,6 +809,63 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('=unchanged_not_scheduled#bastion-known-vulnerabilities', $unchanged['redirects'][0]);
         }
 
+        public function testScheduleConfirmationSingleWpErrorCheckAndReadableConstants(): void
+        {
+            self::assertSame(36 * 3600, KnownVulnerabilitiesAdmin::OVERDUE_AFTER, 'The 36-hour constant is written readably.');
+            self::assertSame(3600, KnownVulnerabilitiesAdmin::LATE_AFTER);
+
+            $error = new class {
+                public function get_error_message(): string { return 'schedule failed'; }
+            };
+            $h = $this->admin(cronScheduleReturn: $error, cronNextInitially: false);
+            $h['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'admin@example.test']));
+            self::assertStringContainsString('=enabled_not_scheduled#bastion-known-vulnerabilities', $h['redirects'][0]);
+            self::assertFalse((bool) $h['cron']->next);
+
+            ob_start();
+            $h['admin']->renderToolSection('enabled_not_scheduled');
+            $notice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('did not confirm the daily WP-Cron schedule', $notice);
+            self::assertStringNotContainsString('wp cron event run', $notice);
+            self::assertStringNotContainsString('WP-Cron is not disabled', $notice);
+
+            ob_start();
+            $h['admin']->renderToolSection('unchanged_not_scheduled');
+            $unchangedNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('wp cron event run', $unchangedNotice);
+            self::assertStringNotContainsString('WP-Cron is not disabled', $unchangedNotice);
+        }
+
+        public function testCheckNoticeNeverClaimsAnAlertWasSentForReadOrUnsavedFailures(): void
+        {
+            $fixture = json_decode((string) file_get_contents(__DIR__ . '/fixtures/wpvulnerability/core-6.8.1.json'), true, flags: JSON_THROW_ON_ERROR);
+            $enabled = ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1];
+
+            $read = $this->admin(alertConfig: $enabled, configReadFails: true);
+            $read['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $read['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_read_failed#bastion-known-vulnerabilities', $read['redirects'][0]);
+            self::assertStringNotContainsString('alert_write_failed', $read['redirects'][0]);
+            ob_start();
+            $read['admin']->renderToolSection('alert_read_failed');
+            $readNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('could not read the saved alert settings, so no alert was sent', $readNotice);
+            self::assertStringNotContainsString('The alert was sent', $readNotice);
+
+            $unsavedConfig = $enabled;
+            $unsavedConfig['alerted'] = ['plugin:gone|uuid-gone'];
+            $unsaved = $this->admin(alertConfig: $unsavedConfig, alertWriteSucceeds: false, mailResult: false, webhookResult: 'failed');
+            $unsaved['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $unsaved['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_not_saved#bastion-known-vulnerabilities', $unsaved['redirects'][0]);
+            self::assertStringNotContainsString('alert_write_failed', $unsaved['redirects'][0]);
+            ob_start();
+            $unsaved['admin']->renderToolSection('alert_not_saved');
+            $unsavedNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('could not save the alert bookkeeping and no alert was sent', $unsavedNotice);
+            self::assertStringNotContainsString('The alert was sent', $unsavedNotice);
+        }
+
         /**
          * @param array<string, mixed>|null $stored
          * @param array<string, mixed>|null $alertConfig
@@ -831,6 +886,9 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $cronScheduleSkipsNext = false,
             ?callable $formatDate = null,
             ?callable $now = null,
+            bool $configReadFails = false,
+            bool $alertWriteSucceeds = true,
+            mixed $cronScheduleReturn = null,
         ): array {
             $this->store = [];
             if ($stored !== null) {
@@ -888,10 +946,17 @@ namespace BastionSecurityWP\Tests\Unit {
             );
 
             $policy = new KnownVulnerabilityAlertPolicy(
-                readOption: static function () use (&$store): mixed {
+                readOption: static function () use (&$store, $configReadFails): mixed {
+                    if ($configReadFails) {
+                        throw new \RuntimeException('read failed');
+                    }
+
                     return $store[KnownVulnerabilityAlertPolicy::OPTION_NAME] ?? null;
                 },
-                writeOption: static function (array $value) use (&$store): bool {
+                writeOption: static function (array $value) use (&$store, $alertWriteSucceeds): bool {
+                    if (! $alertWriteSucceeds) {
+                        return false;
+                    }
                     $store[KnownVulnerabilityAlertPolicy::OPTION_NAME] = $value;
 
                     return true;
@@ -949,8 +1014,11 @@ namespace BastionSecurityWP\Tests\Unit {
                 cronNext: static function (string $hook) use ($cron): mixed {
                     return $cron->next;
                 },
-                cronSchedule: static function (int $timestamp, string $recurrence, string $hook) use ($cron, $cronScheduleFails, $cronScheduleSkipsNext): bool {
+                cronSchedule: static function (int $timestamp, string $recurrence, string $hook) use ($cron, $cronScheduleFails, $cronScheduleSkipsNext, $cronScheduleReturn): mixed {
                     ++$cron->attempts;
+                    if ($cronScheduleReturn !== null) {
+                        return $cronScheduleReturn;
+                    }
                     if ($cronScheduleFails) {
                         return false;
                     }
