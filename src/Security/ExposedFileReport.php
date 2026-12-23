@@ -166,6 +166,7 @@ final class ExposedFileReport
     /** @var array<string, bool> */
     private array $htmlPageRequests = [];
     private string $currentRequestKey = '';
+    private bool $budgetTimeout = false;
 
     public function __construct(
         ?callable $httpGet = null,
@@ -365,8 +366,8 @@ final class ExposedFileReport
                 }
             }
         }
-        if ($floor > $now) {
-            $now = $floor;
+        if ($floor >= $now) {
+            $now = $floor + 1;
         }
         $descriptors = $this->requestDescriptors();
         $order = self::queueOrder(array_keys($descriptors), $previousByKey);
@@ -383,13 +384,14 @@ final class ExposedFileReport
                 continue;
             }
             $this->currentRequestKey = $requestKey;
+            $this->budgetTimeout = false;
             try {
                 $result = $this->executeRequest($descriptor, $userAgent);
                 $result = $this->applyControlSignature($descriptor, $result);
             } catch (Throwable) {
                 $result = self::result(self::STATUS_UNVERIFIED, 0, self::REASON_ERROR);
             }
-            if ($result['reason'] !== self::REASON_BUDGET) {
+            if ($result['reason'] !== self::REASON_BUDGET && ! ($this->budgetTimeout && $result['reason'] === self::REASON_TIMEOUT)) {
                 $attempted[$requestKey] = true;
             }
             $requestResults[$requestKey] = $result;
@@ -1735,7 +1737,7 @@ final class ExposedFileReport
                 'headers' => $fileProbe ? ['Range' => 'bytes=0-4095', 'Accept-Encoding' => 'identity'] : [],
             ]);
         } catch (Throwable $exception) {
-            return self::failedFetch(self::transportReason($exception->getMessage()));
+            return $this->failedTransport($exception->getMessage(), $remaining);
         }
 
         if (is_object($response) && method_exists($response, 'get_error_message')) {
@@ -1745,7 +1747,7 @@ final class ExposedFileReport
                 $message = '';
             }
 
-            return self::failedFetch(self::transportReason(is_string($message) ? $message : ''));
+            return $this->failedTransport(is_string($message) ? $message : '', $remaining);
         }
 
         if (! is_array($response)) {
@@ -1799,6 +1801,16 @@ final class ExposedFileReport
             'short_body' => false,
             'reason' => $reason,
         ];
+    }
+
+    private function failedTransport(string $message, int $remaining): array
+    {
+        $reason = self::transportReason($message);
+        if ($reason === self::REASON_TIMEOUT && $remaining < self::HTTP_TIMEOUT) {
+            $this->budgetTimeout = true;
+        }
+
+        return self::failedFetch($reason);
     }
 
     private static function transportReason(string $message): string

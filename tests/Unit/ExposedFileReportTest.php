@@ -1698,7 +1698,9 @@ HTML;
         $limit['report']->run();
         self::assertSame('not_exposed', self::probe($limit['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG)['status'], 'A body cut on purpose at the limit is judged as before.');
 
-        $limitSigned = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, 'PHP Warning: x\n' . str_repeat('x', 4096 - 15), ['Content-Length' => '10000']))]);
+        $signedBody = "PHP Warning: x\n" . str_repeat('x', 4096 - strlen("PHP Warning: x\n"));
+        self::assertSame(4096, strlen($signedBody));
+        $limitSigned = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, $signedBody, ['Content-Length' => '10000']))]);
         $limitSigned['report']->run();
         self::assertSame('exposed', self::probe($limitSigned['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG)['status']);
 
@@ -1738,6 +1740,105 @@ HTML;
         self::assertSame('incomplete', $identityProbe['reason']);
     }
 
+    public function testEqualRunsAreRecordedWithWordPressWriteSemanticsWhenClockMovesBackOrStaysStill(): void
+    {
+        $back = $this->make(['wordpressWrite' => true]);
+        $back['control']->now = self::NOW;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $back['report']->run());
+        self::assertSame(self::NOW, $back['report']->lastSnapshot()['checked_at']);
+        $back['control']->now = self::NOW - 300;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $back['report']->run(), 'A clock back 300 s with equal results is still recorded.');
+        self::assertSame(self::NOW + 1, $back['report']->lastSnapshot()['checked_at']);
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $back['report']->run());
+        self::assertSame(self::NOW + 2, $back['report']->lastSnapshot()['checked_at']);
+
+        $same = $this->make(['wordpressWrite' => true]);
+        $same['control']->now = self::NOW;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $same['report']->run());
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $same['report']->run(), 'Two equal runs in the same second are both recorded.');
+        self::assertSame(self::NOW, $same['report']->lastSnapshot()['checked_at'] - 1);
+
+        $year = $this->make(['wordpressWrite' => true]);
+        $year['control']->now = self::NOW;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $year['report']->run());
+        $year['control']->now = self::NOW - 365 * 86400;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $year['report']->run(), 'A clock back a year with equal results is still recorded.');
+        self::assertSame(self::NOW + 1, $year['report']->lastSnapshot()['checked_at']);
+
+        $failed = $this->make(['wordpressWrite' => true]);
+        $failed['control']->now = self::NOW;
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $failed['report']->run());
+        $before = $failed['report']->lastSnapshot();
+        $failed['control']->writeSucceeds = false;
+        self::assertSame(ExposedFileReport::RUN_NOT_RECORDED, $failed['report']->run(), 'A real failed write is still reported as not recorded.');
+        self::assertSame($before, $failed['report']->lastSnapshot());
+    }
+
+    public function testBudgetShortenedTimeoutDoesNotCountAsAttemptAtThreeAndFourPointNineSeconds(): void
+    {
+        foreach ([[3.0, 3], [4.9, 5]] as [$duration, $expectedRuns]) {
+            $h = $this->make();
+            $control = $h['control'];
+            $control->now = self::NOW;
+            $control->http = static function (string $url, array $args) use ($control, $duration): mixed {
+                $timeout = (int) $args['timeout'];
+                $control->now += min($duration, (float) $timeout);
+                if ($timeout < $duration) {
+                    return self::wpError('cURL error 28: Operation timed out');
+                }
+                if (self::isControlUrl($url)) {
+                    return self::resp(404, '');
+                }
+
+                return self::resp(404, '');
+            };
+
+            $this->calls = [];
+            $h['report']->run();
+            $first = $h['report']->lastSnapshot();
+            self::assertNotNull($first);
+            $clippedKey = $duration === 3.0 ? 'wp_config_backup:.save' : 'wp_config_backup:.old';
+            $clipped = null;
+            foreach ($first['requests'] as $state) {
+                if ($state['key'] === $clippedKey) {
+                    $clipped = $state;
+                }
+            }
+            self::assertIsArray($clipped);
+            self::assertTrue($clipped['unanswered'], $duration . 's clipped request is unverified.');
+            self::assertSame(0, $clipped['last_attempt_at'], $duration . 's clipped timeout does not count as an attempt.');
+            $wpConfig = self::probe($first, ExposedFileReport::PROBE_WP_CONFIG_BACKUP);
+            self::assertSame('unverified', $wpConfig['status'], $duration . 's');
+            self::assertSame('timeout', $wpConfig['reason'], $duration . 's');
+
+            $this->calls = [];
+            $h['report']->run();
+            $secondUrls = array_column($this->calls, 'url');
+            self::assertTrue(self::isControlUrl($secondUrls[0]));
+            self::assertSame('https://example.test/wp-config.php' . substr($clippedKey, strpos($clippedKey, ':') + 1), $secondUrls[1], 'The clipped request keeps its place in the queue.');
+
+            $runs = 2;
+            while ($runs < 8) {
+                $answered = true;
+                foreach ($h['report']->lastSnapshot()['requests'] as $state) {
+                    if ($state['last_answered_at'] < 1) {
+                        $answered = false;
+                        break;
+                    }
+                }
+                if ($answered) {
+                    break;
+                }
+                ++$runs;
+                $h['report']->run();
+            }
+            self::assertSame($expectedRuns, $runs, $duration . ' s per request');
+            foreach ($h['report']->lastSnapshot()['requests'] as $state) {
+                self::assertGreaterThan(0, $state['last_answered_at'], $duration . 's: ' . $state['key']);
+            }
+        }
+    }
+
     public function testClockMovingBackwardsDoesNotDiscardTheRunAndClampsTimes(): void
     {
         $h = $this->make();
@@ -1773,7 +1874,7 @@ HTML;
         self::assertGreaterThanOrEqual(self::NOW, (int) $snapshot['checked_at'], 'checked_at is clamped when the clock moved backwards.');
         foreach ($snapshot['requests'] as $state) {
             self::assertGreaterThanOrEqual(0, $state['last_answered_at'], $state['key']);
-            self::assertGreaterThanOrEqual($state['last_attempt_at'], $state['last_answered_at'], $state['key']);
+            self::assertGreaterThanOrEqual($state['last_answered_at'], $state['last_attempt_at'], $state['key']);
             self::assertTrue($state['last_exposed_at'] === 0 || $state['last_exposed_at'] === $state['last_answered_at'], $state['key']);
             if (! $state['unanswered']) {
                 self::assertSame($state['last_answered_at'], $state['last_attempt_at'], $state['key']);
@@ -2337,6 +2438,7 @@ HTML;
             'rest' => 'https://example.test/wp-json',
             'authorBase' => 'author',
             'writeSucceeds' => $options['writeSucceeds'] ?? true,
+            'wordpressWrite' => $options['wordpressWrite'] ?? false,
             'lockHeld' => $options['lockHeld'] ?? false,
             'lockAcquire' => $options['lockAcquire'] ?? true,
             'lockRead' => $options['lockRead'] ?? false,
@@ -2361,6 +2463,11 @@ HTML;
             },
             writeOption: static function (array $value) use (&$store, $control): bool {
                 if (! $control->writeSucceeds) {
+                    return false;
+                }
+                if ($control->wordpressWrite
+                    && array_key_exists(ExposedFileReport::SNAPSHOT_OPTION_NAME, $store)
+                    && $store[ExposedFileReport::SNAPSHOT_OPTION_NAME] === $value) {
                     return false;
                 }
                 $store[ExposedFileReport::SNAPSHOT_OPTION_NAME] = $value;
