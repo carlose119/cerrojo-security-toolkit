@@ -61,8 +61,8 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 
 ## Tasks
 
-- T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
-- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S19. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+- T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: d7397b0, 439c3af.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S19. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: f7c48a2 to 377ce37 (see L14, L16).
 
 ## Log
 
@@ -81,3 +81,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L13 (T2, S18 evidence): sequences with a separate PHP process that dies before and after the send; `composer check` exit 0, 1230 tests; syntax check on PHP 8.1.10. The result option moves to schema 3 and still reads schemas 1 and 2.
 - L14 (T2 candidate 407b6cf, c59a503): native review approved with seven advisory findings; focused re-check in WordPress: nothing blocking, ready to integrate. T2 commits: f7c48a2, bdc484a, c960029, 9677b1d, f453b81, db052ce, 407b6cf, c59a503. Small follow-ups in S19. Accepted: chains of several failures can lose an explanation in the panel, never the alert; a clock set back by days delays the late warning.
 - L15 (T2, S19 evidence): RED then GREEN; `composer check` exit 0, 1234 tests; syntax check on PHP 8.1.10.
+- L16 (T2, S19 candidate 377ce37): native review approved with two advisory findings; quick check in WordPress: nothing blocking. Accepted, all very rare: the panel's second read of the mark comes from the option cache, so a run that ends in those milliseconds shows a false warning until reload; an old failure can reappear until the next run after alerts are turned off during a failing send and on again. Not verified in any round: WP-CLI, a real persistent object cache.
