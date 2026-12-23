@@ -476,12 +476,16 @@ final class SiteHealthDiagnostics
             }
 
             $vulnerable = false;
+            $answered = 0;
             $notTracked = 0;
             $unverified = 0;
             foreach ($snapshot['components'] as $component) {
                 $status = is_array($component) ? ($component['status'] ?? '') : '';
                 if ($status === KnownVulnerabilityReport::STATUS_VULNERABLE) {
                     $vulnerable = true;
+                    ++$answered;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_NO_KNOWN) {
+                    ++$answered;
                 } elseif ($status === KnownVulnerabilityReport::STATUS_NOT_TRACKED) {
                     ++$notTracked;
                 } elseif ($status === KnownVulnerabilityReport::STATUS_UNVERIFIED) {
@@ -497,29 +501,39 @@ final class SiteHealthDiagnostics
                 $unverified,
                 $unverified === 1 ? 'component' : 'components',
             );
+            $checkedAt = (int) $snapshot['checked_at'];
             $evidence = sprintf(
                 'Evidence: The stored known-vulnerability check was recorded %s; %s and %s.',
-                gmdate('Y-m-d H:i:s T', (int) $snapshot['checked_at']),
+                gmdate('Y-m-d H:i:s T', $checkedAt),
                 $trackedText,
                 $unverifiedText,
             );
-            $meaning = 'Meaning: A critical result lists known vulnerabilities that the third-party WPVulnerability database reports for an installed version; a good result only means the stored snapshot is at most 7 days old and has no vulnerable component, and no known vulnerabilities is not proof of safety.';
-            $remediation = $vulnerable
-                ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each affected component and update, replace or remove it. The check only reports what the service answered at that time.'
-                : 'Remediation: Open Cerrojo Security Toolkit > Overview to review the stored snapshot; enable the daily check to keep it current.';
+            try {
+                $now = (int) ($this->now)();
+            } catch (Throwable) {
+                $now = 0;
+            }
+            $stale = $now < 1 || ($now - $checkedAt) > 604800;
+            if ($stale) {
+                $evidence .= ' The stored snapshot is older than 7 days, so this result is not current; run a new check.';
+            }
+            if ($answered === 0) {
+                $evidence .= ' No component was answered in the stored snapshot.';
+            }
+            $meaning = 'Meaning: A critical result lists known vulnerabilities that the third-party WPVulnerability database reports for an installed version; a good result only means the stored snapshot is at most 7 days old, has no vulnerable component and answered at least one component, and no known vulnerabilities is not proof of safety. A stale snapshot and a snapshot with no answered component are recommended, never shown as current or good.';
+            $remediation = $stale || $answered === 0
+                ? 'Remediation: Open Cerrojo Security Toolkit > Overview and run Check known vulnerabilities to refresh the stored snapshot; enabling the daily check keeps it current.'
+                : ($vulnerable
+                    ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each affected component and update, replace or remove it. The check only reports what the service answered at that time.'
+                    : 'Remediation: Open Cerrojo Security Toolkit > Overview to review the stored snapshot; enable the daily check to keep it current.');
 
             $status = DiagnosticStatus::Good;
-            if ($vulnerable) {
+            if ($stale) {
+                $status = DiagnosticStatus::Recommended;
+            } elseif ($vulnerable) {
                 $status = DiagnosticStatus::Critical;
-            } else {
-                try {
-                    $now = (int) ($this->now)();
-                } catch (Throwable) {
-                    $now = 0;
-                }
-                if ($now < 1 || ($now - (int) $snapshot['checked_at']) > 604800) {
-                    $status = DiagnosticStatus::Recommended;
-                }
+            } elseif ($answered === 0) {
+                $status = DiagnosticStatus::Recommended;
             }
 
             return $this->result($status, $label, $evidence, $meaning, $remediation);

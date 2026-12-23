@@ -152,7 +152,9 @@ final class OptionLock
             return true;
         }
 
-        return ($now - self::acquiredAt($value)) <= $this->staleSeconds;
+        $age = $now - self::acquiredAt($value);
+
+        return $age <= $this->staleSeconds && $age >= -$this->staleSeconds;
     }
 
     private function table(): ?string

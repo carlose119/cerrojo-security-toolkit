@@ -750,6 +750,51 @@ final class SiteHealthDiagnosticsTest extends TestCase
         }
     }
 
+    public function testKnownVulnerabilityDiagnosticIsRecommendedWhenNoComponentWasAnswered(): void
+    {
+        $now = 1_700_000_000;
+        foreach ([
+            'all unverified and not tracked' => [
+                $this->knownComponent('plugin', 'broken', 'unverified'),
+                $this->knownComponent('plugin', 'single', 'not_tracked'),
+            ],
+            'all not tracked' => [
+                $this->knownComponent('plugin', 'single', 'not_tracked'),
+            ],
+            'no components' => [],
+        ] as $label => $components) {
+            $diagnostics = new SiteHealthDiagnostics(
+                knownVulnerabilityReport: $this->reportWith($this->knownSnapshot($now, $components)),
+                now: static fn (): int => $now,
+            );
+
+            $result = $diagnostics->knownVulnerabilities();
+
+            self::assertSame('recommended', $result['status'], $label);
+            self::assertStringContainsString('No component was answered', $result['description'], $label);
+            self::assertStringContainsString('not proof of safety', $result['description'], $label);
+        }
+    }
+
+    public function testKnownVulnerabilityDiagnosticNeverShowsAStaleSnapshotAsCurrent(): void
+    {
+        $now = 1_700_000_000;
+        $checkedAt = $now - 604801;
+        $diagnostics = new SiteHealthDiagnostics(
+            knownVulnerabilityReport: $this->reportWith($this->knownSnapshot($checkedAt, [
+                $this->knownComponent('core', 'core', 'vulnerable'),
+            ])),
+            now: static fn (): int => $now,
+        );
+
+        $result = $diagnostics->knownVulnerabilities();
+
+        self::assertSame('recommended', $result['status'], 'A stale snapshot is never reported as a current critical result.');
+        self::assertStringContainsString('older than 7 days', $result['description']);
+        self::assertStringContainsString('not current', $result['description']);
+        self::assertStringContainsString('run a new check', $result['description']);
+    }
+
     public function testKnownVulnerabilityDiagnosticTreatsMalformedSnapshotAsNoCheck(): void
     {
         $diagnostics = new SiteHealthDiagnostics(

@@ -102,6 +102,16 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertFalse($none->readRaw());
             self::assertSame('error', $none->swapRaw(null, 'x'));
         }
+        public function testAnExistingEmptyRowIsDistinctFromAbsentAndCanBeOverwritten(): void
+        {
+            $db = new OptionLockFakeDatabase();
+            $db->putRaw('alert_option', '');
+            $cas = new OptionCompareAndSwap('alert_option', $db);
+            self::assertSame('', $cas->readRaw(), 'An empty stored value is a present row, not an absent one.');
+            self::assertSame('written', $cas->swapRaw('', 'new-value'));
+            self::assertSame('new-value', $db->storedRaw('alert_option'));
+        }
+
         public function testByteExactComparisonRejectsACaseOnlyDifferentExpectedValueOnCaseInsensitiveCollation(): void
         {
             $db = new OptionLockFakeDatabase(null, 'wp_options', true);

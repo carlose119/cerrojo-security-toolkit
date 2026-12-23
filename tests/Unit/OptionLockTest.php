@@ -248,6 +248,19 @@ PHP;
             self::assertNull($db2->storedRaw('bastion_security_wp_known_vulnerabilities_lock'));
         }
 
+        public function testAFutureLockFurtherThanTheStalePeriodCountsAsStale(): void
+        {
+            $db = new OptionLockFakeDatabase();
+            $name = 'bastion_security_wp_known_vulnerabilities_lock';
+            $future = 'future-token-' . (self::NOW + 601);
+            $db->putRaw($name, $future);
+            $lock = new OptionLock($name, 600, $db, static fn (): int => self::NOW);
+
+            self::assertNull($lock->held(), 'A lock dated further in the future than the stale period is stale.');
+            self::assertTrue($lock->acquire('mine-' . self::NOW), 'The future stale lock can be taken over.');
+            self::assertSame('mine-' . self::NOW, $db->storedRaw($name));
+        }
+
         public function testLockWaitTimeout1205IsTriedExactlyOnceAndNeverRetried(): void
         {
             $db = new OptionLockFakeDatabase();

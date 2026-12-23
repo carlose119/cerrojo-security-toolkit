@@ -428,6 +428,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 'forbidden' => ['error', 'You are not allowed to perform this action. No change was made.'],
                 'busy' => ['warning', 'Another known-vulnerability check is already running'],
                 'enabled' => ['success', 'The daily known-vulnerability check was enabled and scheduled.'],
+                'enabled_not_scheduled' => ['warning', 'did not confirm the daily WP-Cron schedule'],
+                'unchanged_not_scheduled' => ['warning', 'did not confirm the daily WP-Cron schedule'],
                 'disabled' => ['success', 'The daily known-vulnerability check was disabled.'],
                 'unchanged' => ['info', 'settings were already in the requested state.'],
                 'invalid_recipients' => ['warning', 'Every recipient must be a valid email address. No change was made.'],
@@ -671,6 +673,144 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertCount(1, $enabled['webhooks']);
         }
 
+        public function testPanelRenderingShowsDeliveryFailureWithDateRetryAndGuidanceAndEscapesIt(): void
+        {
+            $h = $this->admin(
+                stored: $this->snapshot(),
+                alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
+                alertResult: ['schema' => 1, 'at' => self::NOW - 120, 'outcome' => 'delivery_failed'],
+            );
+            $h['cron']->next = self::NOW + 3600;
+            $before = $this->store;
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+            $decoded = html_entity_decode($html);
+
+            self::assertStringContainsString('could not be sent to any enabled channel on DATE-' . (self::NOW - 120), $decoded);
+            self::assertStringContainsString('next check will try again', $decoded);
+            self::assertStringContainsString('Review the saved recipients and webhook channels', $decoded);
+            self::assertStringNotContainsString('could not save the alerted findings', $decoded, 'Delivery and storage failures are distinct.');
+            self::assertSame($before, $this->store, 'Rendering failure state writes nothing.');
+            self::assertSame(0, $h['calls']['http']);
+            self::assertSame([], $h['cron']->scheduled);
+            self::assertSame([], $h['cron']->cleared);
+
+            $hostile = $this->admin(
+                stored: $this->snapshot(),
+                alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
+                alertResult: ['schema' => 1, 'at' => self::NOW, 'outcome' => 'delivery_failed'],
+                cronNextInitially: self::NOW + 3600,
+                formatDate: static fn (int $timestamp): string => '<script>bad</script>',
+            );
+            ob_start();
+            $hostile['admin']->renderToolSection();
+            $escaped = (string) ob_get_clean();
+            self::assertStringNotContainsString('<script>bad</script>', $escaped);
+            self::assertStringContainsString('&lt;script&gt;bad&lt;/script&gt;', $escaped);
+        }
+
+        public function testPanelRenderingShowsStorageFailureDistinctWithDateRetryAndGuidance(): void
+        {
+            $h = $this->admin(
+                stored: $this->snapshot(),
+                alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
+                alertResult: ['schema' => 1, 'at' => self::NOW - 60, 'outcome' => 'write_failed'],
+                cronNextInitially: self::NOW + 3600,
+            );
+            $before = $this->store;
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('could not save the alerted findings', $decoded);
+            self::assertStringContainsString('DATE-' . (self::NOW - 60), $decoded);
+            self::assertStringContainsString('next check will try to alert again', $decoded);
+            self::assertStringContainsString('options table', $decoded);
+            self::assertStringNotContainsString('could not be sent to any enabled channel', $decoded);
+            self::assertSame($before, $this->store);
+        }
+
+        public function testPanelRenderingShowsUnscheduledAndLateCheckWarningsWithWhatToDoAtTheBoundary(): void
+        {
+            $enabled = ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1];
+
+            $unscheduled = $this->admin(stored: $this->snapshot(), alertConfig: $enabled, cronNextInitially: false);
+            $before = $this->store;
+            ob_start();
+            $unscheduled['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('no daily WP-Cron event is scheduled', $decoded);
+            self::assertStringContainsString('Saving these settings again retries the schedule', $decoded);
+            self::assertStringContainsString('wp cron event run ' . KnownVulnerabilityAlertPolicy::CRON_HOOK, $decoded);
+            self::assertSame($before, $this->store);
+            self::assertSame([], $unscheduled['cron']->scheduled);
+            self::assertSame([], $unscheduled['cron']->cleared);
+
+            $boundary = $this->admin(
+                stored: $this->snapshot(['checked_at' => self::NOW - (36 * 3600)]),
+                alertConfig: $enabled,
+                cronNextInitially: self::NOW + 3600,
+            );
+            ob_start();
+            $boundary['admin']->renderToolSection();
+            $boundaryHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('more than 36 hours ago', $boundaryHtml, 'Exactly 36 hours is not older than 36 hours.');
+
+            $lateAt = self::NOW - (36 * 3600) - 1;
+            $late = $this->admin(
+                stored: $this->snapshot(['checked_at' => $lateAt]),
+                alertConfig: $enabled,
+                cronNextInitially: self::NOW + 3600,
+            );
+            ob_start();
+            $late['admin']->renderToolSection();
+            $lateHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('ran on DATE-' . $lateAt . ', more than 36 hours ago', $lateHtml);
+            self::assertStringContainsString('run Check known vulnerabilities now', $lateHtml);
+            self::assertStringContainsString('wp cron event run ' . KnownVulnerabilityAlertPolicy::CRON_HOOK, $lateHtml);
+
+            $never = $this->admin(alertConfig: $enabled, cronNextInitially: self::NOW + 3600);
+            ob_start();
+            $never['admin']->renderToolSection();
+            $neverHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('no check has been recorded yet', $neverHtml);
+        }
+
+        public function testSavingEnabledNeverClaimsScheduledWhenTheScheduleWasNotConfirmed(): void
+        {
+            $h = $this->admin(cronScheduleFails: true, cronNextInitially: false);
+            $h['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'admin@example.test']));
+            self::assertStringContainsString(KnownVulnerabilitiesAdmin::NOTICE_QUERY . '=enabled_not_scheduled#bastion-known-vulnerabilities', $h['redirects'][0]);
+            self::assertFalse((bool) $h['cron']->next);
+            self::assertSame([], $h['cron']->scheduled);
+            self::assertSame(1, $h['cron']->attempts);
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+            self::assertStringNotContainsString('was enabled and scheduled', $decoded);
+            ob_start();
+            $h['admin']->renderToolSection('enabled_not_scheduled');
+            $noticeHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('did not confirm the daily WP-Cron schedule', $noticeHtml);
+            self::assertStringNotContainsString('was enabled and scheduled', $noticeHtml);
+
+            $lying = $this->admin(cronScheduleSkipsNext: true, cronNextInitially: false);
+            $lying['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'admin@example.test']));
+            self::assertStringContainsString('=enabled_not_scheduled#bastion-known-vulnerabilities', $lying['redirects'][0], 'Only a confirmed cron_next_scheduled counts as scheduled.');
+
+            $unchanged = $this->admin(
+                alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
+                cronScheduleFails: true,
+                cronNextInitially: false,
+            );
+            $unchanged['admin']->handle($this->payload('save', ['enabled' => '1', 'recipients' => 'admin@example.test']));
+            self::assertStringContainsString('=unchanged_not_scheduled#bastion-known-vulnerabilities', $unchanged['redirects'][0]);
+        }
+
         /**
          * @param array<string, mixed>|null $stored
          * @param array<string, mixed>|null $alertConfig
@@ -685,6 +825,12 @@ namespace BastionSecurityWP\Tests\Unit {
             ?array $alertConfig = null,
             bool $mailResult = true,
             string $webhookResult = 'disabled',
+            ?array $alertResult = null,
+            int|false $cronNextInitially = false,
+            bool $cronScheduleFails = false,
+            bool $cronScheduleSkipsNext = false,
+            ?callable $formatDate = null,
+            ?callable $now = null,
         ): array {
             $this->store = [];
             if ($stored !== null) {
@@ -692,6 +838,9 @@ namespace BastionSecurityWP\Tests\Unit {
             }
             if ($alertConfig !== null) {
                 $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME] = $alertConfig;
+            }
+            if ($alertResult !== null) {
+                $this->store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME] = $alertResult;
             }
 
             $store = &$this->store;
@@ -708,7 +857,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $ui = ['redirects' => [], 'nonceActions' => [], 'terminations' => 0];
             $emails = [];
             $webhooks = [];
-            $cron = (object) ['scheduled' => [], 'cleared' => [], 'next' => false];
+            $cron = (object) ['scheduled' => [], 'cleared' => [], 'next' => $cronNextInitially, 'attempts' => 0];
 
             $report = new KnownVulnerabilityReport(
                 httpGet: static function (string $url, array $args) use (&$calls, $control): mixed {
@@ -760,6 +909,19 @@ namespace BastionSecurityWP\Tests\Unit {
                 adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
                 validateEmail: static fn (string $email): bool => str_contains($email, '@') && strlen($email) <= 254,
                 clock: static fn (): int => self::NOW,
+                readResultOption: static function () use (&$store): mixed {
+                    return $store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME] ?? null;
+                },
+                writeResultOption: static function (array $value) use (&$store): bool {
+                    $store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME] = $value;
+
+                    return true;
+                },
+                clearResultOption: static function () use (&$store): bool {
+                    unset($store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME]);
+
+                    return true;
+                },
             );
 
             $admin = new KnownVulnerabilitiesAdmin(
@@ -781,14 +943,21 @@ namespace BastionSecurityWP\Tests\Unit {
                 terminate: static function () use (&$ui): void {
                     ++$ui['terminations'];
                 },
-                formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                formatDate: $formatDate ?? static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                now: $now ?? static fn (): int => self::NOW,
                 alertPolicy: $policy,
                 cronNext: static function (string $hook) use ($cron): mixed {
                     return $cron->next;
                 },
-                cronSchedule: static function (int $timestamp, string $recurrence, string $hook) use ($cron): bool {
+                cronSchedule: static function (int $timestamp, string $recurrence, string $hook) use ($cron, $cronScheduleFails, $cronScheduleSkipsNext): bool {
+                    ++$cron->attempts;
+                    if ($cronScheduleFails) {
+                        return false;
+                    }
                     $cron->scheduled[] = ['hook' => $hook, 'recurrence' => $recurrence, 'timestamp' => $timestamp];
-                    $cron->next = $timestamp;
+                    if (! $cronScheduleSkipsNext) {
+                        $cron->next = $timestamp;
+                    }
 
                     return true;
                 },
