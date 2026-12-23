@@ -719,7 +719,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $h = $this->admin(
                 stored: $this->snapshot(),
                 alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
-                alertResult: ['schema' => 1, 'at' => self::NOW - 60, 'outcome' => 'write_failed'],
+                alertResult: ['schema' => 2, 'delivery' => null, 'write' => ['at' => self::NOW - 60, 'sent' => true], 'read' => null],
                 cronNextInitially: self::NOW + 3600,
             );
             $before = $this->store;
@@ -734,6 +734,81 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('options table', $decoded);
             self::assertStringNotContainsString('could not be sent to any enabled channel', $decoded);
             self::assertSame($before, $this->store);
+        }
+
+        public function testScheduleStatePureFunctionTable(): void
+        {
+            $now = self::NOW;
+            $day = 86400;
+            $cases = [
+                'alerts off' => [false, false, null, 'fine'],
+                'missing event' => [true, false, $now - 10, 'not_scheduled'],
+                'just enabled no check event due now' => [true, $now, null, 'fine'],
+                'just enabled five day old check event due now' => [true, $now, $now - 5 * $day, 'fine'],
+                'event due 59 minutes ago five day old check' => [true, $now - 59 * 60, $now - 5 * $day, 'fine'],
+                'event due 61 minutes ago five day old check' => [true, $now - 61 * 60, $now - 5 * $day, 'not_started'],
+                'event due 59 minutes ago no check' => [true, $now - 59 * 60, null, 'fine'],
+                'event due 61 minutes ago no check' => [true, $now - 61 * 60, null, 'not_started'],
+                'event due exactly one hour ago no check' => [true, $now - 3600, null, 'fine'],
+                'event due one second past one hour no check' => [true, $now - 3601, null, 'not_started'],
+                'event in future no check' => [true, $now + 12 * 3600, null, 'not_finished'],
+                'event in future five day old check' => [true, $now + 12 * 3600, $now - 5 * $day, 'not_finished'],
+                'event in future 35 hour old check' => [true, $now + 12 * 3600, $now - 35 * 3600, 'fine'],
+                'event in future 37 hour old check' => [true, $now + 12 * 3600, $now - 37 * 3600, 'not_finished'],
+                'event in future check newer than expected start' => [true, $now + 12 * 3600, $now - 6 * 3600, 'fine'],
+                'first fire less than one hour ago' => [true, $now + 23 * 3600 + 1800, null, 'fine'],
+                'real cron once a day at a different hour never warns' => [true, $now + 21 * 3600, $now - 27 * 3600, 'fine'],
+                'quiet site recent check after expected start' => [true, $now + 12 * 3600, $now - 11 * 3600, 'fine'],
+                'future check exactly 36 hours old is not older' => [true, $now + 12 * 3600, $now - 36 * 3600, 'fine'],
+                'future check 36 hours and one second old' => [true, $now + 12 * 3600, $now - 36 * 3600 - 1, 'not_finished'],
+            ];
+            foreach ($cases as $label => [$enabled, $next, $last, $expected]) {
+                self::assertSame($expected, KnownVulnerabilitiesAdmin::scheduleState($enabled, $next, $last, $now), $label);
+            }
+        }
+
+        public function testPanelRenderingUsesTheLateRuleForNotStartedAndNotFinishedEvents(): void
+        {
+            $enabled = ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1];
+
+            $dueAt = self::NOW - 61 * 60;
+            $notStarted = $this->admin(stored: $this->snapshot(['checked_at' => self::NOW - 2 * 86400]), alertConfig: $enabled, cronNextInitially: $dueAt);
+            ob_start();
+            $notStarted['admin']->renderToolSection();
+            $notStartedHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('did not start', $notStartedHtml);
+            self::assertStringContainsString('DATE-' . $dueAt, $notStartedHtml);
+            self::assertStringContainsString('Run Check known vulnerabilities now', $notStartedHtml);
+
+            $notFinished = $this->admin(
+                stored: $this->snapshot(['checked_at' => self::NOW - 37 * 3600]),
+                alertConfig: $enabled,
+                cronNextInitially: self::NOW + 12 * 3600,
+            );
+            ob_start();
+            $notFinished['admin']->renderToolSection();
+            $notFinishedHtml = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('started but did not finish', $notFinishedHtml);
+            self::assertStringContainsString('PHP error log', $notFinishedHtml);
+            self::assertStringContainsString('memory', strtolower($notFinishedHtml));
+            self::assertStringContainsString('manual', strtolower($notFinishedHtml));
+            self::assertStringContainsString('DATE-' . (self::NOW - 12 * 3600), $notFinishedHtml, 'The expected start date is shown.');
+        }
+
+        public function testLegacyWriteFailureWithoutSentFlagShowsNeutralUnknownText(): void
+        {
+            $h = $this->admin(
+                stored: $this->snapshot(),
+                alertConfig: ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => [], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1],
+                alertResult: ['schema' => 1, 'at' => self::NOW - 60, 'outcome' => 'write_failed'],
+                cronNextInitially: self::NOW + 3600,
+            );
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('whether an alert was sent could not be determined', $decoded);
+            self::assertStringNotContainsString('The last alert was sent', $decoded);
+            self::assertStringNotContainsString('no alert was sent', $decoded);
         }
 
         public function testPanelRenderingShowsMissingScheduleAndLateEventAdviceWithoutMisleadingCronWording(): void
@@ -763,14 +838,15 @@ namespace BastionSecurityWP\Tests\Unit {
             ob_start();
             $early['admin']->renderToolSection();
             $earlyHtml = html_entity_decode((string) ob_get_clean());
-            self::assertStringNotContainsString('scheduled WP-Cron event is overdue', $earlyHtml, 'A scheduled event less than one hour late is not warned.');
+            self::assertStringNotContainsString('did not start', $earlyHtml, 'A scheduled event less than one hour late is not warned.');
 
             $lateAt = self::NOW - (61 * 60);
-            $late = $this->admin(stored: $this->snapshot(), alertConfig: $enabled, cronNextInitially: $lateAt);
+            $stale = $this->snapshot(['checked_at' => self::NOW - (2 * 86400)]);
+            $late = $this->admin(stored: $stale, alertConfig: $enabled, cronNextInitially: $lateAt);
             ob_start();
             $late['admin']->renderToolSection();
             $lateHtml = html_entity_decode((string) ob_get_clean());
-            self::assertStringContainsString('scheduled WP-Cron event is overdue', $lateHtml);
+            self::assertStringContainsString('did not start', $lateHtml);
             self::assertStringContainsString('DATE-' . $lateAt, $lateHtml);
             self::assertStringContainsString('more than one hour ago', $lateHtml);
             self::assertStringContainsString('Run Check known vulnerabilities now', $lateHtml);
@@ -866,6 +942,37 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('The alert was sent', $unsavedNotice);
         }
 
+        public function testCheckNoticeTakesSentFromEvaluationWhenBothWritesFail(): void
+        {
+            $fixture = json_decode((string) file_get_contents(__DIR__ . '/fixtures/wpvulnerability/core-6.8.1.json'), true, flags: JSON_THROW_ON_ERROR);
+            $enabled = ['schema' => 2, 'enabled' => true, 'recipients' => ['admin@example.test'], 'alerted' => ['plugin:gone|uuid-gone'], 'overflow' => 0, 'unrecorded' => [], 'generation' => 1];
+
+            $sent = $this->admin(alertConfig: $enabled, alertWriteSucceeds: false, resultWriteFails: true, mailResult: true);
+            $sent['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $sent['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_write_failed#bastion-known-vulnerabilities', $sent['redirects'][0], 'The evaluation says the alert was sent even if no failure marker could be stored.');
+            ob_start();
+            $sent['admin']->renderToolSection('alert_write_failed');
+            $sentNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('The alert was sent, but WordPress could not save', $sentNotice);
+
+            $unsent = $this->admin(alertConfig: $enabled, alertWriteSucceeds: false, resultWriteFails: true, mailResult: false, webhookResult: 'failed');
+            $unsent['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $unsent['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_not_saved#bastion-known-vulnerabilities', $unsent['redirects'][0], 'The evaluation says no alert was sent even if no failure marker could be stored.');
+
+            $unknown = $this->admin(alertConfig: $enabled, configReadFails: true, resultWriteFails: true);
+            $unknown['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $unknown['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_bookkeeping_unknown#bastion-known-vulnerabilities', $unknown['redirects'][0], 'When the evaluation cannot tell, the notice uses neutral wording.');
+            ob_start();
+            $unknown['admin']->renderToolSection('alert_bookkeeping_unknown');
+            $unknownNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('whether an alert was sent could not be determined', $unknownNotice);
+            self::assertStringNotContainsString('The alert was sent', $unknownNotice);
+            self::assertStringNotContainsString('no alert was sent', $unknownNotice);
+        }
+
         /**
          * @param array<string, mixed>|null $stored
          * @param array<string, mixed>|null $alertConfig
@@ -889,6 +996,7 @@ namespace BastionSecurityWP\Tests\Unit {
             bool $configReadFails = false,
             bool $alertWriteSucceeds = true,
             mixed $cronScheduleReturn = null,
+            bool $resultWriteFails = false,
         ): array {
             $this->store = [];
             if ($stored !== null) {
@@ -977,7 +1085,10 @@ namespace BastionSecurityWP\Tests\Unit {
                 readResultOption: static function () use (&$store): mixed {
                     return $store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME] ?? null;
                 },
-                writeResultOption: static function (array $value) use (&$store): bool {
+                writeResultOption: static function (array $value) use (&$store, $resultWriteFails): bool {
+                    if ($resultWriteFails) {
+                        return false;
+                    }
                     $store[KnownVulnerabilityAlertPolicy::RESULT_OPTION_NAME] = $value;
 
                     return true;
