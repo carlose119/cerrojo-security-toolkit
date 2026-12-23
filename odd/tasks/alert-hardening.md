@@ -1,0 +1,46 @@
+# Vulnerability alert hardening before publishing
+
+Close the useful observations left by the native review of the daily vulnerability alerts, before the next release.
+
+Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated or re-enabled by a race.
+
+## Specs
+
+- S1 (verbatim, user): "antes", answering the parent's question: "¿hago las mejoras de las alertas antes de publicar, o las dejo para la versión siguiente? Recomiendo hacer antes las dos que te conté: mostrar los envíos fallidos y no perder cambios de configuración hechos durante un envío."
+- S2 (settings are never overwritten by a delivery): after delivering, the policy re-reads the stored configuration and changes only its own bookkeeping (alerted set and growth counts). Alerts disabled, recipients changed or the global rollback run while a message is being sent stay as the administrator left them. If the alerts were disabled meanwhile, nothing re-enables them.
+- S3 (one run at a time): lock acquisition is atomic across processes, stale takeover included: of several runs starting together exactly one gets the lock, and releasing never removes a lock taken by another run. It works in multisite and with a persistent object cache, and falls back to refusing to run, never to running unlocked.
+- S4 (growth is reported where it happens): the count of unrecorded findings is kept per component. Growth in answered components is reported even while another component is `unverified`; a count that falls and later rises again is reported again; a component alternating between answered and unverified does not repeat its message. The stored count shown to the administrator is the current one.
+- S5 (identity): source ids that appear later on an already alerted core finding are recorded with it, so the finding does not alert again when only the new id remains. A finding whose ids are all unusable gets a hashed fallback identity instead of being skipped.
+- S6 (reuse): a current core answer whose entries have no source id is reused for 12 h like any other; only snapshots of earlier schemas are queried again.
+- S7 (memory): invalid UTF-8 is repaired without building one array element per character; a 2 MiB answer with one invalid byte stays within a 128 MB memory limit.
+- S8 (proof): tests cover the 250 and 1000 finding bounds (kept scores, omitted counts, read-back) and the post-record callback (runs under the lock, skipped when busy or not recorded, an exception keeps the run status and releases the lock).
+- S9 (panel): when every enabled channel fails, the panel says when it happened and that it will be retried, until a delivery succeeds. When the daily check is enabled but not scheduled, or its last run is older than 36 hours, the panel says so with what to do, and saving never claims it was scheduled when it was not. Site Health is `recommended` when no component was answered.
+- S10 (compatibility): options stored by 7c239dc, already in use on a real site, keep reading: no lost set, no repeated alert, no alert storm.
+- S11 (repository): test-first; tests never reach the network; every string is translated; docs state every limit; option inventory and counts stay right; no version bump.
+- S12 (corrections from verification on real MySQL, T1; wins over S2 to S10 where they differ):
+  - The policy reads its option row from the database, not from the request or object cache, when an evaluation starts and before it stores anything. It stores with a conditional write (only if the row still holds the value just read) and otherwise re-reads, merges and retries a bounded number of times. Saving settings, disabling and the global rollback use the same write, so neither side erases the other. The option cache is cleared after every write.
+  - If the bounded retries run out, the administrator's settings win, and the run reports that its bookkeeping was not stored.
+  - A run that starts after another finished sees what that one recorded and does not repeat its message.
+  - A legacy total of unrecorded findings is kept until every component that could own it has answered, so an unanswered component after the update never causes a repeated growth message.
+  - Taking the lock retries a bounded number of times after a deadlock, and still never yields two winners. Without a usable database handle inside WordPress the run is refused; the non-atomic fallback is removed.
+  - A growth message that failed to send is retried even when it failed together with a new finding.
+  - The tests of the overall bound assert the literal 1000 and fail when the bound or the severity order changes; a test fails when the stale takeover condition is removed.
+- S13 (corrections from the second verification, T1; wins over S12 where they differ):
+  - A legacy total waits only for components that could still answer. A component the service does not track, or one without a version, is resolved, so growth is still reported after the update.
+  - A failed read of the option row is a failure, never "no row": the save or the run reports that it was not stored.
+  - Only deadlocks are retried. A lock wait timeout fails at once instead of multiplying the wait.
+  - A test fails when the byte-exact comparison is replaced by a plain one.
+- S14 (last correction, T1): a failed read of the option at the start of a run is recorded and reported as `write_failed`, never taken for disabled alerts. A row that is absent, or alerts that are off, still read as disabled.
+
+## Tasks
+
+- T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+
+## Log
+
+- L1 (user, verbatim): "antes"
+- L2 (parent): source of the list is L13 of `odd/tasks/vulnerability-and-exposure-checks.md`. The same non-atomic lock pattern is used by the core verification and the exposed file check; adopting the new lock there is a later step of T2.
+- L3 (T1 candidate b15a857): on a private MySQL 8.0.30 the lock never had two winners (thousands of rounds, 12 processes), and S4 to S7 pass. S2 failed: get_option answers from the request cache, so a change made in another process during a delivery was still overwritten in 5 of 6 scenarios. S10 failed in one case (repeated growth message after the update when a component times out) and S8 did not prove the 1000 bound. Corrected in S12. Downgrading to 7c239dc after the option is rewritten makes alerts appear disabled; accepted, it was never released.
+- L4 (T1 candidate bf6181c): second verification on private MySQL 8.0.30, MariaDB and a full WordPress: no change lost, one email per run, never two lock winners. One regression: a single untracked plugin kept the legacy total forever and silenced growth messages. Corrected in S13 with three small items. Accepted: option hooks fire after the write, and `added_option` is not fired. Not verified: WP-CLI, a real persistent object cache.
+- L5 (T1 candidate decb02a): short re-check on real MySQL: nothing blocking. S14 covers a failed read at the start of a run. Accepted: one possible repeated growth message if the owner of a legacy total becomes untracked and returns; a component that never answers keeps the legacy total.
