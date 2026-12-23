@@ -47,11 +47,17 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
   - A pending component that is no longer tracked or has no version counts as resolved for a failed delivery; one that could still answer does not. A later failure keeps the earlier pending components that were not checked in that run.
   - Whether an alert was sent comes from the evaluation itself. When the panel cannot know, it says so instead of claiming either.
   - A failed save stays shown until a save of the bookkeeping succeeds or the finding no longer applies.
+- S18 (last corrections, T2; wins over S17 where they differ):
+  - Just before an alert is sent, the run records that a send started and for which components. The mark is replaced by the real outcome, or removed, when the run ends normally. If the run dies there, the panel says that the check was interrupted while alerting, that whether the alert was sent is unknown, and that it may be repeated. If the mark cannot be stored, the alert is still sent.
+  - While a check is running (its lock is live), the panel does not say that a run did not finish, nor show that mark.
+  - A failed save remembers its components, and goes away when none of them has anything left to alert, even if other components do not answer.
+  - For the late rule, a check dated beyond the accepted clock difference counts as no check.
+  - Settings that could not be read mean that no alert was sent, also in the notice shown when recording that failure fails.
 
 ## Tasks
 
 - T1 - Policy, report and lock: S2-S8, S10-S14. No new strings, docs or catalogue changes. Route: gentle-ai-worker, then independent verification. Commit: pending.
-- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S17. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
+- T2 - Panel, Site Health, docs and catalogue: S9, S11, S15-S18. Route: gentle-ai-worker, after the exposed file check is integrated (shared files). Commit: pending.
 
 ## Log
 
@@ -66,3 +72,4 @@ Risk: item 2 (security) and item 4 (concurrency) - alerts can be lost, repeated 
 - L9 (T2, S16 evidence): written test-first with panel and Site Health sequences; `composer check` exit 0, 1211 tests; syntax check on PHP 8.1.10. Decision: the panel warns about the daily check only when its event is missing or more than one hour late; the age of the last check no longer warns there. The result option moves to schema 2 and still reads schema 1.
 - L10 (T2 candidate c960029, 9677b1d): native review approved with seven advisory findings; re-check in WordPress: the three false messages are fixed, no alert repeated, no change lost. The decision in L9 to drop the age of the last check silenced a daily run that always dies halfway, because its next event is already in the future. Corrected in S17 with the other findings.
 - L11 (T2, S17 evidence): the late rule is one pure function with a table test; `composer check` exit 0, 1219 tests; syntax check on PHP 8.1.10.
+- L12 (T2 candidate f453b81, db052ce): native review approved with five advisory findings; re-check in WordPress with the real wp-cron.php: the late rule is right in 12 of 13 states. Left: a run in progress reads as unfinished, and a run killed around the send leaves no trace and can repeat its alert. Both, and the reviewers' findings, go to S18. Accepted: a manual check newer than 36 hours hides a dying daily run; Site Health does not report it before 7 days.
