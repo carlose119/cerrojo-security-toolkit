@@ -3,7 +3,7 @@ Contributors: carlose119
 Tags: security, hardening, login security, security headers, rest api
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 0.9.4
+Stable tag: 0.10.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,6 +115,15 @@ Yes. Cerrojo ships a neutral Spanish (es_ES) catalogue inside the plugin, and Wo
 Yes. Deleting the plugin runs a cleanup routine that removes the twenty-nine options Cerrojo stores: its tool configuration, its login-protection metrics, the last observed alert result of each alert tool, the last security-header verification result, the core checksum pass state and its lock, the REST surface and file-integrity baselines, the webhook channel configuration, the outdated software report snapshot, the known vulnerability check snapshot, the known vulnerability alert setting, alert result marker and lock, and the exposed sensitive files check snapshot and lock; it also clears the known vulnerability daily schedule. It also removes the temporary login-protection blocks Cerrojo created, when the site stores transients as options rows. On a site with a persistent object cache those blocks are cache entries rather than options rows, so they are not removed and expire with their own timeout, which is at most 30 minutes. The transient deletion is bounded: at most twenty statements of 500 rows plus one confirming statement, and it reports when it stops there, a case only reachable when more than ten thousand matching temporary rows are waiting at once. Nothing else is removed, because the routine only deletes keys Cerrojo owns. It runs against the site WordPress is uninstalling the plugin from, and the plugin writes no network options. When another copy of the plugin is already loaded from a different directory, the routine removes nothing and reports it, because that state belongs to the copy that is running. Deactivating the plugin keeps all of this so a later reactivation finds its configuration intact.
 
 == Changelog ==
+
+= 0.10.0 =
+
+* Known vulnerability check: WordPress, plugins and themes are compared on demand with the public WPVulnerability database, with a Site Health test.
+* Optional daily alerts, off by default: one message per new finding by email or webhook. The panel says when an alert could not be sent or saved, and when the daily check is not scheduled, did not start or did not finish.
+* Exposed sensitive file check: on demand, the site requests its own debug.log, .env, .git, wp-config.php backups and user listings, and reports the ones that anyone can read, with how to close each. What the check cannot confirm is reported as unverified.
+* Core file verification completes the whole check with one click and a progress bar, and uses the checksums of the installed WordPress locale.
+* Uninstalling also removes the options and the daily event of the new checks.
+* Spanish catalogue updated (829 strings).
 
 = 0.9.4 =
 
