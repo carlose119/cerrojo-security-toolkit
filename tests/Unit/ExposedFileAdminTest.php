@@ -87,32 +87,33 @@ namespace BastionSecurityWP\Tests\Unit {
 
         public function testTheCommandIsRefusedWithoutPostTheTargetTheAllowlistAndItsOwnNonce(): void
         {
+            $assertRefused = function (array $refused, string $notice, string $label): void {
+                self::assertStringContainsString($notice, $refused['redirects'][0], $label);
+                self::assertSame(0, count($this->calls), $label . ' must never probe right away.');
+                self::assertSame([], $this->store, $label . ' must never write the snapshot option right away.');
+                self::assertSame(1, count($refused['redirects']), $label);
+                self::assertSame(1, $refused['terminations'], $label);
+            };
+
             $get = $this->admin(method: 'GET');
             $get['admin']->handle($this->payload('check'));
-            self::assertStringContainsString('invalid_request', $get['redirects'][0], 'A non-POST request is refused.');
+            $assertRefused($get, 'invalid_request', 'A non-POST request is refused.');
 
             $target = $this->admin();
             $target['admin']->handle(['_wpnonce' => 'valid', 'target' => 'other', 'command' => 'check']);
-            self::assertStringContainsString('invalid_command', $target['redirects'][0], 'A foreign target is refused.');
+            $assertRefused($target, 'invalid_command', 'A foreign target is refused.');
 
             $command = $this->admin();
             $command['admin']->handle($this->payload('verify'));
-            self::assertStringContainsString('invalid_command', $command['redirects'][0], 'A command outside the allowlist is refused.');
+            $assertRefused($command, 'invalid_command', 'A command outside the allowlist is refused.');
 
             $nonce = $this->admin(nonceValid: false);
             $nonce['admin']->handle($this->payload('check'));
-            self::assertStringContainsString('invalid_nonce', $nonce['redirects'][0], 'A wrong nonce is refused.');
+            $assertRefused($nonce, 'invalid_nonce', 'A wrong nonce is refused.');
 
             $missing = $this->admin();
             $missing['admin']->handle(['target' => ExposedFileAdmin::TARGET, 'command' => 'check']);
-            self::assertStringContainsString('invalid_nonce', $missing['redirects'][0], 'A missing nonce is refused.');
-
-            foreach ([$get, $target, $command, $nonce, $missing] as $refused) {
-                self::assertSame(0, count($this->calls), 'A refused command must never probe.');
-                self::assertSame(1, count($refused['redirects']));
-                self::assertSame(1, $refused['terminations']);
-            }
-            self::assertSame([], $this->store, 'A refused command must never write the snapshot option.');
+            $assertRefused($missing, 'invalid_nonce', 'A missing nonce is refused.');
         }
 
         public function testTheCheckCommandVerifiesItsOwnNonceAndRedirectsToTheOverviewAnchor(): void

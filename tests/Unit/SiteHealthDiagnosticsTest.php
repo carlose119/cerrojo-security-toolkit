@@ -853,13 +853,31 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertStringContainsString('unverified is not proof of safety', $result['description']);
 
         $allChecked = $this->exposedSnapshot(1_700_000_000, []);
-        $good = new SiteHealthDiagnostics(
+        $good = (new SiteHealthDiagnostics(
             exposedFileReport: $this->exposedReportWith($allChecked),
             now: static fn (): int => 1_700_000_100,
-        )->exposedFiles();
+        ))->exposedFiles();
         self::assertSame('good', $good['status']);
         self::assertStringContainsString('0 probes exposed', $good['description']);
         self::assertStringContainsString('0 probes could not be checked', $good['description']);
+    }
+
+    public function testExposedFilesDiagnosticNamesTheLastSeenExposedDateAsNotCurrent(): void
+    {
+        $lastSeen = 1_700_000_000 - 3600;
+        $snapshot = $this->exposedSnapshot(1_700_000_000, ['debug_log' => 'unverified'], ['debug_log' => $lastSeen]);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('recommended', $result['status']);
+        self::assertStringContainsString(
+            'A probe was last seen exposed on ' . gmdate('Y-m-d H:i:s T', $lastSeen) . ', not current.',
+            $result['description'],
+        );
     }
 
     public function testExposedFilesDiagnosticIsRecommendedWhenEveryProbeWasUnverified(): void
@@ -910,19 +928,21 @@ final class SiteHealthDiagnosticsTest extends TestCase
 
     /**
      * @param array<string, string> $statuses
+     * @param array<string, int> $lastExposedAt
      * @return array<string, mixed>
      */
-    private function exposedSnapshot(int $checkedAt, array $statuses): array
+    private function exposedSnapshot(int $checkedAt, array $statuses, array $lastExposedAt = []): array
     {
         $probes = [];
         foreach (ExposedFileReport::PROBE_KEYS as $key) {
             $status = $statuses[$key] ?? 'not_exposed';
+            $exposedAt = $lastExposedAt[$key] ?? 0;
             if ($key === ExposedFileReport::PROBE_WP_CONFIG_BACKUP) {
-                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => 0, 'suffixes' => $status === 'exposed' ? ['.bak'] : [], 'unchecked_suffixes' => $status === 'unverified' ? ['.bak'] : [], 'unchecked_reasons' => $status === 'unverified' ? ['.bak' => 'timeout'] : []];
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt, 'suffixes' => $status === 'exposed' ? ['.bak'] : [], 'unchecked_suffixes' => $status === 'unverified' ? ['.bak'] : [], 'unchecked_reasons' => $status === 'unverified' ? ['.bak' => 'timeout'] : []];
             } elseif ($key === ExposedFileReport::PROBE_REST_USER_LISTING) {
-                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => 0, 'user_count' => $status === 'exposed' ? 2 : 0, 'user_count_partial' => false];
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt, 'user_count' => $status === 'exposed' ? 2 : 0, 'user_count_partial' => false];
             } else {
-                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => 0];
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt];
             }
         }
         $requests = [];

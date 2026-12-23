@@ -1617,6 +1617,223 @@ HTML;
         self::assertLessThan(300, $probe['user_count']);
     }
 
+    public function testShortDeclaredBodyIsIncompleteUnlessASignatureProvesExposure(): void
+    {
+        $short = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            if (str_contains($url, '/wp/v2/users')) {
+                return self::resp(200, '[]', ['Content-Type' => 'application/json', 'Content-Length' => '50']);
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(200, '<!DOCTYPE html><html><body>No author</body></html>', ['Content-Type' => 'text/html', 'Content-Length' => '500']);
+            }
+
+            return self::resp(200, 'plain', ['Content-Type' => 'text/plain', 'Content-Length' => '50']);
+        }]);
+        $short['report']->run();
+        foreach ($short['report']->lastSnapshot()['probes'] as $probe) {
+            self::assertSame('unverified', $probe['status'], $probe['key']);
+            self::assertSame('incomplete', $probe['reason'], $probe['key']);
+        }
+
+        $empty = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            if (str_contains($url, '/wp/v2/users')) {
+                return self::resp(200, '', ['Content-Type' => 'application/json', 'Content-Length' => '10']);
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(200, '', ['Content-Type' => 'text/html', 'Content-Length' => '10']);
+            }
+
+            return self::resp(200, '', ['Content-Type' => 'text/plain', 'Content-Length' => '10']);
+        }]);
+        $empty['report']->run();
+        foreach ($empty['report']->lastSnapshot()['probes'] as $probe) {
+            self::assertSame('unverified', $probe['status'], 'Empty body with positive length: ' . $probe['key']);
+            self::assertSame('incomplete', $probe['reason'], 'Empty body with positive length: ' . $probe['key']);
+        }
+
+        $signed = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            $headers = ['Content-Type' => 'text/plain', 'Content-Length' => '999'];
+            if (str_contains($url, '/wp/v2/users')) {
+                return self::resp(200, '[{"slug":"admin"}]', ['Content-Type' => 'application/json', 'Content-Length' => '999']);
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(200, '<!DOCTYPE html><html><body class="author">Jane</body></html>', ['Content-Type' => 'text/html', 'Content-Length' => '999']);
+            }
+            if (str_ends_with($url, '/debug.log')) {
+                return self::resp(200, "PHP Warning: boom\n", $headers);
+            }
+            if (str_contains($url, '/' . chr(46) . 'env')) {
+                return self::resp(200, "APP_KEY=secret\n", $headers);
+            }
+            if (str_contains($url, '/wp-config.php')) {
+                return self::resp(200, "<?php\n", $headers);
+            }
+            if (str_ends_with($url, '/.git/HEAD')) {
+                return self::resp(200, "ref: refs/heads/main\n", $headers);
+            }
+            if (str_contains($url, '/uploads/')) {
+                return self::resp(200, '<title>Index of /</title>', $headers);
+            }
+
+            return self::resp(404, '');
+        }]);
+        $signed['report']->run();
+        foreach ($signed['report']->lastSnapshot()['probes'] as $probe) {
+            self::assertSame('exposed', $probe['status'], 'A signature in the received part wins: ' . $probe['key']);
+        }
+    }
+
+    public function testLimitCutAndCompressedAnswersKeepTheirJudgement(): void
+    {
+        $limit = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, str_repeat('x', 4096), ['Content-Length' => '10000']))]);
+        $limit['report']->run();
+        self::assertSame('not_exposed', self::probe($limit['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG)['status'], 'A body cut on purpose at the limit is judged as before.');
+
+        $limitSigned = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, 'PHP Warning: x\n' . str_repeat('x', 4096 - 15), ['Content-Length' => '10000']))]);
+        $limitSigned['report']->run();
+        self::assertSame('exposed', self::probe($limitSigned['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG)['status']);
+
+        $below = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, str_repeat('x', 4095), ['Content-Length' => '10000']))]);
+        $below['report']->run();
+        $belowProbe = self::probe($below['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG);
+        self::assertSame('unverified', $belowProbe['status']);
+        self::assertSame('incomplete', $belowProbe['reason']);
+
+        $compressed = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            $headers = ['Content-Type' => 'text/plain', 'Content-Encoding' => 'gzip', 'Content-Length' => '500'];
+            if (str_contains($url, '/wp/v2/users')) {
+                return self::resp(200, '[]', ['Content-Type' => 'application/json', 'Content-Encoding' => 'gzip', 'Content-Length' => '500']);
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(200, '<!DOCTYPE html><html><body>No author</body></html>', ['Content-Type' => 'text/html', 'Content-Encoding' => 'gzip', 'Content-Length' => '500']);
+            }
+
+            return self::resp(200, 'plain', $headers);
+        }]);
+        $compressed['report']->run();
+        foreach ($compressed['report']->lastSnapshot()['probes'] as $probe) {
+            self::assertSame('not_exposed', $probe['status'], 'A decoded compressed body is not incomplete: ' . $probe['key']);
+        }
+
+        $compressedSigned = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, "PHP Warning: ok\n", ['Content-Encoding' => 'gzip', 'Content-Length' => '500']))]);
+        $compressedSigned['report']->run();
+        self::assertSame('exposed', self::probe($compressedSigned['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG)['status']);
+
+        $identity = $this->make(['http' => self::only('https://example.test/wp-content/debug.log', self::resp(200, 'plain', ['Content-Encoding' => 'identity', 'Content-Length' => '500']))]);
+        $identity['report']->run();
+        $identityProbe = self::probe($identity['report']->lastSnapshot(), ExposedFileReport::PROBE_DEBUG_LOG);
+        self::assertSame('unverified', $identityProbe['status']);
+        self::assertSame('incomplete', $identityProbe['reason']);
+    }
+
+    public function testClockMovingBackwardsDoesNotDiscardTheRunAndClampsTimes(): void
+    {
+        $h = $this->make();
+        $control = $h['control'];
+        $control->now = self::NOW;
+        $control->http = static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            if (str_ends_with($url, '/debug.log')) {
+                return self::resp(200, "PHP Warning: first\n");
+            }
+
+            return self::resp(404, '');
+        };
+        self::assertSame(ExposedFileReport::RUN_CHECKED, $h['report']->run());
+        $first = $h['report']->lastSnapshot();
+        self::assertNotNull($first);
+        self::assertSame(self::NOW, self::probe($first, ExposedFileReport::PROBE_DEBUG_LOG)['last_exposed_at']);
+
+        $control->now = self::NOW - 100;
+        $control->http = static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+
+            return self::wpError('cURL error 28: Operation timed out');
+        };
+        $status = $h['report']->run();
+        self::assertContains($status, [ExposedFileReport::RUN_PARTIAL, ExposedFileReport::RUN_UNAVAILABLE]);
+        $snapshot = $h['report']->lastSnapshot();
+        self::assertNotNull($snapshot);
+        self::assertGreaterThanOrEqual(self::NOW, (int) $snapshot['checked_at'], 'checked_at is clamped when the clock moved backwards.');
+        foreach ($snapshot['requests'] as $state) {
+            self::assertGreaterThanOrEqual(0, $state['last_answered_at'], $state['key']);
+            self::assertGreaterThanOrEqual($state['last_attempt_at'], $state['last_answered_at'], $state['key']);
+            self::assertTrue($state['last_exposed_at'] === 0 || $state['last_exposed_at'] === $state['last_answered_at'], $state['key']);
+            if (! $state['unanswered']) {
+                self::assertSame($state['last_answered_at'], $state['last_attempt_at'], $state['key']);
+            }
+        }
+        $debug = self::probe($snapshot, ExposedFileReport::PROBE_DEBUG_LOG);
+        self::assertSame('unverified', $debug['status']);
+        self::assertSame(self::NOW, $debug['last_exposed_at']);
+    }
+
+    public function testAuthorLanguageHomeRedirectBelowSubdirectoryBaseCountsAsHome(): void
+    {
+        $inside = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(302, '', ['Location' => '/blog/es/']);
+            }
+
+            return self::resp(404, '');
+        }]);
+        $inside['control']->home = 'https://example.test/blog';
+        $inside['report']->run();
+        self::assertSame('not_exposed', self::probe($inside['report']->lastSnapshot(), ExposedFileReport::PROBE_AUTHOR_ENUMERATION)['status']);
+
+        $outside = $this->make(['http' => static function (string $url, array $args): mixed {
+            if (self::isControlUrl($url)) {
+                return self::resp(404, '');
+            }
+            if (str_contains($url, '?author=')) {
+                return self::resp(302, '', ['Location' => '/es/']);
+            }
+
+            return self::resp(404, '');
+        }]);
+        $outside['control']->home = 'https://example.test/blog';
+        $outside['report']->run();
+        $probe = self::probe($outside['report']->lastSnapshot(), ExposedFileReport::PROBE_AUTHOR_ENUMERATION);
+        self::assertSame('unverified', $probe['status']);
+        self::assertSame('redirect', $probe['reason']);
+    }
+
+    public function testCurlError77IsTransportNotBlockedWhileCurlError7RemainsBlocked(): void
+    {
+        foreach ([
+            'cURL error 77: error setting certificate verify locations' => 'transport',
+            'cURL error 7: Failed to connect to 127.0.0.1 port 1' => 'blocked',
+        ] as $message => $expectedReason) {
+            $h = $this->make(['http' => static fn (string $url, array $args): mixed => self::wpError($message)]);
+            $h['report']->run();
+            $snapshot = $h['report']->lastSnapshot();
+            self::assertNotNull($snapshot);
+            foreach ($snapshot['probes'] as $probe) {
+                self::assertSame('unverified', $probe['status'], $message . ': ' . $probe['key']);
+                self::assertSame($expectedReason, $probe['reason'], $message . ': ' . $probe['key']);
+            }
+        }
+    }
+
     public function testTransportErrorsTimeoutsAndBlockedLoopbackAreUnverifiedNeverNotExposed(): void
     {
         foreach ([

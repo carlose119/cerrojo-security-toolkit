@@ -348,10 +348,25 @@ final class ExposedFileReport
 
         $previous = $this->lastSnapshot();
         $previousByKey = [];
+        $floor = 0;
         if ($previous !== null) {
+            $floor = max(0, (int) $previous['checked_at']);
             foreach ($previous['requests'] as $state) {
                 $previousByKey[$state['key']] = $state;
+                foreach (['last_answered_at', 'last_exposed_at', 'last_attempt_at'] as $field) {
+                    if (is_int($state[$field] ?? null)) {
+                        $floor = max($floor, $state[$field]);
+                    }
+                }
             }
+            foreach ($previous['probes'] as $probe) {
+                if (is_int($probe['last_exposed_at'] ?? null)) {
+                    $floor = max($floor, $probe['last_exposed_at']);
+                }
+            }
+        }
+        if ($floor > $now) {
+            $now = $floor;
         }
         $descriptors = $this->requestDescriptors();
         $order = self::queueOrder(array_keys($descriptors), $previousByKey);
@@ -899,7 +914,8 @@ final class ExposedFileReport
         }
 
         $isHome = rtrim($homePath, '/') === rtrim($targetPath, '/');
-        $isLanguageHome = preg_match('~^/[a-z]{2}(?:[-_][a-z]{2})?/?$~i', $targetPath) === 1;
+        $basePath = rtrim($homePath, '/');
+        $isLanguageHome = preg_match('~^' . preg_quote($basePath, '~') . '/[a-z]{2}(?:[-_][a-z]{2})?/?$~i', $targetPath) === 1;
 
         return ($isHome || $isLanguageHome) && (string) ($targetParts['query'] ?? '') === '';
     }
@@ -1073,7 +1089,7 @@ final class ExposedFileReport
     }
 
     /**
-     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string} $answer
+     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string} $answer
      * @return array{status: string, http_code: int, reason: string, user_count: int, user_partial: bool}
      */
     private function evaluateAuthorAnswer(array $answer, string $authorBase): array
@@ -1086,6 +1102,9 @@ final class ExposedFileReport
             $body = $answer['body'];
             if (self::authorArchiveBody($body) || self::authorArchiveHeadLinks($body, $authorBase)) {
                 return self::result(self::STATUS_EXPOSED, $code);
+            }
+            if (($answer['short_body'] ?? false) === true) {
+                return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
             }
             if (! self::hasBodyTag($body) && $answer['truncated']) {
                 return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
@@ -1206,7 +1225,7 @@ final class ExposedFileReport
     }
 
     /**
-     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string} $answer
+     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string} $answer
      * @return array{status: string, http_code: int, reason: string, user_count: int, user_partial: bool}
      */
     private function evaluateAnswer(string $key, array $answer): array
@@ -1230,7 +1249,7 @@ final class ExposedFileReport
     }
 
     /**
-     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string} $answer
+     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string} $answer
      * @return array{status: string, http_code: int, reason: string, user_count: int, user_partial: bool}
      */
     private function evaluateSuccess(string $key, array $answer): array
@@ -1238,45 +1257,63 @@ final class ExposedFileReport
         $code = $answer['status'];
         $body = $answer['body'];
         $htmlPage = self::isHtmlDocument($body) && trim(self::stripBom($body)) !== '';
+        $shortBody = ($answer['short_body'] ?? false) === true;
 
-        if (in_array($key, [self::PROBE_DEBUG_LOG, self::PROBE_ENV_FILE, self::PROBE_WP_CONFIG_BACKUP], true) && $htmlPage) {
-            return $this->notExposedHtmlPage($key, $code);
-        }
-
-        if ($key === self::PROBE_ENV_FILE) {
-            $normalized = self::stripBom($body);
-            if (self::envLineMatches($normalized)) {
-                return self::result(self::STATUS_EXPOSED, $code);
-            }
-            if (self::isCommentsOnly($normalized)) {
-                return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_COMMENTS);
-            }
-
-            return self::result(self::STATUS_NOT_EXPOSED, $code);
-        }
-
-        if ($key === self::PROBE_WP_CONFIG_BACKUP) {
-            $normalized = ltrim(self::stripBom($body), " \t\r\n\f");
-            if (strncasecmp($normalized, '<?php', 5) === 0
-                || str_contains($body, 'DB_NAME')
-                || str_contains($body, 'DB_PASSWORD')) {
-                return self::result(self::STATUS_EXPOSED, $code);
-            }
+        if (in_array($key, [self::PROBE_DEBUG_LOG, self::PROBE_ENV_FILE, self::PROBE_WP_CONFIG_BACKUP], true)) {
             if ($htmlPage) {
+                if ($shortBody) {
+                    return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
+                }
+
                 return $this->notExposedHtmlPage($key, $code);
+            }
+            if ($key === self::PROBE_ENV_FILE) {
+                $normalized = self::stripBom($body);
+                if (self::envLineMatches($normalized)) {
+                    return self::result(self::STATUS_EXPOSED, $code);
+                }
+                if ($shortBody) {
+                    return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
+                }
+                if (self::isCommentsOnly($normalized)) {
+                    return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_COMMENTS);
+                }
+
+                return self::result(self::STATUS_NOT_EXPOSED, $code);
+            }
+            if ($key === self::PROBE_WP_CONFIG_BACKUP) {
+                $normalized = ltrim(self::stripBom($body), " \t\r\n\f");
+                if (strncasecmp($normalized, '<?php', 5) === 0
+                    || str_contains($body, 'DB_NAME')
+                    || str_contains($body, 'DB_PASSWORD')) {
+                    return self::result(self::STATUS_EXPOSED, $code);
+                }
+                if ($shortBody) {
+                    return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
+                }
+
+                return self::result(self::STATUS_NOT_EXPOSED, $code);
+            }
+            if (self::debugLogMatches($body)) {
+                return self::result(self::STATUS_EXPOSED, $code);
+            }
+            if ($shortBody) {
+                return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
             }
 
             return self::result(self::STATUS_NOT_EXPOSED, $code);
         }
 
         $exposed = match ($key) {
-            self::PROBE_DEBUG_LOG => self::debugLogMatches($body),
             self::PROBE_GIT_REPOSITORY => self::gitHeadMatches($body),
             self::PROBE_UPLOADS_LISTING => self::listingMatches($body),
             default => false,
         };
         if ($exposed) {
             return self::result(self::STATUS_EXPOSED, $code);
+        }
+        if ($shortBody) {
+            return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
         }
         if ($htmlPage) {
             return $this->notExposedHtmlPage($key, $code);
@@ -1389,7 +1426,7 @@ final class ExposedFileReport
     }
 
     /**
-     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string} $answer
+     * @param array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string} $answer
      * @return array{status: string, http_code: int, reason: string, user_count: int, user_partial: bool}
      */
     private function evaluateRestUsers(array $answer): array
@@ -1405,6 +1442,10 @@ final class ExposedFileReport
 
         $body = self::stripLeadingPhpNotices($rawBody);
         if ($body === '' || ($body[0] !== '[' && $body[0] !== '{')) {
+            if (($answer['short_body'] ?? false) === true) {
+                return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_INCOMPLETE);
+            }
+
             return self::result(self::STATUS_UNVERIFIED, $code, self::REASON_NOT_JSON);
         }
         if ($body[0] === '{') {
@@ -1664,7 +1705,7 @@ final class ExposedFileReport
     }
 
     /**
-     * @return array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string}
+     * @return array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string}
      */
     private function fetch(string $url, string $userAgent, bool $fileProbe, int $limit = self::MAX_BODY_BYTES): array
     {
@@ -1722,9 +1763,13 @@ final class ExposedFileReport
         }
         $headers = $response['headers'] ?? null;
         $declaredLength = self::declaredContentLength($headers);
-        $truncated = strlen($rawBody) > $limit
-            || strlen($rawBody) === $limit
-            || ($declaredLength !== null && $declaredLength > strlen($rawBody));
+        $encoding = strtolower(trim(self::headerValue($headers, 'content-encoding')));
+        $encoded = $encoding !== '' && $encoding !== 'identity';
+        $rawLength = strlen($rawBody);
+        $cutByLimit = $rawLength > $limit || $rawLength === $limit;
+        $declaredShort = ! $encoded && $declaredLength !== null && $declaredLength > $rawLength;
+        $truncated = $cutByLimit || $declaredShort;
+        $shortBody = ! $encoded && $declaredLength !== null && $declaredLength > $rawLength && $rawLength < $limit;
         $body = substr($rawBody, 0, $limit);
         $location = self::sanitizeLocation(self::headerValue($headers, 'location'));
         $isHtml = self::isHtmlDocument($body);
@@ -1736,11 +1781,12 @@ final class ExposedFileReport
             'location' => $location,
             'is_html' => $isHtml,
             'truncated' => $truncated,
+            'short_body' => $shortBody,
             'reason' => '',
         ];
     }
 
-    /** @return array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, reason: string} */
+    /** @return array{ok: bool, status: int, body: string, location: string, is_html: bool, truncated: bool, short_body: bool, reason: string} */
     private static function failedFetch(string $reason): array
     {
         return [
@@ -1750,6 +1796,7 @@ final class ExposedFileReport
             'location' => '',
             'is_html' => false,
             'truncated' => false,
+            'short_body' => false,
             'reason' => $reason,
         ];
     }
@@ -1757,10 +1804,10 @@ final class ExposedFileReport
     private static function transportReason(string $message): string
     {
         $lower = strtolower($message);
-        if (str_contains($lower, 'timed out') || str_contains($lower, 'timeout') || str_contains($lower, 'curl error 28')) {
+        if (str_contains($lower, 'timed out') || str_contains($lower, 'timeout') || preg_match('/\bcurl error 28\b/', $lower) === 1) {
             return self::REASON_TIMEOUT;
         }
-        if (str_contains($lower, 'blocked') || str_contains($lower, 'refused') || str_contains($lower, 'loopback') || str_contains($lower, 'forbidden') || str_contains($lower, 'curl error 7')) {
+        if (str_contains($lower, 'blocked') || str_contains($lower, 'refused') || str_contains($lower, 'loopback') || str_contains($lower, 'forbidden') || preg_match('/\bcurl error 7\b/', $lower) === 1) {
             return self::REASON_BLOCKED;
         }
 
