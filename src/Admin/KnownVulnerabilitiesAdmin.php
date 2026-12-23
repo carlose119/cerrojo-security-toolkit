@@ -285,7 +285,9 @@ final class KnownVulnerabilitiesAdmin
         if (($now - $expectedStart) <= self::LATE_AFTER) {
             return self::SCHEDULE_FINE;
         }
-        $noCheck = $lastCheck === null || $lastCheck < 1;
+        $noCheck = $lastCheck === null
+            || $lastCheck < 1
+            || $lastCheck > $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS;
         $checkOlderThanBoth = ! $noCheck
             && ($now - $lastCheck) > self::OVERDUE_AFTER
             && $lastCheck < $expectedStart;
@@ -631,19 +633,30 @@ final class KnownVulnerabilitiesAdmin
                 (string) ($this->formatDate)((int) $readFailure['at']),
             )) . '</p></div>';
         }
-        $writeFailure = $this->alertPolicy->lastWriteFailure();
-        if ($writeFailure !== null) {
-            if ($writeFailure['sent'] === true) {
-                $writeMessage = \__('The last alert was sent on %s, but WordPress could not save the alerted findings. The finding stays unrecorded, so the next check will try to alert again and may repeat the same findings. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit');
-            } elseif ($writeFailure['sent'] === false) {
-                $writeMessage = \__('The check ran on %s, but WordPress could not save the alert bookkeeping and no alert was sent. The next check will try again. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit');
-            } else {
-                $writeMessage = \__('A check run on %s could not save the alert bookkeeping, and whether an alert was sent could not be determined. The next check will try again; review the site\'s mail logs or recipients before then.', 'cerrojo-security-toolkit');
+        $interrupted = $this->alertPolicy->lastInterruptedSend();
+        $lockLive = $this->report->hasLiveLock();
+        if ($interrupted !== null) {
+            if (! $lockLive) {
+                echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
+                    \__('The known-vulnerability check on %s was interrupted while sending an alert. Whether the alert was sent is unknown, so the next check may repeat it. Run Check known vulnerabilities again to confirm the result.', 'cerrojo-security-toolkit'),
+                    (string) ($this->formatDate)((int) $interrupted['at']),
+                )) . '</p></div>';
             }
-            echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
-                $writeMessage,
-                (string) ($this->formatDate)((int) $writeFailure['at']),
-            )) . '</p></div>';
+        } else {
+            $writeFailure = $this->alertPolicy->lastWriteFailure();
+            if ($writeFailure !== null) {
+                if ($writeFailure['sent'] === true) {
+                    $writeMessage = \__('The last alert was sent on %s, but WordPress could not save the alerted findings. The finding stays unrecorded, so the next check will try to alert again and may repeat the same findings. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit');
+                } elseif ($writeFailure['sent'] === false) {
+                    $writeMessage = \__('The check ran on %s, but WordPress could not save the alert bookkeeping and no alert was sent. The next check will try again. If this repeats, check that WordPress can write to the options table.', 'cerrojo-security-toolkit');
+                } else {
+                    $writeMessage = \__('A check run on %s could not save the alert bookkeeping, and whether an alert was sent could not be determined. The next check will try again; review the site\'s mail logs or recipients before then.', 'cerrojo-security-toolkit');
+                }
+                echo '<div class="notice notice-error bastion-notice"><p>' . \esc_html(\sprintf(
+                    $writeMessage,
+                    (string) ($this->formatDate)((int) $writeFailure['at']),
+                )) . '</p></div>';
+            }
         }
         if ($state['enabled']) {
             $this->renderScheduleAndLatencyWarnings($snapshot);
@@ -721,6 +734,9 @@ final class KnownVulnerabilitiesAdmin
             return;
         }
         if ($state === self::SCHEDULE_NOT_FINISHED && $next !== false) {
+            if ($this->report->hasLiveLock()) {
+                return;
+            }
             $expected = self::expectedStart($next, $now);
             echo '<div class="notice notice-warning inline bastion-notice"><p>' . \esc_html(\sprintf(
                 \__('The daily known-vulnerability check is enabled, but an expected daily run started but did not finish: it was expected to start on %1$s, more than one hour ago. Check PHP time and memory limits and the PHP error log, run a manual check now, or run the scheduled hook %2$s with a real cron, for example with "wp cron event run %2$s".', 'cerrojo-security-toolkit'),

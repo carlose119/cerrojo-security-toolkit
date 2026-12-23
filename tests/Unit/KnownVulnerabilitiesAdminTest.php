@@ -761,6 +761,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 'quiet site recent check after expected start' => [true, $now + 12 * 3600, $now - 11 * 3600, 'fine'],
                 'future check exactly 36 hours old is not older' => [true, $now + 12 * 3600, $now - 36 * 3600, 'fine'],
                 'future check 36 hours and one second old' => [true, $now + 12 * 3600, $now - 36 * 3600 - 1, 'not_finished'],
+                'check beyond clock skew in the future is no check' => [true, $now - 61 * 60, $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS + 1, 'not_started'],
+                'check within clock skew in the future is still a check' => [true, $now - 61 * 60, $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS, 'fine'],
             ];
             foreach ($cases as $label => [$enabled, $next, $last, $expected]) {
                 self::assertSame($expected, KnownVulnerabilitiesAdmin::scheduleState($enabled, $next, $last, $now), $label);
@@ -961,16 +963,17 @@ namespace BastionSecurityWP\Tests\Unit {
             $unsent['admin']->handle($this->payload('check'));
             self::assertStringContainsString('=alert_not_saved#bastion-known-vulnerabilities', $unsent['redirects'][0], 'The evaluation says no alert was sent even if no failure marker could be stored.');
 
-            $unknown = $this->admin(alertConfig: $enabled, configReadFails: true, resultWriteFails: true);
-            $unknown['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
-            $unknown['admin']->handle($this->payload('check'));
-            self::assertStringContainsString('=alert_bookkeeping_unknown#bastion-known-vulnerabilities', $unknown['redirects'][0], 'When the evaluation cannot tell, the notice uses neutral wording.');
+            $unreadable = $this->admin(alertConfig: $enabled, configReadFails: true, resultWriteFails: true);
+            $unreadable['control']->http = static fn (): array => ['response' => ['code' => 200], 'body' => (string) json_encode($fixture)];
+            $unreadable['admin']->handle($this->payload('check'));
+            self::assertStringContainsString('=alert_not_saved#bastion-known-vulnerabilities', $unreadable['redirects'][0], 'Settings that could not be read mean no alert was sent even when recording the failure fails.');
+            self::assertStringNotContainsString('alert_bookkeeping_unknown', $unreadable['redirects'][0]);
             ob_start();
-            $unknown['admin']->renderToolSection('alert_bookkeeping_unknown');
-            $unknownNotice = html_entity_decode((string) ob_get_clean());
-            self::assertStringContainsString('whether an alert was sent could not be determined', $unknownNotice);
-            self::assertStringNotContainsString('The alert was sent', $unknownNotice);
-            self::assertStringNotContainsString('no alert was sent', $unknownNotice);
+            $unreadable['admin']->renderToolSection('alert_not_saved');
+            $unreadableNotice = html_entity_decode((string) ob_get_clean());
+            self::assertStringContainsString('could not save the alert bookkeeping and no alert was sent', $unreadableNotice);
+            self::assertStringNotContainsString('whether an alert was sent could not be determined', $unreadableNotice);
+            self::assertStringNotContainsString('The alert was sent', $unreadableNotice);
         }
 
         /**
