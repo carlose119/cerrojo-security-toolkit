@@ -45,6 +45,7 @@ final class OnboardingAdmin
         'critical_settings_alerts',
         'plugin_activity_alerts',
         'file_integrity_alerts',
+        'known_vulnerability_alerts',
         'webhook_channels',
     ];
 
@@ -209,7 +210,7 @@ final class OnboardingAdmin
         echo '<div class="bastion-card-header"><span class="bastion-icon-chip" aria-hidden="true"><span class="dashicons dashicons-admin-generic"></span></span><h2>' . \esc_html__('Quick setup', 'cerrojo-security-toolkit') . '</h2></div>';
         $this->renderNotice($notice);
         echo '<p class="bastion-card-subtitle">' . \esc_html__('Diagnostics come first: review the Cerrojo diagnostics below before changing anything, and only turn on a control you understand.', 'cerrojo-security-toolkit') . '</p>';
-        echo '<p class="bastion-card-subtitle">' . \esc_html__('The suggested safe configuration only turns on reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Each one can be turned off again from its own panel or with the global rollback. Alert delivery tools, webhook channels, REST route blocking and the file change tripwire are left to the administrator: they need recipients, endpoints or rules only you can decide.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="bastion-card-subtitle">' . \esc_html__('The suggested safe configuration only turns on reversible controls: the WordPress file editor lock, Login Protection, XML-RPC Pingback Protection and the HTTP security header baseline. Each one can be turned off again from its own panel or with the global rollback. Alert delivery tools, webhook channels, REST route blocking, the file change tripwire and the known-vulnerability daily check are left to the administrator: they need recipients, endpoints or rules only you can decide.', 'cerrojo-security-toolkit') . '</p>';
         echo '</div>';
 
         $this->renderSuggestedList();
@@ -254,7 +255,7 @@ final class OnboardingAdmin
     {
         echo '<div class="bastion-card bastion-form-card bastion-onboarding-rollback">';
         echo '<h3>' . \esc_html__('Roll back all Cerrojo controls', 'cerrojo-security-toolkit') . '</h3>';
-        echo '<p class="description">' . \esc_html__('Rollback disables every Cerrojo control on this site: the file editor lock, Login Protection, XML-RPC Pingback Protection, the security headers baseline and every optional header group, REST route blocks, the alert delivery tools, the file change tripwire and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept, and no option is deleted. It never touches WordPress core, other files or other plugins.', 'cerrojo-security-toolkit') . '</p>';
+        echo '<p class="description">' . \esc_html__('Rollback disables every Cerrojo control on this site: the file editor lock, Login Protection, XML-RPC Pingback Protection, the security headers baseline and every optional header group, REST route blocks, the alert delivery tools, the file change tripwire, the known-vulnerability daily check and its scheduled event, and webhook channels. Recipients, watched surfaces, baselines, stored results and metrics are kept, and no option is deleted. It never touches WordPress core, other files or other plugins.', 'cerrojo-security-toolkit') . '</p>';
         echo '<form class="bastion-form-row" method="post" action="' . \esc_url($action) . '">';
         $this->hiddenFields('rollback');
         echo '<label class="bastion-checkbox"><input type="checkbox" name="acknowledgement" value="1"> ' . \esc_html__('I understand that rolling back disables every Cerrojo control on this site, including controls I enabled myself, while recipients, baselines and stored results are kept.', 'cerrojo-security-toolkit') . '</label>';
@@ -378,6 +379,7 @@ final class OnboardingAdmin
             'critical_settings_alerts' => \__('URL Change Alerts', 'cerrojo-security-toolkit'),
             'plugin_activity_alerts' => \__('Plugin activity email alerts', 'cerrojo-security-toolkit'),
             'file_integrity_alerts' => \__('File change tripwire', 'cerrojo-security-toolkit'),
+            'known_vulnerability_alerts' => \__('Known vulnerability alerts', 'cerrojo-security-toolkit'),
             'webhook_channels' => \__('Webhook channels', 'cerrojo-security-toolkit'),
             default => null,
         };

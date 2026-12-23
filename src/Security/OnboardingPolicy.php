@@ -22,9 +22,10 @@ use Throwable;
  *
  * Apply only enables suggested controls that are still off and never calls any
  * API outside the suggested set. Rollback disables every control this plugin
- * owns through each policy's existing public method, preserving recipients,
- * watched surfaces, baselines, last results and metrics: it never deletes an
- * option and never touches WordPress core, other files or other plugins.
+ * owns, including the opt-in known-vulnerability daily alerts and their
+ * scheduled event, through each policy's existing public method, preserving
+ * recipients, watched surfaces, baselines, last results and metrics: it never
+ * deletes an option and never touches WordPress core, other files or other plugins.
  * Every dependency is a factory closure so the policies are built only when
  * their WordPress functions exist and nothing is written at construction.
  */
@@ -77,6 +78,12 @@ final class OnboardingPolicy
     /** @var Closure(): ?WebhookChannelsPolicy */
     private Closure $webhookChannels;
 
+    /** @var Closure(): ?KnownVulnerabilityAlertPolicy */
+    private Closure $knownVulnerabilityAlerts;
+
+    /** @var Closure(string): mixed */
+    private Closure $cronClear;
+
     /**
      * Each argument is a factory closure returning the policy instance to use,
      * or null when the WordPress option functions it depends on are absent.
@@ -95,6 +102,8 @@ final class OnboardingPolicy
         ?callable $pluginActivityAlerts = null,
         ?callable $fileIntegrityAlerts = null,
         ?callable $webhookChannels = null,
+        ?callable $knownVulnerabilityAlerts = null,
+        ?callable $cronClear = null,
     ) {
         $this->fileEditor = Closure::fromCallable($fileEditor ?? static fn (): ?FileEditorPolicy => self::wordpressOptionFunctionsAvailable() ? new FileEditorPolicy() : null);
         $this->loginProtection = Closure::fromCallable($loginProtection ?? static fn (): ?LoginProtectionPolicy => self::wordpressOptionFunctionsAvailable() ? new LoginProtectionPolicy() : null);
@@ -106,6 +115,8 @@ final class OnboardingPolicy
         $this->pluginActivityAlerts = Closure::fromCallable($pluginActivityAlerts ?? static fn (): ?PluginActivityAlertPolicy => self::wordpressOptionFunctionsAvailable() ? new PluginActivityAlertPolicy() : null);
         $this->fileIntegrityAlerts = Closure::fromCallable($fileIntegrityAlerts ?? static fn (): ?FileIntegrityAlertPolicy => self::wordpressOptionFunctionsAvailable() ? new FileIntegrityAlertPolicy(baseline: new FileIntegrityBaseline()) : null);
         $this->webhookChannels = Closure::fromCallable($webhookChannels ?? static fn (): ?WebhookChannelsPolicy => self::wordpressOptionFunctionsAvailable() ? new WebhookChannelsPolicy() : null);
+        $this->knownVulnerabilityAlerts = Closure::fromCallable($knownVulnerabilityAlerts ?? static fn (): ?KnownVulnerabilityAlertPolicy => self::wordpressOptionFunctionsAvailable() ? new KnownVulnerabilityAlertPolicy() : null);
+        $this->cronClear = Closure::fromCallable($cronClear ?? static fn (string $hook): mixed => \function_exists('wp_clear_scheduled_hook') ? \wp_clear_scheduled_hook($hook) : false);
     }
 
     /**
@@ -203,6 +214,7 @@ final class OnboardingPolicy
             'critical_settings_alerts' => self::attempt(fn (): string => $this->disableRecipientAlert($this->policyOrNull($this->criticalSettingsAlerts, CriticalSettingsAlertPolicy::class))),
             'plugin_activity_alerts' => self::attempt(fn (): string => $this->disableRecipientAlert($this->policyOrNull($this->pluginActivityAlerts, PluginActivityAlertPolicy::class))),
             'file_integrity_alerts' => self::attempt(fn (): string => $this->disableRecipientAlert($this->policyOrNull($this->fileIntegrityAlerts, FileIntegrityAlertPolicy::class))),
+            'known_vulnerability_alerts' => self::attempt(fn (): string => $this->disableKnownVulnerabilityAlerts()),
             'webhook_channels' => self::attempt(fn (): string => $this->disableWebhooks()),
         ];
 
@@ -327,7 +339,7 @@ final class OnboardingPolicy
      * passing the recipients currently configured so the saved recipient list
      * is never erased.
      */
-    private function disableRecipientAlert(AdministratorAccountAlertPolicy|CriticalSettingsAlertPolicy|PluginActivityAlertPolicy|FileIntegrityAlertPolicy|null $policy): string
+    private function disableRecipientAlert(AdministratorAccountAlertPolicy|CriticalSettingsAlertPolicy|PluginActivityAlertPolicy|FileIntegrityAlertPolicy|KnownVulnerabilityAlertPolicy|null $policy): string
     {
         if ($policy === null) {
             return 'unavailable';
@@ -343,6 +355,29 @@ final class OnboardingPolicy
         }
 
         return $policy->setConfiguration(false, implode(',', $lines));
+    }
+
+    /**
+     * Disable known-vulnerability alerts preserving recipients and clear the
+     * daily scheduled event.
+     */
+    private function disableKnownVulnerabilityAlerts(): string
+    {
+        $policy = $this->policyOrNull($this->knownVulnerabilityAlerts, KnownVulnerabilityAlertPolicy::class);
+        if ($policy === null) {
+            return 'unavailable';
+        }
+
+        $code = $this->disableRecipientAlert($policy);
+        if (in_array($code, ['disabled', 'unchanged'], true)) {
+            try {
+                ($this->cronClear)(KnownVulnerabilityAlertPolicy::CRON_HOOK);
+            } catch (Throwable) {
+                // An unavailable cron API cannot block disabling the setting.
+            }
+        }
+
+        return $code;
     }
 
     /**

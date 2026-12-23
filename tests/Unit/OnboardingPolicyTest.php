@@ -10,6 +10,7 @@ use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\OnboardingPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
@@ -47,6 +48,7 @@ final class OnboardingPolicyTest extends TestCase
         'critical_settings_alerts',
         'plugin_activity_alerts',
         'file_integrity_alerts',
+        'known_vulnerability_alerts',
         'webhook_channels',
     ];
 
@@ -67,6 +69,9 @@ final class OnboardingPolicyTest extends TestCase
 
     /** @var array<string, mixed> */
     private array $flags = [];
+
+    /** @var list<string> */
+    private array $cronCleared = [];
 
     public function testSuggestedReturnsExactlyTheFourReversibleControlsWithTheirCurrentStates(): void
     {
@@ -279,9 +284,11 @@ final class OnboardingPolicyTest extends TestCase
             'critical_settings_alerts' => 'updated',
             'plugin_activity_alerts' => 'disabled',
             'file_integrity_alerts' => 'disabled',
+            'known_vulnerability_alerts' => 'disabled',
             'webhook_channels' => 'updated',
         ], $result['results']);
-        self::assertSame(11, $result['changed']);
+        self::assertSame(12, $result['changed']);
+        self::assertContains(KnownVulnerabilityAlertPolicy::CRON_HOOK, $this->cronCleared);
         self::assertSame(0, $result['unchanged']);
         self::assertSame(0, $result['failed']);
 
@@ -314,6 +321,11 @@ final class OnboardingPolicyTest extends TestCase
             ['schema' => 1, 'enabled' => false, 'recipients' => ['tripwire@example.com'], 'known' => []],
             $this->store[FileIntegrityAlertPolicy::OPTION_NAME],
             'Tripwire recipients and known findings are preserved.',
+        );
+        self::assertSame(
+            ['schema' => 1, 'enabled' => false, 'recipients' => ['vulns@example.com'], 'alerted' => ['plugin:demo|uuid-demo'], 'overflow' => 0],
+            $this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME],
+            'Known-vulnerability alert recipients and alerted set are preserved.',
         );
         self::assertSame(
             ['plugins', 'themes'],
@@ -359,7 +371,7 @@ final class OnboardingPolicyTest extends TestCase
 
         self::assertSame(self::ROLLBACK_KEYS, array_keys($result['results']));
         self::assertSame(0, $result['changed']);
-        self::assertSame(11, $result['unchanged']);
+        self::assertSame(12, $result['unchanged']);
         self::assertSame(0, $result['failed']);
         self::assertSame([
             'file_editor_lock' => 'unchanged',
@@ -372,6 +384,7 @@ final class OnboardingPolicyTest extends TestCase
             'critical_settings_alerts' => 'unchanged',
             'plugin_activity_alerts' => 'unchanged',
             'file_integrity_alerts' => 'unchanged',
+            'known_vulnerability_alerts' => 'unchanged',
             'webhook_channels' => 'unchanged',
         ], $result['results']);
         self::assertSame($before, $this->store, 'A rollback of an already-off site writes nothing.');
@@ -395,8 +408,9 @@ final class OnboardingPolicyTest extends TestCase
         self::assertSame('write_failed', $result['results']['rest_route_controls']);
         self::assertSame('unavailable', $result['results']['webhook_channels'], 'A throwing factory is caught per item.');
         self::assertSame(4, $result['failed']);
-        self::assertSame(7, $result['changed']);
+        self::assertSame(8, $result['changed']);
         self::assertSame(0, $result['unchanged']);
+        self::assertFalse($this->store[KnownVulnerabilityAlertPolicy::OPTION_NAME]['enabled']);
 
         self::assertFalse($this->store[XmlRpcPingbackPolicy::OPTION_NAME], 'Later controls still run after an earlier throw.');
         self::assertFalse($this->store[SecurityHeadersPolicy::OPTION_NAME]);
@@ -449,7 +463,7 @@ final class OnboardingPolicyTest extends TestCase
         $rollback = $policy->rollbackAll();
         self::assertSame(0, $rollback['changed']);
         self::assertSame(0, $rollback['unchanged']);
-        self::assertSame(11, $rollback['failed']);
+        self::assertSame(12, $rollback['failed']);
         self::assertSame(array_fill_keys(self::ROLLBACK_KEYS, 'unavailable'), $rollback['results']);
     }
 
@@ -472,12 +486,14 @@ final class OnboardingPolicyTest extends TestCase
             FileIntegrityAlertPolicy::OPTION_NAME => null,
             FileIntegrityScanner::SURFACES_OPTION_NAME => ['plugins'],
             WebhookChannelsPolicy::OPTION_NAME => null,
+            KnownVulnerabilityAlertPolicy::OPTION_NAME => null,
         ];
         $this->reads = [];
         $this->writes = [];
         $this->written = [];
         $this->factoryCalls = [];
         $this->flags = $flags;
+        $this->cronCleared = [];
 
         $guard = function (string $key, Closure $factory) use ($flags): Closure {
             return function () use ($key, $factory, $flags): mixed {
@@ -549,6 +565,16 @@ final class OnboardingPolicyTest extends TestCase
                 readOption: fn (): mixed => $this->recordRead(WebhookChannelsPolicy::OPTION_NAME),
                 writeOption: fn (array $value): bool => $this->recordWrite(WebhookChannelsPolicy::OPTION_NAME, $value),
             )),
+            knownVulnerabilityAlerts: $guard('known', fn (): KnownVulnerabilityAlertPolicy => new KnownVulnerabilityAlertPolicy(
+                readOption: fn (): mixed => $this->recordRead(KnownVulnerabilityAlertPolicy::OPTION_NAME),
+                writeOption: fn (array $value): bool => $this->recordWrite(KnownVulnerabilityAlertPolicy::OPTION_NAME, $value),
+                validateEmail: static fn (string $email): bool => str_contains($email, '@'),
+            )),
+            cronClear: function (string $hook): bool {
+                $this->cronCleared[] = $hook;
+
+                return true;
+            },
         );
     }
 
@@ -570,6 +596,7 @@ final class OnboardingPolicyTest extends TestCase
             PluginActivityAlertPolicy::OPTION_NAME => ['enabled' => true, 'recipients' => ['plugins@example.com']],
             FileIntegrityAlertPolicy::OPTION_NAME => ['schema' => 1, 'enabled' => true, 'recipients' => ['tripwire@example.com'], 'known' => []],
             FileIntegrityScanner::SURFACES_OPTION_NAME => ['plugins', 'themes'],
+            KnownVulnerabilityAlertPolicy::OPTION_NAME => ['schema' => 1, 'enabled' => true, 'recipients' => ['vulns@example.com'], 'alerted' => ['plugin:demo|uuid-demo'], 'overflow' => 0],
             WebhookChannelsPolicy::OPTION_NAME => [
                 'schema' => 1,
                 'enabled' => true,

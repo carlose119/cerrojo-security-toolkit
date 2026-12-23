@@ -284,24 +284,59 @@ namespace BastionSecurityWP\Tests\Unit {
             $decoded = html_entity_decode((string) ob_get_clean());
 
             self::assertStringContainsString(
-                'official WordPress.org checksum manifest for the exact version and locale',
+                "official WordPress.org checksum manifest for the exact WordPress version and the installed core package's locale",
                 $decoded,
-                'The panel states which files are compared.'
+                'The panel states which manifest locale is used.'
             );
             self::assertStringContainsString(
-                'files that are not in the manifest are not reported',
+                "never from the site's interface locale",
+                $decoded,
+                'The panel states that the interface locale does not select the manifest.'
+            );
+            self::assertStringContainsString(
+                'Files that are not in the manifest are not reported',
                 $decoded,
                 'The panel states that unlisted files are outside the comparison.'
             );
             self::assertStringContainsString(
-                'A full pass covers the manifest over several runs',
+                'requests the en_US manifest once',
                 $decoded,
-                'The panel states that coverage completes across runs.'
+                'The panel states the English fallback.'
             );
             self::assertStringContainsString(
-                'each run hashes a bounded slice',
+                'wp-includes/version.php is not compared and is reported as skipped (not verified), never as changed or a match',
                 $decoded,
-                'The panel states why the pass takes several runs.'
+                'The panel states that version.php is unverified on the fallback.'
+            );
+            self::assertStringContainsString(
+                'Entries under wp-content/ are not compared, counted in the total or reported by this check',
+                $decoded,
+                'The panel states that wp-content is outside this check.'
+            );
+            self::assertStringContainsString(
+                'the file change tripwire watches their executable files instead',
+                $decoded,
+                'The panel points to the tripwire for wp-content executable files.'
+            );
+            self::assertStringContainsString(
+                'one click repeats steps of about 3 seconds until the pass completes',
+                $decoded,
+                'The panel states the JavaScript one-click flow.'
+            );
+            self::assertStringContainsString(
+                'Stop ends after the current step and keeps the progress',
+                $decoded,
+                'The panel states what the Stop button does.'
+            );
+            self::assertStringContainsString(
+                'the same form submits one budgeted request of about 20 seconds',
+                $decoded,
+                'The panel states the no-JavaScript budget.'
+            );
+            self::assertStringNotContainsString(
+                'A full pass covers the manifest over several runs',
+                $decoded,
+                'The panel drops the old claim that one run is one slice.'
             );
             self::assertStringContainsString(
                 'fetches the manifest from api.wordpress.org',
@@ -330,6 +365,35 @@ namespace BastionSecurityWP\Tests\Unit {
                 $decoded,
                 'The panel states that an unverifiable or skipped file is never a match.'
             );
+            self::assertStringContainsString(
+                'so is wp-includes/version.php on the en_US fallback',
+                $decoded,
+                'The skipped wording covers both the size bound and the fallback version.php.'
+            );
+        }
+
+        public function testTheNotServedMessageDescribesTheMissingVersionManifestWithoutBlamingTheSiteLocale(): void
+        {
+            $h = $this->admin(stored: [
+                'locale' => 'es_ES',
+                'status' => CoreChecksumVerifier::STATUS_MANIFEST_NOT_SERVED,
+            ]);
+
+            ob_start();
+            $h['admin']->renderToolSection('manifest_not_served');
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened on this run and the previous progress and findings are untouched.',
+                $decoded,
+                'The stored not-served status names the missing version manifest, including the en_US fallback.'
+            );
+            self::assertStringContainsString(
+                'WordPress.org does not publish a usable checksum manifest for this WordPress version (including the en_US manifest), so no comparison happened. The previous progress and findings are untouched.',
+                $decoded,
+                'The redirect notice states the same honest cause.'
+            );
+            self::assertStringNotContainsString('for this exact version and locale', $decoded);
         }
 
         public function testRenderingWithNoStoredStateSaysSoInsteadOfShowingACleanSite(): void
@@ -369,6 +433,9 @@ namespace BastionSecurityWP\Tests\Unit {
             );
             $h['control']->size = static fn (string $path): int|false => 100;
             $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+            $h['control']->afterWrite = static function () use (&$h): void {
+                $h['control']->now += 25;
+            };
 
             $h['admin']->handle($this->payload('verify'));
             self::assertStringContainsString('&' . CoreIntegrityAdmin::NOTICE_QUERY . '=verified#', (string) $h['redirects'][0]);
@@ -466,6 +533,238 @@ namespace BastionSecurityWP\Tests\Unit {
             );
         }
 
+        public function testTheAjaxStepIsPostOnlyCapabilityGatedAndUsesItsOwnNonceWithoutChangingAnything(): void
+        {
+            self::assertSame('bastion_security_wp_core_integrity_step', CoreIntegrityAdmin::AJAX_ACTION);
+            self::assertNotSame(
+                CoreIntegrityAdmin::nonceAction('verify'),
+                CoreIntegrityAdmin::ajaxNonceAction(),
+                'The AJAX action has its own nonce action, different from the form command nonce.'
+            );
+            self::assertSame('bastion_security_wp_core_integrity:core_integrity:step', CoreIntegrityAdmin::ajaxNonceAction());
+            self::assertSame(3, CoreIntegrityAdmin::AJAX_BUDGET_SECONDS);
+            self::assertSame(20, CoreIntegrityAdmin::FORM_BUDGET_SECONDS);
+
+            $cases = [
+                'get request' => [$this->admin(method: 'GET'), $this->ajaxPayload(), 405, 'invalid_request'],
+                'missing capability' => [$this->admin(authorized: false), $this->ajaxPayload(), 403, 'forbidden'],
+                'wrong nonce' => [$this->admin(nonceValid: false), $this->ajaxPayload(), 403, 'invalid_nonce'],
+            ];
+
+            foreach ($cases as $label => [$h, $payload, $expectedStatus, $expectedCode]) {
+                $h['admin']->handleAjax($payload);
+
+                self::assertCount(1, $h['responses'], $label . ' answers once.');
+                self::assertSame($expectedStatus, $h['responses'][0]['status'], $label . ' answers 4xx.');
+                self::assertSame($expectedCode, $h['responses'][0]['payload']['status'] ?? null, $label . ' names its refusal.');
+                self::assertSame(
+                    ['status', 'cursor', 'total', 'pass_complete', 'changed', 'missing', 'unreadable', 'skipped'],
+                    array_keys($h['responses'][0]['payload']),
+                    $label . ' carries only the documented minimal shape.'
+                );
+                self::assertSame(0, $h['calls']['http'], $label . ' fetches no manifest.');
+                self::assertSame(0, $h['calls']['exists'], $label . ' probes no file.');
+                self::assertSame([], $h['writes'], $label . ' writes no state.');
+                self::assertSame([], $this->store, $label . ' changes nothing.');
+                self::assertSame(1, $h['terminations']);
+            }
+
+            $nonceAdmin = $this->admin();
+            $nonceAdmin['admin']->handleAjax($this->ajaxPayload());
+            self::assertSame([CoreIntegrityAdmin::ajaxNonceAction()], $nonceAdmin['nonceActions'], 'Only the AJAX nonce action is verified.');
+        }
+
+        public function testTheAjaxStepRunsABudgetedPassAndAnswersOnlyTheDocumentedFields(): void
+        {
+            $entries = [];
+            for ($i = 0; $i < 500; ++$i) {
+                $entries[sprintf('wp-includes/file-%03d.php', $i)] = self::MD5_A;
+            }
+
+            $h = $this->admin();
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(
+                ['wp-includes/file-005.php' => self::MD5_B] + $entries
+            );
+            $h['control']->size = static fn (string $path): int|false => 100;
+            $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+            $h['control']->afterWrite = static function () use (&$h): void {
+                $h['control']->now += 4;
+            };
+
+            $h['admin']->handleAjax($this->ajaxPayload());
+
+            self::assertCount(1, $h['responses']);
+            self::assertSame(200, $h['responses'][0]['status']);
+            $payload = $h['responses'][0]['payload'];
+            self::assertSame(['status', 'cursor', 'total', 'pass_complete', 'changed', 'missing', 'unreadable', 'skipped'], array_keys($payload));
+            self::assertSame(CoreChecksumVerifier::STATUS_CHECKED, $payload['status']);
+            self::assertSame(150, $payload['cursor'], 'The AJAX request runs with its 3 s budget, checking between slices.');
+            self::assertSame(500, $payload['total']);
+            self::assertFalse($payload['pass_complete']);
+            self::assertSame(1, $payload['changed']);
+            self::assertSame(0, $payload['missing']);
+            self::assertSame(0, $payload['unreadable']);
+            self::assertSame(0, $payload['skipped']);
+            self::assertCount(1, $h['writes'], 'The AJAX run persists its first slice before the budget stops it.');
+            self::assertSame(1, $h['calls']['http'], 'The AJAX request downloads the manifest once for its slices.');
+            $encoded = (string) json_encode($payload);
+            self::assertStringNotContainsString('wp-includes/', $encoded, 'No path is exposed in the JSON answer.');
+            self::assertStringNotContainsString(self::MD5_A, $encoded, 'No hash is exposed in the JSON answer.');
+            self::assertStringNotContainsString(self::MD5_B, $encoded, 'No hash is exposed in the JSON answer.');
+            self::assertStringNotContainsString('error', strtolower($encoded), 'No raw error is exposed in the JSON answer.');
+
+            $complete = $this->admin();
+            $complete['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse([
+                'wp-admin/a.php' => self::MD5_A,
+                'wp-admin/b.php' => self::MD5_A,
+            ]);
+            $complete['control']->size = static fn (string $path): int|false => 10;
+            $complete['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+
+            $complete['admin']->handleAjax($this->ajaxPayload());
+            $final = $complete['responses'][0]['payload'];
+            self::assertSame(200, $complete['responses'][0]['status']);
+            self::assertTrue($final['pass_complete']);
+            self::assertSame(2, $final['cursor']);
+            self::assertSame(2, $final['total']);
+        }
+
+        public function testTheAjaxStepAnswersBusyAndManifestFailuresWithTheMinimalShape(): void
+        {
+            $busy = $this->admin(locked: true, locked_at: 1_700_000_000);
+            $busy['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse(['wp-includes/version.php' => self::MD5_A]);
+
+            $busy['admin']->handleAjax($this->ajaxPayload());
+
+            self::assertSame(200, $busy['responses'][0]['status']);
+            self::assertSame(CoreChecksumVerifier::STATUS_BUSY, $busy['responses'][0]['payload']['status']);
+            self::assertSame(['status', 'cursor', 'total', 'pass_complete', 'changed', 'missing', 'unreadable', 'skipped'], array_keys($busy['responses'][0]['payload']));
+            self::assertSame(0, $busy['calls']['http']);
+            self::assertSame([], $busy['writes']);
+
+            foreach ([
+                'unavailable' => [static fn (string $url, array $args): mixed => null, CoreChecksumVerifier::STATUS_MANIFEST_UNAVAILABLE],
+                'invalid' => [static fn (string $url, array $args): mixed => ['response' => ['code' => 200], 'body' => 'not json'], CoreChecksumVerifier::STATUS_MANIFEST_INVALID],
+            ] as $label => [$http, $expectedStatus]) {
+                $h = $this->admin();
+                $h['control']->http = $http;
+
+                $h['admin']->handleAjax($this->ajaxPayload());
+
+                self::assertSame(200, $h['responses'][0]['status'], $label . ' answers a run outcome with 200.');
+                self::assertSame($expectedStatus, $h['responses'][0]['payload']['status']);
+                self::assertSame(['status', 'cursor', 'total', 'pass_complete', 'changed', 'missing', 'unreadable', 'skipped'], array_keys($h['responses'][0]['payload']));
+                self::assertFalse($h['responses'][0]['payload']['pass_complete']);
+                self::assertStringNotContainsString('error', strtolower((string) json_encode($h['responses'][0]['payload'])));
+            }
+        }
+
+        public function testTheNoJavaScriptPostFormUsesATwentySecondBudgetAndSaysHowFarAPartialPassGot(): void
+        {
+            $entries = [];
+            for ($i = 0; $i < 400; ++$i) {
+                $entries[sprintf('wp-includes/file-%03d.php', $i)] = self::MD5_A;
+            }
+
+            $h = $this->admin();
+            $h['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse($entries);
+            $h['control']->size = static fn (string $path): int|false => 100;
+            $h['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+            $h['control']->afterWrite = static function () use (&$h): void {
+                $h['control']->now += 10;
+            };
+
+            $h['admin']->handle($this->payload('verify'));
+
+            self::assertStringContainsString('&' . CoreIntegrityAdmin::NOTICE_QUERY . '=verified#', $h['redirects'][0]);
+            self::assertSame(2, count($h['writes']), 'The form POST runs a 20 s budget, completing two slices before its time is spent.');
+            self::assertSame(1, $h['calls']['http'], 'The form POST downloads the manifest once for its slices.');
+            self::assertSame(300, $this->store[CoreChecksumVerifier::STATE_OPTION_NAME]['cursor']);
+            self::assertSame(400, $this->store[CoreChecksumVerifier::STATE_OPTION_NAME]['total']);
+            self::assertFalse($this->store[CoreChecksumVerifier::STATE_OPTION_NAME]['pass_complete']);
+
+            ob_start();
+            $h['admin']->renderToolSection('verified');
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('stopped at 300 of 400 manifest entries', $decoded, 'The notice says how far the partial pass got.');
+            self::assertStringContainsString('Another click continues the pass', $decoded, 'The notice says another click continues.');
+            self::assertStringContainsString('<div class="notice notice-warning bastion-notice"><p>', $decoded, 'An unfinished pass uses warning styling, never success styling.');
+            self::assertStringNotContainsString('<div class="notice notice-success bastion-notice"><p>', $decoded);
+
+            $complete = $this->admin();
+            $complete['control']->http = static fn (string $url, array $args): mixed => self::manifestResponse([
+                'wp-admin/a.php' => self::MD5_A,
+                'wp-admin/b.php' => self::MD5_A,
+            ]);
+            $complete['control']->size = static fn (string $path): int|false => 10;
+            $complete['control']->md5 = static fn (string $path): string|false => self::MD5_A;
+            $complete['admin']->handle($this->payload('verify'));
+
+            ob_start();
+            $complete['admin']->renderToolSection('verified');
+            $completeDecoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString('The verification pass completed', $completeDecoded, 'A completed pass says so in the notice.');
+            self::assertStringNotContainsString('Another click continues', $completeDecoded);
+            self::assertStringContainsString('<div class="notice notice-success bastion-notice"><p>', $completeDecoded, 'A completed pass keeps success styling.');
+        }
+
+        public function testTheCheckedStatusMessageDoesNotClaimTheRunComparedOnlyOneSlice(): void
+        {
+            $h = $this->admin(stored: ['status' => CoreChecksumVerifier::STATUS_CHECKED]);
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $decoded = html_entity_decode((string) ob_get_clean());
+
+            self::assertStringContainsString(
+                'The run compared the manifest with the files installed under the WordPress core directory.',
+                $decoded,
+                'The checked status describes the run without claiming it compared only a single slice.'
+            );
+            self::assertStringNotContainsString('compared a slice of the manifest', $decoded);
+        }
+
+        public function testTheScriptDataExposesTranslatedStringsAndTheAjaxConfiguration(): void
+        {
+            $h = $this->admin(stored: [
+                'cursor' => 150,
+                'total' => 200,
+                'pass_complete' => false,
+                'changed' => ['total' => 1, 'items' => []],
+                'missing' => ['total' => 2, 'items' => []],
+                'unreadable' => ['total' => 3, 'items' => []],
+                'skipped' => ['total' => 4, 'items' => []],
+            ]);
+
+            $data = $h['admin']->scriptData();
+
+            self::assertSame('https://example.test/wp-admin/admin-ajax.php', $data['ajaxUrl']);
+            self::assertSame(CoreIntegrityAdmin::AJAX_ACTION, $data['action']);
+            self::assertSame('ajax-nonce', $data['nonce']);
+            self::assertSame([CoreIntegrityAdmin::ajaxNonceAction()], $h['noncesCreated']);
+            self::assertSame(5, $data['maxRetries']);
+            self::assertGreaterThan(0, $data['retryDelayMs']);
+            self::assertSame(
+                ['cursor' => 150, 'total' => 200, 'passComplete' => false, 'changed' => 1, 'missing' => 2, 'unreadable' => 3, 'skipped' => 4],
+                $data['initial']
+            );
+            foreach (['progress', 'findings', 'statusRunning', 'statusRetrying', 'statusStopping', 'statusStopped', 'stop', 'manifestUnavailable', 'manifestInvalid', 'manifestNotServed', 'sessionExpired', 'permissionDenied', 'invalidResponse', 'noProgress', 'retriesExhausted', 'serverFailed'] as $key) {
+                self::assertIsString($data['strings'][$key] ?? null, 'The script receives the translated string ' . $key);
+                self::assertNotSame('', $data['strings'][$key], 'The script string ' . $key . ' is not empty.');
+            }
+
+            ob_start();
+            $h['admin']->renderToolSection();
+            $html = (string) ob_get_clean();
+
+            self::assertStringContainsString('data-bastion-core-integrity-form', $html, 'The form carries the hook the script attaches to.');
+            self::assertStringNotContainsString('<progress', $html, 'The server renders no progress markup; the script creates it.');
+            self::assertStringNotContainsString('<script', $html, 'The server renders no inline script.');
+            self::assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=/i', $html, 'No inline event handler is rendered.');
+        }
+
         /**
          * @param array<string, mixed> $stored
          * @return array<string, mixed>
@@ -496,9 +795,11 @@ namespace BastionSecurityWP\Tests\Unit {
                 'size' => static fn (string $path): int|false => 100,
                 'md5' => static fn (string $path): string|false => self::MD5_A,
                 'now' => 1_700_000_000,
+                'afterWrite' => null,
             ];
             $calls = ['http' => 0, 'exists' => 0, 'md5' => 0];
-            $ui = ['redirects' => [], 'nonceActions' => [], 'terminations' => 0];
+            $writes = [];
+            $ui = ['redirects' => [], 'nonceActions' => [], 'noncesCreated' => [], 'responses' => [], 'terminations' => 0];
 
             $verifier = new CoreChecksumVerifier(
                 http: static function (string $url, array $args) use (&$calls, $control): mixed {
@@ -524,8 +825,12 @@ namespace BastionSecurityWP\Tests\Unit {
                 readOption: static function () use (&$store): mixed {
                     return $store[CoreChecksumVerifier::STATE_OPTION_NAME] ?? null;
                 },
-                writeOption: static function (array $value) use (&$store): bool {
+                writeOption: static function (array $value) use (&$store, &$writes, $control): bool {
                     $store[CoreChecksumVerifier::STATE_OPTION_NAME] = $value;
+                    $writes[] = $value;
+                    if (is_callable($control->afterWrite)) {
+                        ($control->afterWrite)($value);
+                    }
 
                     return true;
                 },
@@ -571,9 +876,18 @@ namespace BastionSecurityWP\Tests\Unit {
                     ++$ui['terminations'];
                 },
                 formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+                verifyAjax: fn (): array => $verifier->runBudgeted(CoreIntegrityAdmin::AJAX_BUDGET_SECONDS),
+                sendJson: static function (array $payload, int $status) use (&$ui): void {
+                    $ui['responses'][] = ['status' => $status, 'payload' => $payload];
+                },
+                createNonce: static function (string $action) use (&$ui): string {
+                    $ui['noncesCreated'][] = $action;
+
+                    return 'ajax-nonce';
+                },
             );
 
-            $harness = ['admin' => $admin, 'control' => $control];
+            $harness = ['admin' => $admin, 'control' => $control, 'writes' => &$writes];
             foreach ($calls as $key => &$value) {
                 $harness['calls'][$key] = &$value;
             }
@@ -631,6 +945,18 @@ namespace BastionSecurityWP\Tests\Unit {
                 '_wpnonce' => $nonceValid ? 'valid' : 'wrong',
                 'target' => CoreIntegrityAdmin::TARGET,
                 'command' => $command,
+            ], $extra);
+        }
+
+        /**
+         * @param array<string, string> $extra
+         * @return array<string, string>
+         */
+        private function ajaxPayload(array $extra = []): array
+        {
+            return array_merge([
+                'nonce' => 'valid',
+                'action' => CoreIntegrityAdmin::AJAX_ACTION,
             ], $extra);
         }
     }

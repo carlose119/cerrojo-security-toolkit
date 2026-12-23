@@ -7,11 +7,13 @@ namespace BastionSecurityWP;
 use BastionSecurityWP\Admin\AdministratorAccountAlertAdmin;
 use BastionSecurityWP\Admin\CriticalSettingsAlertAdmin;
 use BastionSecurityWP\Admin\CoreIntegrityAdmin;
+use BastionSecurityWP\Admin\ExposedFileAdmin;
 use BastionSecurityWP\Admin\FileIntegrityAdmin;
 use BastionSecurityWP\Admin\RestRouteControlsAdmin;
 use BastionSecurityWP\Admin\FileEditorAdmin;
 use BastionSecurityWP\Admin\LoginProtectionAdmin;
 use BastionSecurityWP\Admin\OnboardingAdmin;
+use BastionSecurityWP\Admin\KnownVulnerabilitiesAdmin;
 use BastionSecurityWP\Admin\OutdatedSoftwareAdmin;
 use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
 use BastionSecurityWP\Admin\RestExposurePanel;
@@ -23,10 +25,13 @@ use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
 use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\ExposedFileReport;
 use BastionSecurityWP\Security\CoreChecksumVerifier;
 use BastionSecurityWP\Security\FileIntegrityAlertPolicy;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\OnboardingPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\OutdatedSoftwareReport;
 use BastionSecurityWP\Security\WebhookChannelsPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
@@ -71,6 +76,11 @@ final class Bootstrap
         $restRouteControlsPolicy = new RestRouteControlsPolicy();
         $restRouteCatalog = new RestRouteCatalog();
         $restSurfaceSnapshot = new RestSurfaceSnapshot();
+        $knownVulnerabilityReport = new KnownVulnerabilityReport();
+        $exposedFileReport = new ExposedFileReport();
+        $knownVulnerabilityAlertPolicy = new KnownVulnerabilityAlertPolicy(
+            notifyWebhooks: $webhookChannelsPolicy->notify(...),
+        );
 
         $siteHealth = new SiteHealthDiagnostics(
             fileEditorPolicy: $fileEditorPolicy,
@@ -80,6 +90,8 @@ final class Bootstrap
             administratorAccountAlertPolicy: $administratorAccountAlertPolicy,
             xmlRpcPingbackPolicy: $xmlRpcPingbackPolicy,
             restRouteControlsPolicy: $restRouteControlsPolicy,
+            knownVulnerabilityReport: $knownVulnerabilityReport,
+            exposedFileReport: $exposedFileReport,
         );
 
         if (function_exists('add_filter')) {
@@ -116,6 +128,8 @@ final class Bootstrap
             $coreIntegrityAdmin = new CoreIntegrityAdmin(new CoreChecksumVerifier());
             $webhookChannelsAdmin = new WebhookChannelsAdmin($webhookChannelsPolicy);
             $outdatedSoftwareAdmin = new OutdatedSoftwareAdmin(new OutdatedSoftwareReport());
+            $knownVulnerabilitiesAdmin = new KnownVulnerabilitiesAdmin($knownVulnerabilityReport, alertPolicy: $knownVulnerabilityAlertPolicy);
+            $exposedFilesAdmin = new ExposedFileAdmin($exposedFileReport);
             $onboardingPolicy = new OnboardingPolicy(
                 fileEditor: static fn (): FileEditorPolicy => $fileEditorPolicy,
                 loginProtection: static fn (): LoginProtectionPolicy => $loginProtectionPolicy,
@@ -127,6 +141,7 @@ final class Bootstrap
                 pluginActivityAlerts: static fn (): PluginActivityAlertPolicy => $pluginActivityAlertPolicy,
                 fileIntegrityAlerts: static fn (): FileIntegrityAlertPolicy => $fileIntegrityPolicy,
                 webhookChannels: static fn (): WebhookChannelsPolicy => $webhookChannelsPolicy,
+                knownVulnerabilityAlerts: static fn (): KnownVulnerabilityAlertPolicy => $knownVulnerabilityAlertPolicy,
             );
             $onboardingAdmin = new OnboardingAdmin($onboardingPolicy);
             $dashboard = new SecurityDashboard(
@@ -145,6 +160,8 @@ final class Bootstrap
                 webhookChannelsAdmin: $webhookChannelsAdmin,
                 outdatedSoftwareAdmin: $outdatedSoftwareAdmin,
                 onboardingAdmin: $onboardingAdmin,
+                knownVulnerabilitiesAdmin: $knownVulnerabilitiesAdmin,
+                exposedFilesAdmin: $exposedFilesAdmin,
             );
             \add_action('wp_login_failed', $loginProtectionPolicy->recordFailure(...), 10, 2);
             \add_action('wp_login', $loginProtectionPolicy->recordSuccess(...), 10, 2);
@@ -181,8 +198,11 @@ final class Bootstrap
             \add_action('admin_post_' . SecurityHeadersAdmin::POST_ACTION, $securityHeadersAdmin->handleRequest(...));
             \add_action('admin_post_' . FileIntegrityAdmin::POST_ACTION, $fileIntegrityAdmin->handleRequest(...));
             \add_action('admin_post_' . CoreIntegrityAdmin::POST_ACTION, $coreIntegrityAdmin->handleRequest(...));
+            \add_action('wp_ajax_' . CoreIntegrityAdmin::AJAX_ACTION, $coreIntegrityAdmin->handleAjaxRequest(...));
             \add_action('admin_post_' . WebhookChannelsAdmin::POST_ACTION, $webhookChannelsAdmin->handleRequest(...));
             \add_action('admin_post_' . OutdatedSoftwareAdmin::POST_ACTION, $outdatedSoftwareAdmin->handleRequest(...));
+            \add_action('admin_post_' . KnownVulnerabilitiesAdmin::POST_ACTION, $knownVulnerabilitiesAdmin->handleRequest(...));
+            \add_action('admin_post_' . ExposedFileAdmin::POST_ACTION, $exposedFilesAdmin->handleRequest(...));
             \add_action('admin_post_' . OnboardingAdmin::POST_ACTION, $onboardingAdmin->handleRequest(...));
             \add_action(FileIntegrityAdmin::CRON_HOOK, static function () use ($fileIntegrityPolicy): void {
                 // A scheduled event can outlive the switch. When alerting is off, a
@@ -191,6 +211,16 @@ final class Bootstrap
                 if ($fileIntegrityPolicy->isEnabled()) {
                     $fileIntegrityPolicy->check();
                 }
+            });
+            \add_action(KnownVulnerabilityAlertPolicy::CRON_HOOK, static function () use ($knownVulnerabilityReport, $knownVulnerabilityAlertPolicy): void {
+                // A stale event outliving the setting must make no request and
+                // write nothing while the opt-in daily check is off.
+                if (! $knownVulnerabilityAlertPolicy->isEnabled()) {
+                    return;
+                }
+                $knownVulnerabilityReport->run(
+                    static fn (): string => $knownVulnerabilityAlertPolicy->evaluate($knownVulnerabilityReport->lastSnapshot()),
+                );
             });
             // The daily cycle exists only while tripwire alerting is enabled; disabling
             // it through the panel clears the scheduled hook again.
@@ -201,6 +231,15 @@ final class Bootstrap
                 && \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) === false
             ) {
                 \wp_schedule_event((int) \wp_next_scheduled(FileIntegrityAdmin::CRON_HOOK) ?: \time(), 'daily', FileIntegrityAdmin::CRON_HOOK);
+            }
+            // The known-vulnerability daily cycle exists only while its alert setting is enabled.
+            if (
+                $knownVulnerabilityAlertPolicy->isEnabled()
+                && \function_exists('wp_next_scheduled')
+                && \function_exists('wp_schedule_event')
+                && \wp_next_scheduled(KnownVulnerabilityAlertPolicy::CRON_HOOK) === false
+            ) {
+                \wp_schedule_event(\time(), 'daily', KnownVulnerabilityAlertPolicy::CRON_HOOK);
             }
         }
 

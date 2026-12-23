@@ -9,29 +9,51 @@ use Throwable;
 
 /**
  * Stateless WordPress core checksum verification against the official
- * WordPress.org checksum manifest for the exact core version and locale.
+ * WordPress.org checksum manifest for the exact core version and the installed
+ * core package's locale.
  *
- * One run is one bounded slice: it starts at the stored index cursor, visits
- * at most 150 manifest entries and hashes at most 8 MiB, and stops at the
- * slice boundary so the next run continues exactly where this one stopped.
+ * The manifest locale comes from the installed core package: the global
+ * `$wp_local_package` when it is a non-empty string, otherwise `en_US`. The
+ * site or interface locale (`get_locale()`) never selects the manifest. When
+ * the installed package locale is not `en_US` and WordPress.org answers
+ * `checksums: false` for it, the same run requests the `en_US` manifest once;
+ * only `checksums: false` triggers that fallback, so a transport failure,
+ * non-200 status or invalid body keeps its status and makes no second request.
+ * On that fallback `wp-includes/version.php` is not compared and is reported as
+ * skipped (not verified), never as a match or a change, because its hash
+ * carries the package's `$wp_local_package`.
+ *
+ * One single-slice run (`run()`) is one bounded slice: it starts at the stored
+ * index cursor, visits at most 150 manifest entries and hashes at most 8 MiB,
+ * and stops at the slice boundary so the next run continues exactly where this
+ * one stopped. A time-budgeted run (`runBudgeted()`) holds one lock and one
+ * manifest download for several consecutive slices, checking the budget
+ * between slices and persisting the state after every slice, and stops when
+ * the current pass completes instead of crossing into a new one.
  * The only stored state is the pass cursor and its accumulated findings, one
  * option validated fail-closed on every read; a malformed stored value reads
- * as absent.
+ * as absent, and the stored `locale` is the locale of the manifest actually
+ * used so an older state restarts the pass on the next successful run.
  *
  * This is a comparison, not a guarantee and not a repair: it never writes,
  * moves, deletes, quarantines or restores a core file, and it never caches the
- * manifest. A file that is missing, unreadable (md5 or size probe fails) or
- * above the per-file bound is reported as what it is and is never treated as a
- * match. Only files listed in the manifest are compared: a file the manifest
- * does not name is never reported, and a matching manifest file is not proof
- * that the site is clean.
+ * manifest. Entries under `wp-content/` are not compared, counted in the
+ * total or reported, though every manifest entry is still validated first: one
+ * unsafe path or bad hash refuses the whole manifest, and a manifest with
+ * nothing left to compare is `manifest_invalid`. A file that is missing,
+ * unreadable (md5 or size probe fails) or above the per-file bound is reported
+ * as what it is and is never treated as a match. Only files listed in the
+ * manifest are compared: a file the manifest does not name is never reported,
+ * and a matching manifest file is not proof that the site is clean.
  *
  * The manifest itself is fetched on every run and validated fail-closed: an
  * unreachable endpoint or a non-200 status is `manifest_unavailable`, and a
  * body that is not a JSON object with a non-empty checksum map of safe relative
  * paths mapped to lowercase md5 hashes is `manifest_invalid`. Neither status
  * compares a single local file, and both keep the stored cursor and the
- * accumulated findings of the pass untouched.
+ * accumulated findings of the pass untouched. `manifest_not_served` remains
+ * only when no usable manifest is published for the version: the `en_US`
+ * fallback also answers `checksums: false`.
  *
  * An option-based lock (`bastion_security_wp_core_integrity_lock`) keeps two
  * runs from overlapping: a run that finds the lock held returns STATUS_BUSY
@@ -64,7 +86,7 @@ final class CoreChecksumVerifier
     public const STATUS_CHECKED = 'checked';
     public const STATUS_MANIFEST_UNAVAILABLE = 'manifest_unavailable';
     public const STATUS_MANIFEST_INVALID = 'manifest_invalid';
-    /** WordPress.org answered but publishes no checksum manifest for this exact version and locale (`checksums: false`). */
+    /** WordPress.org answered but publishes no checksum manifest for this core version, even in en_US (`checksums: false`). */
     public const STATUS_MANIFEST_NOT_SERVED = 'manifest_not_served';
     /** Returned when another run holds the lock; never stored. */
     public const STATUS_BUSY = 'busy';
@@ -90,6 +112,8 @@ final class CoreChecksumVerifier
     private const RECORD_KEYS = ['total', 'items'];
     private const CHANGED_ITEM_KEYS = ['path', 'expected', 'actual'];
     private const STATUSES = [self::STATUS_CHECKED, self::STATUS_MANIFEST_UNAVAILABLE, self::STATUS_MANIFEST_INVALID, self::STATUS_MANIFEST_NOT_SERVED];
+    /** The installed core package locale when it declares none, and the fallback manifest locale. */
+    private const DEFAULT_LOCALE = 'en_US';
     private const HTTP_TIMEOUT = 15;
     private const USER_AGENT_NAME = 'Cerrojo Security Toolkit';
 
@@ -126,7 +150,11 @@ final class CoreChecksumVerifier
     ) {
         $this->http = Closure::fromCallable($http ?? static fn (string $url, array $args): mixed => \function_exists('wp_remote_get') ? \wp_remote_get($url, $args) : null);
         $this->version = Closure::fromCallable($version ?? static fn (): string => \function_exists('get_bloginfo') ? (string) \get_bloginfo('version') : '');
-        $this->locale = Closure::fromCallable($locale ?? static fn (): string => \function_exists('get_locale') ? (string) \get_locale() : '');
+        $this->locale = Closure::fromCallable($locale ?? static function (): string {
+            $package = $GLOBALS['wp_local_package'] ?? null;
+
+            return is_string($package) && $package !== '' ? $package : self::DEFAULT_LOCALE;
+        });
         $this->root = Closure::fromCallable($root ?? static fn (): string => \defined('ABSPATH') ? (string) \constant('ABSPATH') : '');
         $this->exists = Closure::fromCallable($exists ?? static fn (string $path): bool => \file_exists($path));
         $this->sizeOf = Closure::fromCallable($sizeOf ?? static fn (string $path): int|false => \filesize($path));
@@ -179,6 +207,32 @@ final class CoreChecksumVerifier
      */
     public function run(): array
     {
+        return $this->withLock(fn (): array => $this->runLocked());
+    }
+
+    /**
+     * A time-budgeted run: one lock and one manifest download serve several
+     * consecutive bounded slices. The budget is checked between slices, the
+     * state is persisted after every slice so an interrupted run loses at most
+     * one slice, and the run stops when the current pass completes instead of
+     * crossing into a new pass.
+     *
+     * @return array<string, mixed>
+     */
+    public function runBudgeted(int $budgetSeconds): array
+    {
+        return $this->withLock(fn (): array => $this->runBudgetedLocked($budgetSeconds));
+    }
+
+    /**
+     * Run the work under the existing option lock with ownership, releasing it
+     * after whatever outcome and never releasing a foreign token.
+     *
+     * @param callable(): array<string, mixed> $work
+     * @return array<string, mixed>
+     */
+    private function withLock(callable $work): array
+    {
         $held = $this->lockHeld();
         if (is_string($held) && $held !== '') {
             return ['status' => self::STATUS_BUSY];
@@ -190,7 +244,7 @@ final class CoreChecksumVerifier
         }
 
         try {
-            return $this->runLocked();
+            return $work();
         } finally {
             $this->releaseLock($token);
         }
@@ -322,40 +376,116 @@ final class CoreChecksumVerifier
     /**
      * One bounded verification run over the official manifest.
      *
-     * The run fetches the manifest every time (nothing is cached), then visits
-     * the sorted manifest entries from the stored cursor index: at most
-     * MAX_FILES_PER_RUN entries and at most MAX_BYTES_PER_RUN hashed bytes,
-     * stopping before the entry that would overflow the byte budget so that
-     * entry is the next run's first one. Every visited entry is classified
-     * exactly once: missing, skipped (above MAX_FILE_BYTES), unreadable (the
-     * size or md5 probe failed) or hashed (matched when the md5 equals the
-     * manifest's, changed with both hashes when it differs).
+     * The run fetches the manifest every time (nothing is cached) for the
+     * installed package locale; when that locale is not en_US and the answer is
+     * `checksums: false`, it requests the en_US manifest once in the same run.
+     * It then visits the sorted comparable manifest entries from the stored
+     * cursor index: at most MAX_FILES_PER_RUN entries and at most
+     * MAX_BYTES_PER_RUN hashed bytes, stopping before the entry that would
+     * overflow the byte budget so that entry is the next run's first one. Every
+     * visited entry is classified exactly once: missing, skipped (above
+     * MAX_FILE_BYTES, or `wp-includes/version.php` on the en_US fallback),
+     * unreadable (the size or md5 probe failed) or hashed (matched when the md5
+     * equals the manifest's, changed with both hashes when it differs).
      *
      * Findings accumulate within a pass; the pass completes when the cursor
      * reaches the end of the manifest, and the following run starts a new pass
-     * that clears them. A run whose core version or locale differs from the
-     * stored one restarts the pass, and so does a manifest whose entry count
-     * differs from the stored pass, because the stored index no longer names
-     * the same entry.
+     * that clears them. A run whose core version or manifest locale actually
+     * used differs from the stored one restarts the pass, and so does a
+     * manifest whose filtered entry count differs from the stored pass, because
+     * the stored index no longer names the same entry. Because the fallback is
+     * re-decided identically on every run, a multi-run fallback pass resumes
+     * from its stored cursor and keeps its accumulated findings.
      *
-     * A manifest failure (unreachable, non-200, or invalid shape), or a core
-     * root that cannot be resolved, keeps the stored cursor and accumulated
-     * findings untouched and records only the failure status and the run
-     * timestamp; nothing is compared and no local file is probed.
+     * A manifest failure (unreachable, non-200, unusable shape, or nothing left
+     * to compare after excluding `wp-content/`), or a core root that cannot be
+     * resolved, keeps the stored cursor and accumulated findings untouched and
+     * records only the failure status and the run timestamp; nothing is
+     * compared and no local file is probed.
      *
      * @return array{schema: int, core_version: string, locale: string, cursor: int, total: int, hashed_this_run: int, pass_complete: bool, changed: array{total: int, items: list<array{path: string, expected: string, actual: string}>}, missing: array{total: int, items: list<string>}, unreadable: array{total: int, items: list<string>}, skipped: array{total: int, items: list<string>}, last_run_at: int, status: string}
      */
     private function runLocked(): array
     {
-        $now = 1;
+        $context = $this->preparePass();
+        if (isset($context['failure'])) {
+            return $this->persist($context['failure']);
+        }
+
+        return $this->persist($this->runSlice($context, $context['previous'], (int) $context['now'], 0));
+    }
+
+    /**
+     * Run consecutive bounded slices under the lock already taken, stopping
+     * when the current pass completes or when the budget is spent between
+     * slices, and persisting the state after every slice.
+     *
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
+    private function runBudgetedLocked(int $budgetSeconds): array
+    {
+        $context = $this->preparePass();
+        if (isset($context['failure'])) {
+            return $this->persist($context['failure']);
+        }
+
+        $startedAt = (int) $context['now'];
+        $sliceNow = $startedAt;
+        $previous = $context['previous'];
+        $hashedBefore = 0;
+
+        while (true) {
+            $state = $this->persist($this->runSlice($context, $previous, $sliceNow, $hashedBefore));
+            if (($state['pass_complete'] ?? false) === true) {
+                return $state;
+            }
+
+            try {
+                $current = (int) ($this->clock)();
+            } catch (Throwable) {
+                return $state;
+            }
+
+            if ($current < 1) {
+                $current = $sliceNow;
+            }
+
+            if (($current - $startedAt) >= $budgetSeconds) {
+                return $state;
+            }
+
+            $sliceNow = $current;
+            $hashedBefore = (int) $state['hashed_this_run'];
+            $previous = $state;
+        }
+    }
+
+    /** The current run timestamp, clamped to at least one second. */
+    private function currentTime(): int
+    {
         try {
             $clock = (int) ($this->clock)();
             if ($clock >= 1) {
-                $now = $clock;
+                return $clock;
             }
         } catch (Throwable) {
-            $now = 1;
+            // Fall through to the documented baseline timestamp.
         }
+
+        return 1;
+    }
+
+    /**
+     * Resolve everything a run needs before its slices: clock, stored state,
+     * version, locale, root and the manifest (fetched once, plus at most the
+     * single en_US fallback request, for the whole run).
+     *
+     * @return array<string, mixed>
+     */
+    private function preparePass(): array
+    {
+        $now = $this->currentTime();
 
         $previous = $this->read();
 
@@ -367,28 +497,70 @@ final class CoreChecksumVerifier
             $locale = (string) ($this->locale)();
             $root = rtrim((string) ($this->root)(), "/\\");
         } catch (Throwable) {
-            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE)];
         }
 
         if ($version === '' || $locale === '' || $root === '') {
             // Without the exact core version, the locale, and the core root no
             // manifest comparison can be performed; reporting every file as
             // missing would be a false report, so the run fails closed.
-            return $this->persist($this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, self::STATUS_MANIFEST_UNAVAILABLE)];
         }
 
         $manifest = $this->fetchManifest($version, $locale);
+        $manifestLocale = $locale;
+        $fallback = false;
+        if ($manifest['status'] === self::STATUS_MANIFEST_NOT_SERVED && $locale !== self::DEFAULT_LOCALE) {
+            // No manifest is published for this installed package locale: ask
+            // for the en_US manifest once in the same run. Any other failure
+            // keeps its own status and makes no second request.
+            $manifest = $this->fetchManifest($version, self::DEFAULT_LOCALE);
+            $manifestLocale = self::DEFAULT_LOCALE;
+            $fallback = true;
+        }
+
         if ($manifest['status'] !== null) {
-            return $this->persist($this->fail($previous, $version, $locale, $now, $manifest['status']));
+            return ['failure' => $this->fail($previous, $version, $locale, $now, $manifest['status'])];
         }
 
         $checksums = $manifest['checksums'];
         $paths = array_keys($checksums);
-        $total = count($paths);
+
+        return [
+            'now' => $now,
+            'previous' => $previous,
+            'version' => $version,
+            'locale' => $locale,
+            'manifestLocale' => $manifestLocale,
+            'fallback' => $fallback,
+            'checksums' => $checksums,
+            'paths' => $paths,
+            'total' => count($paths),
+            'root' => $root,
+        ];
+    }
+
+    /**
+     * Compare one bounded slice against the manifest already prepared for the
+     * run, accumulating its findings on the stored pass state.
+     *
+     * @param array<string, mixed> $context
+     * @param array<string, mixed>|null $previous
+     * @return array<string, mixed>
+     */
+    private function runSlice(array $context, ?array $previous, int $now, int $hashedBefore): array
+    {
+        $version = (string) $context['version'];
+        $manifestLocale = (string) $context['manifestLocale'];
+        $fallback = (bool) $context['fallback'];
+        $checksums = $context['checksums'];
+        $paths = $context['paths'];
+        $total = (int) $context['total'];
+        $root = (string) $context['root'];
 
         $restart = $previous === null
             || $previous['core_version'] !== $version
-            || $previous['locale'] !== $locale
+            || $previous['locale'] !== $manifestLocale
             || $previous['total'] !== $total
             || $previous['pass_complete'];
 
@@ -407,6 +579,19 @@ final class CoreChecksumVerifier
         while ($cursor < $total && $visited < self::MAX_FILES_PER_RUN) {
             $relative = (string) $paths[$cursor];
             $expected = $checksums[$relative];
+
+            if ($fallback && $relative === 'wp-includes/version.php') {
+                // The en_US manifest carries the en_US package's
+                // $wp_local_package, so its version.php hash cannot verify a
+                // site running another package locale. Report it as skipped,
+                // never as a match or a change, and probe no local file.
+                self::append($records['skipped'], $relative);
+                ++$visited;
+                ++$cursor;
+
+                continue;
+            }
+
             $absolute = $root . '/' . $relative;
 
             try {
@@ -443,13 +628,13 @@ final class CoreChecksumVerifier
             ++$cursor;
         }
 
-        return $this->persist([
+        return [
             'schema' => self::SCHEMA_VERSION,
             'core_version' => $version,
-            'locale' => $locale,
+            'locale' => $manifestLocale,
             'cursor' => $cursor,
             'total' => $total,
-            'hashed_this_run' => $hashedThisRun,
+            'hashed_this_run' => ($restart ? 0 : $hashedBefore) + $hashedThisRun,
             'pass_complete' => $cursor >= $total,
             'changed' => $records['changed'],
             'missing' => $records['missing'],
@@ -457,7 +642,7 @@ final class CoreChecksumVerifier
             'skipped' => $records['skipped'],
             'last_run_at' => $now,
             'status' => self::STATUS_CHECKED,
-        ]);
+        ];
     }
 
     /**
@@ -470,7 +655,9 @@ final class CoreChecksumVerifier
      * `manifest_invalid`. Both refuse the manifest wholesale: one malformed
      * entry rejects the response instead of being silently dropped, because a
      * partially trusted manifest would report a file as unverifiable when it
-     * was simply not compared.
+     * was simply not compared. Every entry is validated before `wp-content/`
+     * entries are excluded from the comparable map; a manifest with nothing
+     * left to compare is `manifest_invalid`.
      *
      * @return array{status: ?string, checksums: array<string, string>}
      */
@@ -518,7 +705,7 @@ final class CoreChecksumVerifier
         $checksums = $decoded['checksums'] ?? null;
         if ($checksums === false) {
             // WordPress.org answers HTTP 200 with `checksums: false` when it
-            // publishes no manifest for this exact version and locale.
+            // publishes no manifest for this core version and locale.
             return ['status' => self::STATUS_MANIFEST_NOT_SERVED, 'checksums' => []];
         }
 
@@ -537,7 +724,20 @@ final class CoreChecksumVerifier
 
         ksort($valid, SORT_STRING);
 
-        return ['status' => null, 'checksums' => $valid];
+        $comparable = [];
+        foreach ($valid as $path => $hash) {
+            if (str_starts_with((string) $path, 'wp-content/')) {
+                continue;
+            }
+
+            $comparable[(string) $path] = $hash;
+        }
+
+        if ($comparable === []) {
+            return ['status' => self::STATUS_MANIFEST_INVALID, 'checksums' => []];
+        }
+
+        return ['status' => null, 'checksums' => $comparable];
     }
 
     /**

@@ -11,7 +11,9 @@ use BastionSecurityWP\Admin\XmlRpcPingbackAdmin;
 use BastionSecurityWP\Bootstrap;
 use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
     use BastionSecurityWP\Security\RestRouteControlsPolicy;
+use BastionSecurityWP\Security\ExposedFileReport;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
@@ -71,16 +73,18 @@ final class SiteHealthDiagnosticsTest extends TestCase
             'bastion_security_wp_plugin_update_compatibility',
             'bastion_security_wp_rest_surface_inventory',
             'bastion_security_wp_debug_display',
+            'bastion_security_wp_known_vulnerabilities',
+            'bastion_security_wp_exposed_files',
         ], array_keys($tests['direct']));
         self::assertSame('plugin_callback', $tests['async']['plugin_async']['test']);
-        self::assertCount(14, array_unique(array_keys($tests['direct'])));
+        self::assertCount(16, array_unique(array_keys($tests['direct'])));
     }
 
-    public function testSharedReportListContainsExactlyThirteenBastionDiagnosticsInStableOrder(): void
+    public function testSharedReportListContainsExactlyFifteenBastionDiagnosticsInStableOrder(): void
     {
         $results = $this->diagnostics()->reports();
 
-        self::assertCount(13, $results);
+        self::assertCount(15, $results);
         self::assertSame([
             'bastion_security_wp_transport',
             'bastion_security_wp_file_editor',
@@ -95,6 +99,8 @@ final class SiteHealthDiagnosticsTest extends TestCase
             'bastion_security_wp_plugin_update_compatibility',
             'bastion_security_wp_rest_surface_inventory',
             'bastion_security_wp_debug_display',
+            'bastion_security_wp_known_vulnerabilities',
+            'bastion_security_wp_exposed_files',
         ], array_column($results, 'test'));
     }
 
@@ -117,8 +123,10 @@ final class SiteHealthDiagnosticsTest extends TestCase
             'bastion_security_wp_plugin_update_compatibility',
             'bastion_security_wp_rest_surface_inventory',
             'bastion_security_wp_debug_display',
+            'bastion_security_wp_known_vulnerabilities',
+            'bastion_security_wp_exposed_files',
         ], array_column($results, 'test'));
-        self::assertSame(['good', 'good', 'recommended', 'recommended', 'recommended', 'recommended', 'recommended', 'recommended', 'good', 'good', 'recommended', 'recommended', 'good'], array_column($results, 'status'));
+        self::assertSame(['good', 'good', 'recommended', 'recommended', 'recommended', 'recommended', 'recommended', 'recommended', 'good', 'good', 'recommended', 'recommended', 'good', 'recommended', 'recommended'], array_column($results, 'status'));
         self::assertSame(['label', 'status', 'badge', 'description', 'actions', 'test'], array_keys($results[0]));
         self::assertSame(['label' => 'Cerrojo Security Toolkit', 'color' => 'blue'], $results[0]['badge']);
         self::assertStringContainsString('Ownership:', $results[0]['description']);
@@ -668,6 +676,393 @@ final class SiteHealthDiagnosticsTest extends TestCase
         self::assertStringNotContainsString('secret-cookie-value', serialize($transport));
         self::assertSame('good', $editor['status']);
         self::assertStringContainsString('editor is disabled', $editor['description']);
+    }
+
+    public function testKnownVulnerabilityDiagnosticIsRecommendedWhenNoCheckRanAndMakesNoRequest(): void
+    {
+        $calls = 0;
+        $writes = 0;
+        $report = new KnownVulnerabilityReport(
+            httpGet: static function () use (&$calls): mixed { ++$calls; throw new RuntimeException('must not request'); },
+            readOption: static fn (): mixed => null,
+            writeOption: static function () use (&$writes): bool { ++$writes; return true; },
+            lockAcquire: static fn (string $name, string $token): bool => true,
+            lockRead: static fn (string $name): mixed => false,
+            lockRelease: static fn (string $name, string $token): bool => false,
+        );
+        $diagnostics = new SiteHealthDiagnostics(
+            knownVulnerabilityReport: $report,
+            now: static fn (): int => 1_700_000_000,
+        );
+
+        $result = $diagnostics->knownVulnerabilities();
+
+        self::assertSame('recommended', $result['status']);
+        self::assertSame('bastion_security_wp_known_vulnerabilities', $result['test']);
+        self::assertStringContainsString('No known-vulnerability check', $result['description']);
+        self::assertSame(0, $calls);
+        self::assertSame(0, $writes);
+    }
+
+    public function testKnownVulnerabilityDiagnosticIsCriticalWhenAnyComponentIsVulnerableAndCountsNotTrackedAndUnverified(): void
+    {
+        $snapshot = $this->knownSnapshot(1_700_000_000, [
+            $this->knownComponent('core', 'core', 'vulnerable'),
+            $this->knownComponent('plugin', 'single', 'not_tracked'),
+            $this->knownComponent('plugin', 'broken', 'unverified'),
+            $this->knownComponent('plugin', 'fine', 'no_known'),
+        ]);
+        $diagnostics = new SiteHealthDiagnostics(
+            knownVulnerabilityReport: $this->reportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->knownVulnerabilities();
+
+        self::assertSame('critical', $result['status']);
+        self::assertStringContainsString('1 component was not tracked', $result['description']);
+        self::assertStringContainsString('1 component could not be verified', $result['description']);
+        self::assertStringContainsString('not proof of safety', $result['description']);
+    }
+
+    public function testKnownVulnerabilityDiagnosticIsRecommendedWhenOlderThanSevenDaysAndGoodOtherwise(): void
+    {
+        $now = 1_700_000_000;
+        foreach ([
+            'exactly seven days is not older' => [$now - 604800, 'good'],
+            'older than seven days' => [$now - 604801, 'recommended'],
+        ] as $label => [$checkedAt, $expected]) {
+            $diagnostics = new SiteHealthDiagnostics(
+                knownVulnerabilityReport: $this->reportWith($this->knownSnapshot($checkedAt, [
+                    $this->knownComponent('plugin', 'fine', 'no_known'),
+                    $this->knownComponent('plugin', 'single', 'not_tracked'),
+                    $this->knownComponent('plugin', 'broken', 'unverified'),
+                    $this->knownComponent('plugin', 'other', 'not_tracked'),
+                ])),
+                now: static fn (): int => $now,
+            );
+
+            $result = $diagnostics->knownVulnerabilities();
+
+            self::assertSame($expected, $result['status'], $label);
+            self::assertStringContainsString('2 components were not tracked', $result['description'], $label);
+            self::assertStringContainsString('1 component could not be verified', $result['description'], $label);
+        }
+    }
+
+    public function testKnownVulnerabilityDiagnosticIsRecommendedWhenNoComponentWasAnswered(): void
+    {
+        $now = 1_700_000_000;
+        foreach ([
+            'all unverified and not tracked' => [
+                $this->knownComponent('plugin', 'broken', 'unverified'),
+                $this->knownComponent('plugin', 'single', 'not_tracked'),
+            ],
+            'all not tracked' => [
+                $this->knownComponent('plugin', 'single', 'not_tracked'),
+            ],
+            'no components' => [],
+        ] as $label => $components) {
+            $diagnostics = new SiteHealthDiagnostics(
+                knownVulnerabilityReport: $this->reportWith($this->knownSnapshot($now, $components)),
+                now: static fn (): int => $now,
+            );
+
+            $result = $diagnostics->knownVulnerabilities();
+
+            self::assertSame('recommended', $result['status'], $label);
+            self::assertStringContainsString('No component was answered', $result['description'], $label);
+            self::assertStringContainsString('not proof of safety', $result['description'], $label);
+        }
+    }
+
+    public function testKnownVulnerabilityDiagnosticNeverShowsAStaleSnapshotAsCurrent(): void
+    {
+        $now = 1_700_000_000;
+        $checkedAt = $now - 604801;
+        $diagnostics = new SiteHealthDiagnostics(
+            knownVulnerabilityReport: $this->reportWith($this->knownSnapshot($checkedAt, [
+                $this->knownComponent('core', 'core', 'vulnerable'),
+            ])),
+            now: static fn (): int => $now,
+        );
+
+        $result = $diagnostics->knownVulnerabilities();
+
+        self::assertSame('recommended', $result['status'], 'A stale snapshot is never reported as a current critical result.');
+        self::assertStringContainsString('older than 7 days', $result['description']);
+        self::assertStringContainsString('not current', $result['description']);
+        self::assertStringContainsString('run a new check', $result['description']);
+    }
+
+    public function testKnownVulnerabilityDiagnosticTreatsMalformedSnapshotAsNoCheck(): void
+    {
+        $diagnostics = new SiteHealthDiagnostics(
+            knownVulnerabilityReport: $this->reportWith(['schema' => 99, 'broken' => true]),
+            now: static fn (): int => 1_700_000_000,
+        );
+
+        self::assertSame('recommended', $diagnostics->knownVulnerabilities()['status']);
+    }
+
+    public function testExposedFilesDiagnosticIsRecommendedWhenNoCheckRanAndMakesNoRequest(): void
+    {
+        $calls = 0;
+        $writes = 0;
+        $report = new ExposedFileReport(
+            httpGet: static function () use (&$calls): mixed { ++$calls; throw new RuntimeException('must not probe'); },
+            readOption: static fn (): mixed => null,
+            writeOption: static function () use (&$writes): bool { ++$writes; return true; },
+            lockAcquire: static fn (string $name, string $token): bool => true,
+            lockRead: static fn (string $name): mixed => false,
+            lockRelease: static fn (string $name, string $token): bool => false,
+        );
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $report,
+            now: static fn (): int => 1_700_000_000,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('recommended', $result['status']);
+        self::assertSame('bastion_security_wp_exposed_files', $result['test']);
+        self::assertStringContainsString('No exposed-files check', $result['description']);
+        self::assertStringContainsString('not proof of safety', $result['description']);
+        self::assertSame(0, $calls);
+        self::assertSame(0, $writes);
+    }
+
+    #[DataProvider('criticalExposedProbes')]
+    public function testExposedFilesDiagnosticIsCriticalForHighRiskExposedProbes(string $key): void
+    {
+        $snapshot = $this->exposedSnapshot(1_700_000_000, [$key => 'exposed']);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('critical', $result['status'], $key);
+        self::assertStringContainsString('1 probe exposed', $result['description']);
+        self::assertStringContainsString('from the server itself', $result['description']);
+        self::assertStringContainsString('CDN or firewall may answer outside visitors differently', $result['description']);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function criticalExposedProbes(): array
+    {
+        return [
+            'debug_log' => ['debug_log'],
+            'env_file' => ['env_file'],
+            'wp_config_backup' => ['wp_config_backup'],
+            'git_repository' => ['git_repository'],
+        ];
+    }
+
+    #[DataProvider('lowerRiskExposedProbes')]
+    public function testExposedFilesDiagnosticIsRecommendedForOtherExposedProbes(string $key): void
+    {
+        $snapshot = $this->exposedSnapshot(1_700_000_000, [$key => 'exposed']);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        self::assertSame('recommended', $diagnostics->exposedFiles()['status'], $key);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function lowerRiskExposedProbes(): array
+    {
+        return [
+            'uploads_listing' => ['uploads_listing'],
+            'rest_user_listing' => ['rest_user_listing'],
+            'author_enumeration' => ['author_enumeration'],
+        ];
+    }
+
+    public function testExposedFilesDiagnosticIsRecommendedWhenAnyProbeWasUnverifiedAndGoodOnlyWithoutUnverified(): void
+    {
+        $withUnverified = $this->exposedSnapshot(1_700_000_000, ['env_file' => 'not_exposed', 'debug_log' => 'not_exposed', 'git_repository' => 'not_exposed', 'wp_config_backup' => 'not_exposed', 'uploads_listing' => 'not_exposed', 'rest_user_listing' => 'not_exposed', 'author_enumeration' => 'unverified']);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($withUnverified),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('recommended', $result['status'], 'Any unverified probe makes Site Health recommended, never good.');
+        self::assertStringContainsString('0 probes exposed', $result['description']);
+        self::assertStringContainsString('1 probe could not be checked', $result['description']);
+        self::assertStringContainsString('unverified is not proof of safety', $result['description']);
+
+        $allChecked = $this->exposedSnapshot(1_700_000_000, []);
+        $good = (new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($allChecked),
+            now: static fn (): int => 1_700_000_100,
+        ))->exposedFiles();
+        self::assertSame('good', $good['status']);
+        self::assertStringContainsString('0 probes exposed', $good['description']);
+        self::assertStringContainsString('0 probes could not be checked', $good['description']);
+    }
+
+    public function testExposedFilesDiagnosticNamesTheLastSeenExposedDateAsNotCurrent(): void
+    {
+        $lastSeen = 1_700_000_000 - 3600;
+        $snapshot = $this->exposedSnapshot(1_700_000_000, ['debug_log' => 'unverified'], ['debug_log' => $lastSeen]);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('recommended', $result['status']);
+        self::assertStringContainsString(
+            'A probe was last seen exposed on ' . gmdate('Y-m-d H:i:s T', $lastSeen) . ', not current.',
+            $result['description'],
+        );
+    }
+
+    public function testExposedFilesDiagnosticIsRecommendedWhenEveryProbeWasUnverified(): void
+    {
+        $snapshot = $this->exposedSnapshot(1_700_000_000, [
+            'debug_log' => 'unverified',
+            'env_file' => 'unverified',
+            'wp_config_backup' => 'unverified',
+            'git_repository' => 'unverified',
+            'uploads_listing' => 'unverified',
+            'rest_user_listing' => 'unverified',
+            'author_enumeration' => 'unverified',
+        ]);
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith($snapshot),
+            now: static fn (): int => 1_700_000_100,
+        );
+
+        $result = $diagnostics->exposedFiles();
+
+        self::assertSame('recommended', $result['status']);
+        self::assertStringContainsString('0 probes exposed', $result['description']);
+        self::assertStringContainsString('7 probes could not be checked', $result['description']);
+        self::assertStringContainsString('unverified is not proof of safety', $result['description']);
+    }
+
+    public function testExposedFilesDiagnosticTreatsMalformedSnapshotAsNoCheck(): void
+    {
+        $diagnostics = new SiteHealthDiagnostics(
+            exposedFileReport: $this->exposedReportWith(['schema' => 99, 'broken' => true]),
+            now: static fn (): int => 1_700_000_000,
+        );
+
+        self::assertSame('recommended', $diagnostics->exposedFiles()['status']);
+    }
+
+    private function exposedReportWith(mixed $stored): ExposedFileReport
+    {
+        return new ExposedFileReport(
+            httpGet: static function (): never { throw new RuntimeException('Site Health must not probe.'); },
+            readOption: static fn (): mixed => $stored,
+            writeOption: static fn (array $value): bool => false,
+            lockAcquire: static fn (string $name, string $token): bool => true,
+            lockRead: static fn (string $name): mixed => false,
+            lockRelease: static fn (string $name, string $token): bool => false,
+        );
+    }
+
+    /**
+     * @param array<string, string> $statuses
+     * @param array<string, int> $lastExposedAt
+     * @return array<string, mixed>
+     */
+    private function exposedSnapshot(int $checkedAt, array $statuses, array $lastExposedAt = []): array
+    {
+        $probes = [];
+        foreach (ExposedFileReport::PROBE_KEYS as $key) {
+            $status = $statuses[$key] ?? 'not_exposed';
+            $exposedAt = $lastExposedAt[$key] ?? 0;
+            if ($key === ExposedFileReport::PROBE_WP_CONFIG_BACKUP) {
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt, 'suffixes' => $status === 'exposed' ? ['.bak'] : [], 'unchecked_suffixes' => $status === 'unverified' ? ['.bak'] : [], 'unchecked_reasons' => $status === 'unverified' ? ['.bak' => 'timeout'] : []];
+            } elseif ($key === ExposedFileReport::PROBE_REST_USER_LISTING) {
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt, 'user_count' => $status === 'exposed' ? 2 : 0, 'user_count_partial' => false];
+            } else {
+                $probes[] = ['key' => $key, 'status' => $status, 'http_code' => $status === 'unverified' ? 0 : 200, 'reason' => $status === 'unverified' ? 'timeout' : '', 'last_exposed_at' => $exposedAt];
+            }
+        }
+        $requests = [];
+        foreach (ExposedFileReport::REQUEST_KEYS as $requestKey) {
+            $requests[] = ['key' => $requestKey, 'unanswered' => false, 'last_answered_at' => $checkedAt, 'last_exposed_at' => 0, 'last_attempt_at' => $checkedAt];
+        }
+
+        return [
+            'schema' => 4,
+            'checked_at' => $checkedAt,
+            'requests' => $requests,
+            'probes' => $probes,
+        ];
+    }
+
+    private function reportWith(mixed $stored): KnownVulnerabilityReport
+    {
+        return new KnownVulnerabilityReport(
+            httpGet: static function (): never { throw new RuntimeException('Site Health must not make a request.'); },
+            readOption: static fn (): mixed => $stored,
+            writeOption: static fn (array $value): bool => false,
+            lockAcquire: static fn (string $name, string $token): bool => true,
+            lockRead: static fn (string $name): mixed => false,
+            lockRelease: static fn (string $name, string $token): bool => false,
+        );
+    }
+
+    /** @param list<array<string, mixed>> $components
+     *  @return array<string, mixed>
+     */
+    private function knownSnapshot(int $checkedAt, array $components): array
+    {
+        return [
+            'schema' => 2,
+            'checked_at' => $checkedAt,
+            'source' => 'https://www.wpvulnerability.net/',
+            'components' => $components,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function knownComponent(string $kind, string $slug, string $status): array
+    {
+        $entries = [];
+        if ($status === 'vulnerable') {
+            $entries[] = [
+                'uuid' => 'uuid',
+                'source_id' => 'CVE-2024-0001',
+                'name' => 'Vulnerability',
+                'cves' => ['CVE-2024-0001'],
+                'cvss_score' => '7.5',
+                'cvss_severity' => 'high',
+                'min_version' => null,
+                'min_operator' => null,
+                'max_version' => null,
+                'max_operator' => null,
+                'unfixed' => false,
+                'sources' => [],
+            ];
+        }
+
+        return [
+            'kind' => $kind,
+            'slug' => $slug,
+            'name' => ucfirst($slug),
+            'installed' => '1.0',
+            'status' => $status,
+            'unverified_reason' => $status === 'unverified' ? 'transport' : '',
+            'checked_at' => 1_700_000_000,
+            'closed' => false,
+            'closed_reason' => '',
+            'entry_count' => $status === 'vulnerable' ? 1 : 0,
+            'malformed_count' => 0,
+            'entries' => $entries,
+        ];
     }
 
     private function diagnostics(): SiteHealthDiagnostics

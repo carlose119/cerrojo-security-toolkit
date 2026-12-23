@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace BastionSecurityWP;
 
 use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
+use BastionSecurityWP\Security\ExposedFileReport;
 use BastionSecurityWP\Security\RestRouteControlsPolicy;
 use BastionSecurityWP\Security\FileEditorPolicy;
+use BastionSecurityWP\Security\KnownVulnerabilityReport;
 use BastionSecurityWP\Security\LoginProtectionPolicy;
 use BastionSecurityWP\Security\PluginActivityAlertPolicy;
 use BastionSecurityWP\Security\SecurityHeadersPolicy;
@@ -20,6 +22,9 @@ final class SiteHealthDiagnostics
     private Closure $escape;
     private RestSurfaceInventory $restInventory;
     private PluginUpdateCompatibility $pluginUpdateCompatibility;
+    private KnownVulnerabilityReport $knownVulnerabilityReport;
+    private ExposedFileReport $exposedFileReport;
+    private Closure $now;
 
     public function __construct(
         ?callable $observe = null,
@@ -33,11 +38,17 @@ final class SiteHealthDiagnostics
         private readonly ?AdministratorAccountAlertPolicy $administratorAccountAlertPolicy = null,
         private readonly ?XmlRpcPingbackPolicy $xmlRpcPingbackPolicy = null,
         private readonly ?RestRouteControlsPolicy $restRouteControlsPolicy = null,
+        ?KnownVulnerabilityReport $knownVulnerabilityReport = null,
+        ?callable $now = null,
+        ?ExposedFileReport $exposedFileReport = null,
     ) {
         $this->observe = Closure::fromCallable($observe ?? self::observe(...));
         $this->escape = Closure::fromCallable($escape ?? static fn (string $value): string => \esc_html($value));
         $this->restInventory = $restInventory ?? new RestSurfaceInventory();
         $this->pluginUpdateCompatibility = $pluginUpdateCompatibility ?? new PluginUpdateCompatibility();
+        $this->knownVulnerabilityReport = $knownVulnerabilityReport ?? new KnownVulnerabilityReport();
+        $this->exposedFileReport = $exposedFileReport ?? new ExposedFileReport();
+        $this->now = Closure::fromCallable($now ?? static fn (): int => \function_exists('time') ? \time() : 0);
     }
 
     /** @param array<string, mixed> $tests
@@ -116,6 +127,14 @@ final class SiteHealthDiagnostics
             'bastion_security_wp_debug_display' => [
                 'label' => 'Cerrojo: Debug display configuration',
                 'test' => $this->debugDisplay(...),
+            ],
+            'bastion_security_wp_known_vulnerabilities' => [
+                'label' => 'Cerrojo: Known vulnerability check',
+                'test' => $this->knownVulnerabilities(...),
+            ],
+            'bastion_security_wp_exposed_files' => [
+                'label' => 'Cerrojo: Exposed sensitive files',
+                'test' => $this->exposedFiles(...),
             ],
         ];
     }
@@ -440,6 +459,163 @@ final class SiteHealthDiagnostics
         }
     }
 
+    /** @return array<string, mixed> */
+    public function knownVulnerabilities(): array
+    {
+        $label = 'Cerrojo: Known vulnerability check';
+        try {
+            $snapshot = $this->knownVulnerabilityReport->lastSnapshot();
+            if ($snapshot === null) {
+                return $this->result(
+                    DiagnosticStatus::Recommended,
+                    $label,
+                    'Evidence: No known-vulnerability check has been recorded yet.',
+                    'Meaning: Not assessed. A good result only means the stored snapshot is recent and contains no vulnerable component; no known vulnerabilities is not proof of safety, and not tracked and unverified are not either.',
+                    'Remediation: Open Cerrojo Security Toolkit > Overview and run Check known vulnerabilities, or enable the daily check, then review the results.',
+                );
+            }
+
+            $vulnerable = false;
+            $answered = 0;
+            $notTracked = 0;
+            $unverified = 0;
+            foreach ($snapshot['components'] as $component) {
+                $status = is_array($component) ? ($component['status'] ?? '') : '';
+                if ($status === KnownVulnerabilityReport::STATUS_VULNERABLE) {
+                    $vulnerable = true;
+                    ++$answered;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_NO_KNOWN) {
+                    ++$answered;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_NOT_TRACKED) {
+                    ++$notTracked;
+                } elseif ($status === KnownVulnerabilityReport::STATUS_UNVERIFIED) {
+                    ++$unverified;
+                }
+            }
+
+            $trackedText = $notTracked === 1
+                ? '1 component was not tracked'
+                : sprintf('%d components were not tracked', $notTracked);
+            $unverifiedText = sprintf(
+                '%d %s could not be verified',
+                $unverified,
+                $unverified === 1 ? 'component' : 'components',
+            );
+            $checkedAt = (int) $snapshot['checked_at'];
+            $evidence = sprintf(
+                'Evidence: The stored known-vulnerability check was recorded %s; %s and %s.',
+                gmdate('Y-m-d H:i:s T', $checkedAt),
+                $trackedText,
+                $unverifiedText,
+            );
+            try {
+                $now = (int) ($this->now)();
+            } catch (Throwable) {
+                $now = 0;
+            }
+            $future = $now >= 1 && $checkedAt > $now + KnownVulnerabilityReport::CLOCK_SKEW_SECONDS;
+            $stale = $now < 1 || ($now - $checkedAt) > 604800;
+            if ($future) {
+                $evidence .= ' The stored snapshot is dated in the future, so this result is not current; run a new check.';
+            } elseif ($stale) {
+                $evidence .= ' The stored snapshot is older than 7 days, so this result is not current; run a new check.';
+            }
+            if ($answered === 0) {
+                $evidence .= ' No component was answered in the stored snapshot.';
+            }
+            $meaning = 'Meaning: A critical result lists known vulnerabilities that the third-party WPVulnerability database reports for an installed version; a good result only means the stored snapshot is at most 7 days old, has no vulnerable component and answered at least one component, and no known vulnerabilities is not proof of safety. A stale snapshot and a snapshot with no answered component are recommended, never shown as current or good.';
+            $remediation = $stale || $answered === 0
+                ? 'Remediation: Open Cerrojo Security Toolkit > Overview and run Check known vulnerabilities to refresh the stored snapshot; enabling the daily check keeps it current.'
+                : ($vulnerable
+                    ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each affected component and update, replace or remove it. The check only reports what the service answered at that time.'
+                    : 'Remediation: Open Cerrojo Security Toolkit > Overview to review the stored snapshot; enable the daily check to keep it current.');
+
+            $status = DiagnosticStatus::Good;
+            if ($stale || $future) {
+                $status = DiagnosticStatus::Recommended;
+            } elseif ($vulnerable) {
+                $status = DiagnosticStatus::Critical;
+            } elseif ($answered === 0) {
+                $status = DiagnosticStatus::Recommended;
+            }
+
+            return $this->result($status, $label, $evidence, $meaning, $remediation);
+        } catch (Throwable) {
+            return $this->notAssessed($label);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function exposedFiles(): array
+    {
+        $label = 'Cerrojo: Exposed sensitive files';
+        try {
+            $snapshot = $this->exposedFileReport->lastSnapshot();
+            if ($snapshot === null) {
+                return $this->result(
+                    DiagnosticStatus::Recommended,
+                    $label,
+                    'Evidence: No exposed-files check has been recorded yet.',
+                    'Meaning: Not assessed. A good result only means the stored snapshot has no exposed probe; not exposed covers only the listed paths and signatures, and unverified is not proof of safety.',
+                    'Remediation: Open Cerrojo Security Toolkit > Overview and run Check exposed files; the Site Health test only reads the stored snapshot and makes no probe.',
+                );
+            }
+
+            $criticalKeys = [
+                ExposedFileReport::PROBE_DEBUG_LOG,
+                ExposedFileReport::PROBE_ENV_FILE,
+                ExposedFileReport::PROBE_WP_CONFIG_BACKUP,
+                ExposedFileReport::PROBE_GIT_REPOSITORY,
+            ];
+            $critical = false;
+            $otherExposed = 0;
+            $exposedTotal = 0;
+            $unverified = 0;
+            $lastExposedAt = 0;
+            foreach ($snapshot['probes'] as $probe) {
+                $status = is_array($probe) ? ($probe['status'] ?? '') : '';
+                if ($status === ExposedFileReport::STATUS_EXPOSED) {
+                    ++$exposedTotal;
+                    if (in_array($probe['key'] ?? '', $criticalKeys, true)) {
+                        $critical = true;
+                    } else {
+                        ++$otherExposed;
+                    }
+                } elseif ($status === ExposedFileReport::STATUS_UNVERIFIED) {
+                    ++$unverified;
+                    $lastExposedAt = max($lastExposedAt, (int) ($probe['last_exposed_at'] ?? 0));
+                }
+            }
+
+            $evidence = sprintf(
+                'Evidence: The stored exposed-files check was recorded %s; %d %s exposed and %d %s could not be checked.',
+                gmdate('Y-m-d H:i:s T', (int) $snapshot['checked_at']),
+                $exposedTotal,
+                $exposedTotal === 1 ? 'probe' : 'probes',
+                $unverified,
+                $unverified === 1 ? 'probe' : 'probes',
+            );
+            if ($lastExposedAt > 0) {
+                $evidence .= sprintf(' A probe was last seen exposed on %s, not current.', gmdate('Y-m-d H:i:s T', $lastExposedAt));
+            }
+            $meaning = 'Meaning: A critical result means a probe in the high-risk set (debug_log, env_file, wp_config_backup or git_repository) is exposed; recommended covers the other exposed probes, no recorded check or any unverified probe; a good result only means the stored snapshot has no exposed probe and no unverified probe. The check runs from the server itself, so a CDN or firewall may answer outside visitors differently, and not exposed covers only the listed paths; unverified is not proof of safety.';
+            $remediation = $exposedTotal > 0
+                ? 'Remediation: Open Cerrojo Security Toolkit > Overview, review each exposed finding and its remediation line, remove or deny the file, disable directory indexes or restrict the REST users endpoint, then run Check exposed files again. The check only reports what this server observed at that time.'
+                : 'Remediation: Open Cerrojo Security Toolkit > Overview and run Check exposed files; the stored snapshot is what Site Health reads and Site Health makes no probe.';
+
+            $status = DiagnosticStatus::Good;
+            if ($critical) {
+                $status = DiagnosticStatus::Critical;
+            } elseif ($otherExposed > 0 || $unverified > 0) {
+                $status = DiagnosticStatus::Recommended;
+            }
+
+            return $this->result($status, $label, $evidence, $meaning, $remediation);
+        } catch (Throwable) {
+            return $this->notAssessed($label);
+        }
+    }
+
     private static function observe(string $key): mixed
     {
         global $wp_version;
@@ -496,6 +672,8 @@ final class SiteHealthDiagnostics
                 'Cerrojo: Security header preset' => 'security_headers',
                 'Cerrojo: File modification posture' => 'file_modifications',
                 'Cerrojo: Debug display configuration' => 'debug_display',
+                'Cerrojo: Known vulnerability check' => 'known_vulnerabilities',
+                'Cerrojo: Exposed sensitive files' => 'exposed_files',
                 default => 'runtime',
             },
         ];

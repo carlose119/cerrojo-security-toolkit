@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BastionSecurityWP\Tests\Unit;
 
 use BastionSecurityWP\Admin\FileIntegrityAdmin;
+use BastionSecurityWP\Security\KnownVulnerabilityAlertPolicy;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -42,10 +43,34 @@ final class BootstrapWiringTest extends TestCase
                 'admin_post_bastion_security_wp_core_integrity',
                 'admin_post_bastion_security_wp_webhook_channels',
                 'admin_post_bastion_security_wp_outdated_software',
+                'admin_post_bastion_security_wp_known_vulnerabilities',
+                'admin_post_bastion_security_wp_exposed_files',
                 'admin_post_bastion_security_wp_onboarding',
             ],
             $adminPost,
             'Bootstrap must register the exact admin_post mutation handlers in order, including the onboarding quick setup.'
+        );
+    }
+
+    public function testBootstrapRegistersOnlyTheLoggedInCoreIntegrityAjaxAction(): void
+    {
+        $output = $this->runDashboard('integrity');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+
+        $line = $this->scalarMarker($output, 'BASTION_STUB_ACTIONS');
+        $hooks = $line === '' ? [] : explode(',', $line);
+        $ajax = array_values(array_filter($hooks, static fn (string $hook): bool => str_starts_with($hook, 'wp_ajax_')));
+
+        self::assertSame(
+            ['wp_ajax_bastion_security_wp_core_integrity_step'],
+            $ajax,
+            'Bootstrap registers exactly the logged-in core integrity step AJAX action.'
+        );
+        self::assertSame(
+            [],
+            array_values(array_filter($hooks, static fn (string $hook): bool => str_starts_with($hook, 'wp_ajax_nopriv_'))),
+            'No unauthenticated AJAX handler is ever registered.'
         );
     }
 
@@ -72,6 +97,33 @@ final class BootstrapWiringTest extends TestCase
 
         self::assertMatchesRegularExpression('/^BASTION_STUB_OPTIONS=$/m', $output, 'Rendering must not store anything.');
         self::assertStringNotContainsString('BASTION_STUB_OPTIONS=bastion_', $output);
+    }
+
+    public function testOverviewRendersTheKnownVulnerabilityPanelFromTheProductionGraphWithoutWritingAnOption(): void
+    {
+        $output = $this->runDashboard('overview');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+        self::assertStringContainsString(
+            'Known vulnerability check',
+            $output,
+            'Bootstrap must construct the known-vulnerability panel; the administrator must see it.'
+        );
+        self::assertStringContainsString('name="action" value="bastion_security_wp_known_vulnerabilities"', $output);
+        self::assertStringContainsString('Check known vulnerabilities', $output);
+        self::assertMatchesRegularExpression('/^BASTION_STUB_OPTION_WRITES=0$/m', $output, 'Rendering the overview must not make an outbound request or store a snapshot.');
+    }
+
+    public function testOverviewRendersTheExposedFilesPanelFromTheProductionGraphWithoutProbingOrWriting(): void
+    {
+        $output = $this->runDashboard('overview');
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+        self::assertStringContainsString('Exposed sensitive files', $output, 'Bootstrap must construct the exposed-files panel; the administrator must see it.');
+        self::assertStringContainsString('name="action" value="bastion_security_wp_exposed_files"', $output);
+        self::assertStringContainsString('Check exposed files', $output);
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_HTTP_CALLS'), 'Rendering the overview must never probe.');
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_OPTION_WRITES'), 'Rendering the overview must not store a snapshot.');
     }
 
     public function testOtherTabsDoNotRenderTheExposurePanel(): void
@@ -173,14 +225,77 @@ final class BootstrapWiringTest extends TestCase
         self::assertMatchesRegularExpression('/^BASTION_STUB_OPTIONS=$/m', $output, 'A cycle must not store a result while alerting is off.');
     }
 
-    private function runDashboard(string $tab, bool $enableIntegrity = false): string
+    public function testKnownVulnerabilityDailyCronIsScheduledOnceOnlyWhileAlertsAreEnabled(): void
     {
+        $enabled = $this->runDashboard('overview', enableKnownVulnAlerts: true);
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $enabled);
+        $scheduled = $this->marker($enabled, 'BASTION_STUB_SCHEDULED');
+        self::assertCount(1, $scheduled, 'Enabling the daily check schedules exactly one event: ' . var_export($scheduled, true));
+        self::assertSame(KnownVulnerabilityAlertPolicy::CRON_HOOK, $scheduled[0]['hook']);
+        self::assertSame('daily', $scheduled[0]['recurrence']);
+        self::assertGreaterThan(0, $scheduled[0]['timestamp']);
+        self::assertSame([], $this->marker($enabled, 'BASTION_STUB_CRON_CLEARED'));
+
+        $disabled = $this->runDashboard('overview');
+        self::assertSame([], $this->marker($disabled, 'BASTION_STUB_SCHEDULED'), 'The daily check is not scheduled while alerts are off.');
+        self::assertSame([], $this->marker($disabled, 'BASTION_STUB_CRON_CLEARED'));
+    }
+
+    public function testAKnownVulnerabilityCronEventDoesNothingWhileAlertsAreOffEvenWhenItFires(): void
+    {
+        $output = $this->runDashboard('overview', fireKnownCron: true);
+
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $output);
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_HTTP_CALLS'), 'A stale event must make no request while alerts are off.');
+        self::assertSame('0', $this->scalarMarker($output, 'BASTION_STUB_OPTION_WRITES'), 'A stale event must write nothing while alerts are off.');
+        self::assertMatchesRegularExpression('/^BASTION_STUB_OPTIONS=$/m', $output);
+    }
+
+    public function testAKnownVulnerabilityCronEventRunsTheCheckWhenEnabledAndDoesNotOverlapALockedRun(): void
+    {
+        $enabled = $this->runDashboard('overview', enableKnownVulnAlerts: true, fireKnownCron: true);
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $enabled);
+        self::assertSame('1', $this->scalarMarker($enabled, 'BASTION_STUB_HTTP_CALLS'), 'The scheduled run performs the same bounded check.');
+        self::assertStringContainsString('bastion_security_wp_known_vulnerabilities_snapshot', $this->scalarMarker($enabled, 'BASTION_STUB_OPTIONS'));
+
+        $locked = $this->runDashboard('overview', enableKnownVulnAlerts: true, fireKnownCron: true, holdKnownLock: true);
+        self::assertStringContainsString('BASTION_BOOTSTRAP_OK', $locked);
+        self::assertSame('0', $this->scalarMarker($locked, 'BASTION_STUB_HTTP_CALLS'), 'A scheduled run does not overlap a locked manual run.');
+        self::assertSame('0', $this->scalarMarker($locked, 'BASTION_STUB_OPTION_WRITES'), 'A busy scheduled run writes no snapshot.');
+        self::assertStringNotContainsString('bastion_security_wp_known_vulnerabilities_snapshot', $this->scalarMarker($locked, 'BASTION_STUB_OPTIONS'));
+    }
+
+    public function testDeactivationHookClearsBothScheduledChecks(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/cerrojo-security-toolkit.php');
+
+        self::assertStringContainsString('wp_clear_scheduled_hook', $source);
+        self::assertStringContainsString('FileIntegrityAdmin::CRON_HOOK', $source);
+        self::assertStringContainsString('KnownVulnerabilityAlertPolicy::CRON_HOOK', $source);
+    }
+
+    private function runDashboard(
+        string $tab,
+        bool $enableIntegrity = false,
+        bool $enableKnownVulnAlerts = false,
+        bool $fireKnownCron = false,
+        bool $holdKnownLock = false,
+    ): string {
         $root = dirname(__DIR__, 2);
         $runner = $root . '/tests/Unit/fixtures/bootstrap-admin-runner.php';
 
         $env = array_merge(getenv(), ['BASTION_STUB_TAB' => $tab]);
         if ($enableIntegrity) {
             $env['BASTION_STUB_ENABLE_INTEGRITY'] = '1';
+        }
+        if ($enableKnownVulnAlerts) {
+            $env['BASTION_STUB_ENABLE_KNOWN_VULN_ALERTS'] = '1';
+        }
+        if ($fireKnownCron) {
+            $env['BASTION_STUB_FIRE_KNOWN_CRON'] = '1';
+        }
+        if ($holdKnownLock) {
+            $env['BASTION_STUB_HOLD_KNOWN_VULN_LOCK'] = '1';
         }
 
         $process = proc_open(

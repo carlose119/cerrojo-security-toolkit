@@ -111,6 +111,38 @@ namespace {
         }
     }
 
+    if (! function_exists('wp_enqueue_script')) {
+        function wp_enqueue_script(string $handle, string $src = '', array $deps = [], string|bool|null $ver = false, bool $footer = false): bool
+        {
+            $GLOBALS['bastion_enqueued_scripts'][] = compact('handle', 'src', 'deps', 'ver', 'footer');
+
+            return true;
+        }
+    }
+
+    if (! function_exists('wp_localize_script')) {
+        function wp_localize_script(string $handle, string $name, array $data): bool
+        {
+            $GLOBALS['bastion_localized_scripts'][] = compact('handle', 'name', 'data');
+
+            return true;
+        }
+    }
+
+    if (! function_exists('wp_create_nonce')) {
+        function wp_create_nonce(string $action = '-1'): string
+        {
+            return 'nonce-for-' . $action;
+        }
+    }
+
+    if (! function_exists('get_file_data')) {
+        function get_file_data(string $file, array $headers): array
+        {
+            return ['Version' => '0.9.4'];
+        }
+    }
+
     if (! function_exists('sanitize_key')) {
         function sanitize_key(string $value): string
         {
@@ -143,6 +175,7 @@ namespace {
 namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\AdministratorAccountAlertAdmin;
     use BastionSecurityWP\Admin\CriticalSettingsAlertAdmin;
+    use BastionSecurityWP\Admin\ExposedFileAdmin;
     use BastionSecurityWP\Admin\FileIntegrityAdmin;
     use BastionSecurityWP\Admin\RestRouteControlsAdmin;
     use BastionSecurityWP\Admin\RestExposurePanel;
@@ -150,12 +183,14 @@ namespace BastionSecurityWP\Tests\Unit {
     use BastionSecurityWP\Admin\LoginProtectionAdmin;
     use BastionSecurityWP\Admin\CoreIntegrityAdmin;
     use BastionSecurityWP\Admin\OnboardingAdmin;
+    use BastionSecurityWP\Security\CoreChecksumVerifier;
     use BastionSecurityWP\Admin\PluginActivityAlertAdmin;
     use BastionSecurityWP\Admin\SecurityDashboard;
     use BastionSecurityWP\Admin\SecurityHeadersAdmin;
     use BastionSecurityWP\Admin\XmlRpcPingbackAdmin;
     use BastionSecurityWP\Security\AdministratorAccountAlertPolicy;
     use BastionSecurityWP\Security\CriticalSettingsAlertPolicy;
+    use BastionSecurityWP\Security\ExposedFileReport;
     use BastionSecurityWP\Security\RestRouteControlsPolicy;
     use BastionSecurityWP\Security\FileEditorPolicy;
     use BastionSecurityWP\Security\LoginProtectionPolicy;
@@ -176,7 +211,7 @@ namespace BastionSecurityWP\Tests\Unit {
         protected function tearDown(): void
         {
             unset($_GET['tab'], $_GET['bastion_notice'], $_GET['bastion_login_notice'], $_GET['bastion_xmlrpc_pingback_notice'], $_GET['bastion_rest_route_controls_notice'], $_GET['bastion_plugin_alert_notice'], $_GET['bastion_administrator_alert_notice'], $_GET[CriticalSettingsAlertAdmin::NOTICE_QUERY], $_GET[FileIntegrityAdmin::NOTICE_QUERY], $_GET[OnboardingAdmin::NOTICE_QUERY], $_GET[CoreIntegrityAdmin::NOTICE_QUERY]);
-            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles']);
+            unset($GLOBALS['bastion_admin_page_callbacks'], $GLOBALS['bastion_menu_page_calls'], $GLOBALS['bastion_management_page_calls'], $GLOBALS['bastion_admin_hooks'], $GLOBALS['bastion_enqueued_styles'], $GLOBALS['bastion_enqueued_scripts'], $GLOBALS['bastion_localized_scripts']);
         }
 
         public function testRegisterPageAddsATopLevelMenuEntryInsteadOfAToolsSubmenu(): void
@@ -219,6 +254,54 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertSame(['dashicons'], array_column(array_slice($GLOBALS['bastion_enqueued_styles'], 1), 'handle'), 'The dashicons stylesheet is enqueued alongside the plugin style for the tab and card icons.');
         }
 
+        public function testTheCoreIntegrityScriptIsVersionedAndEnqueuedOnlyOnTheIntegrityTab(): void
+        {
+            $GLOBALS['bastion_admin_hooks'] = [];
+            $GLOBALS['bastion_enqueued_styles'] = [];
+            $GLOBALS['bastion_enqueued_scripts'] = [];
+            $GLOBALS['bastion_localized_scripts'] = [];
+            $coreIntegrityAdmin = new CoreIntegrityAdmin(
+                new CoreChecksumVerifier(readOption: static fn (): mixed => null),
+                currentUserCan: static fn (string $capability): bool => $capability === 'manage_options',
+                adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
+                createNonce: static fn (string $action): string => 'nonce-for-' . $action,
+            );
+            $this->dashboard(coreIntegrityAdmin: $coreIntegrityAdmin)->registerPage();
+            $enqueue = $GLOBALS['bastion_admin_hooks']['admin_enqueue_scripts'][0];
+
+            foreach (['overview', 'hardening', 'headers', 'rest-api'] as $tab) {
+                $_GET['tab'] = $tab;
+                $GLOBALS['bastion_enqueued_scripts'] = [];
+                $GLOBALS['bastion_localized_scripts'] = [];
+                $enqueue('toplevel_page_bastion-security-wp');
+                self::assertSame([], $GLOBALS['bastion_enqueued_scripts'], 'The core integrity script is not enqueued on the ' . $tab . ' tab.');
+                self::assertSame([], $GLOBALS['bastion_localized_scripts']);
+            }
+
+            $_GET['tab'] = 'integrity';
+            $GLOBALS['bastion_enqueued_scripts'] = [];
+            $GLOBALS['bastion_localized_scripts'] = [];
+            $enqueue('toplevel_page_other-plugin');
+            self::assertSame([], $GLOBALS['bastion_enqueued_scripts'], 'Another admin page never loads the script.');
+
+            $enqueue('toplevel_page_bastion-security-wp');
+            self::assertCount(1, $GLOBALS['bastion_enqueued_scripts']);
+            $script = $GLOBALS['bastion_enqueued_scripts'][0];
+            self::assertSame('bastion-security-wp-core-integrity', $script['handle']);
+            self::assertSame('https://example.test/wp-content/plugins/cerrojo-security-toolkit/assets/js/core-integrity.js', $script['src']);
+            self::assertSame([], $script['deps'], 'The script has no dependencies.');
+            self::assertSame('0.9.4', $script['ver'], 'The script is enqueued with the real plugin version so updates bust the browser cache.');
+            self::assertNotSame('1.0.0', $script['ver']);
+            self::assertTrue($script['footer']);
+            self::assertCount(1, $GLOBALS['bastion_localized_scripts']);
+            $localized = $GLOBALS['bastion_localized_scripts'][0];
+            self::assertSame('bastionCoreIntegrity', $localized['name']);
+            self::assertSame(CoreIntegrityAdmin::AJAX_ACTION, $localized['data']['action']);
+            self::assertSame('nonce-for-' . CoreIntegrityAdmin::ajaxNonceAction(), $localized['data']['nonce']);
+            self::assertArrayHasKey('strings', $localized['data']);
+            self::assertArrayHasKey('initial', $localized['data']);
+        }
+
         public function testTabsUseNativeMarkupAndOnlyRenderTheActivePanel(): void
         {
             $overview = $this->renderTab('overview');
@@ -233,7 +316,7 @@ namespace BastionSecurityWP\Tests\Unit {
             foreach (['dashicons-dashboard', 'dashicons-shield', 'dashicons-lock', 'dashicons-admin-site-alt3', 'dashicons-media-code'] as $icon) {
                 self::assertStringContainsString('<span class="dashicons ' . $icon . ' bastion-tab-icon" aria-hidden="true"></span>', $overview, 'Every tab carries its decorative dashicon.');
             }
-            self::assertSame(13, substr_count($overview, '<details class="bastion-diagnostic">'));
+            self::assertSame(15, substr_count($overview, '<details class="bastion-diagnostic">'));
             self::assertStringNotContainsString('WordPress file editor lock', $overview);
             self::assertStringNotContainsString('URL Change Alerts', $overview);
             self::assertStringNotContainsString('HTTP security header preset', $overview);
@@ -322,6 +405,43 @@ namespace BastionSecurityWP\Tests\Unit {
             }
         }
 
+        public function testOverviewRendersTheExposedFilesPanelAndOtherTabsDoNot(): void
+        {
+            $report = new ExposedFileReport(
+                httpGet: static function (): mixed { throw new \RuntimeException('Rendering must not probe.'); },
+                homeUrl: static fn (string $path = ''): string => 'https://example.test' . $path,
+                contentUrl: static fn (string $path = ''): string => 'https://example.test/wp-content/' . ltrim($path, '/'),
+                restUrl: static fn (string $path = ''): string => 'https://example.test/wp-json/' . ltrim($path, '/'),
+                uploadsUrl: static fn (): string => 'https://example.test/wp-content/uploads',
+                readOption: static fn (): mixed => null,
+                writeOption: static fn (array $value): bool => false,
+                pluginVersion: static fn (): string => '0.9.4',
+                lockAcquire: static fn (string $name, string $token): bool => true,
+                lockRead: static fn (string $name): mixed => false,
+                lockRelease: static fn (string $name, string $token): bool => false,
+            );
+            $admin = new ExposedFileAdmin(
+                $report,
+                currentUserCan: static fn (string $capability): bool => $capability === 'manage_options',
+                verifyNonce: static fn (string $nonce, string $action): bool => true,
+                nonceField: static fn (string $action): string => '<input type="hidden" name="_wpnonce" value="nonce">',
+                adminUrl: static fn (string $path): string => 'https://example.test/wp-admin/' . $path,
+                requestMethod: static fn (): string => 'GET',
+                safeRedirect: static fn (string $url): bool => true,
+                terminate: static function (): void {},
+                formatDate: static fn (int $timestamp): string => 'DATE-' . (string) $timestamp,
+            );
+
+            $overview = $this->renderTab('overview', exposedFilesAdmin: $admin);
+            self::assertStringContainsString('Exposed sensitive files', $overview);
+            self::assertStringContainsString('Check exposed files', $overview);
+            self::assertStringContainsString('id="bastion-exposed-files"', $overview);
+
+            foreach (['hardening', 'headers', 'rest-api', 'integrity'] as $tab) {
+                self::assertStringNotContainsString('Exposed sensitive files', $this->renderTab($tab, exposedFilesAdmin: $admin));
+            }
+        }
+
         public function testOverviewRendersTheWiredOnboardingQuickSetupWithoutMutatingAnything(): void
         {
             $store = [
@@ -397,12 +517,12 @@ namespace BastionSecurityWP\Tests\Unit {
 
         public function testUnknownAndMalformedTabsFallBackToOverview(): void
         {
-            self::assertSame(13, substr_count($this->renderTab('unknown'), '<details class="bastion-diagnostic">'));
+            self::assertSame(15, substr_count($this->renderTab('unknown'), '<details class="bastion-diagnostic">'));
             $_GET['tab'] = ['headers'];
             ob_start();
             $this->dashboard()->render();
             $html = (string) ob_get_clean();
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(15, substr_count($html, '<details class="bastion-diagnostic">'));
             self::assertStringNotContainsString('HTTP security header preset', $html);
         }
 
@@ -413,9 +533,9 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringContainsString('Total diagnostics', $html);
             self::assertStringContainsString('Good', $html);
             self::assertStringContainsString('Needs attention', $html);
-            self::assertStringContainsString('<span>Total diagnostics</span><strong>13</strong>', $html);
+            self::assertStringContainsString('<span>Total diagnostics</span><strong>15</strong>', $html);
             self::assertStringContainsString('<span>Good</span><strong>4</strong>', $html);
-            self::assertStringContainsString('<span>Needs attention</span><strong>9</strong>', $html);
+            self::assertStringContainsString('<span>Needs attention</span><strong>11</strong>', $html);
             self::assertStringContainsString('<div class="bastion-summary-cards bastion-stats">', $html);
             self::assertStringContainsString('<span class="dashicons dashicons-chart-bar bastion-stat-icon" aria-hidden="true"></span>', $html);
             self::assertStringContainsString('<span class="dashicons dashicons-yes-alt bastion-stat-icon" aria-hidden="true"></span>', $html);
@@ -455,8 +575,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $dashboard->render();
             $html = (string) ob_get_clean();
 
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
-            self::assertSame(13, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
+            self::assertSame(15, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(15, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
             self::assertStringContainsString('Debug display configuration', $html);
             self::assertStringContainsString('HTTPS and admin transport posture', $html);
             self::assertStringContainsString('File editor posture', $html);
@@ -498,8 +618,8 @@ namespace BastionSecurityWP\Tests\Unit {
             $this->dashboard()->render();
             $html = (string) ob_get_clean();
 
-            self::assertSame(13, substr_count($html, '<details class="bastion-diagnostic">'));
-            self::assertSame(13, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
+            self::assertSame(15, substr_count($html, '<details class="bastion-diagnostic">'));
+            self::assertSame(15, substr_count($html, '<summary class="bastion-diagnostic-summary">'));
             self::assertStringNotContainsString('<details class="bastion-diagnostic" open', $html);
             self::assertDoesNotMatchRegularExpression('/<details\b[^>]*\bopen\b/i', $html);
             self::assertStringContainsString('class="bastion-diagnostic-badge bastion-diagnostic-badge--good">Good</span>', $html);
@@ -595,7 +715,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $dashboard->render();
             $html = (string) ob_get_clean();
 
-            self::assertCount(26, $sanitizedFragments);
+            self::assertCount(30, $sanitizedFragments);
             self::assertStringNotContainsString('<script>', $html);
             self::assertStringContainsString('Not assessed', $html);
             self::assertStringContainsString('site-health.php', $html);
@@ -648,6 +768,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $adminFiles = [
                 'AdministratorAccountAlertAdmin.php',
                 'CriticalSettingsAlertAdmin.php',
+                'ExposedFileAdmin.php',
                 'FileEditorAdmin.php',
                 'LoginProtectionAdmin.php',
                 'PluginActivityAlertAdmin.php',
@@ -667,7 +788,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 self::assertStringNotContainsString("notice-' . \$severity", $source, $file);
             }
 
-            foreach (['AdministratorAccountAlertAdmin.php', 'LoginProtectionAdmin.php', 'PluginActivityAlertAdmin.php', 'RestRouteControlsAdmin.php', 'XmlRpcPingbackAdmin.php'] as $file) {
+            foreach (['AdministratorAccountAlertAdmin.php', 'ExposedFileAdmin.php', 'LoginProtectionAdmin.php', 'PluginActivityAlertAdmin.php', 'RestRouteControlsAdmin.php', 'XmlRpcPingbackAdmin.php'] as $file) {
                 $source = (string) file_get_contents($root . '/src/Admin/' . $file);
                 self::assertStringContainsString("\\sanitize_text_field(\\wp_unslash(\$_SERVER['REQUEST_METHOD']))", $source, $file);
             }
@@ -678,11 +799,11 @@ namespace BastionSecurityWP\Tests\Unit {
             self::assertStringNotContainsString('<style>', $dashboard);
         }
 
-        private function renderTab(string $tab, ?RestExposurePanel $panel = null, ?FileIntegrityAdmin $integrityAdmin = null, ?OnboardingAdmin $onboardingAdmin = null): string
+        private function renderTab(string $tab, ?RestExposurePanel $panel = null, ?FileIntegrityAdmin $integrityAdmin = null, ?OnboardingAdmin $onboardingAdmin = null, ?ExposedFileAdmin $exposedFilesAdmin = null): string
         {
             $_GET['tab'] = $tab;
             ob_start();
-            $this->dashboard(restExposurePanel: $panel, fileIntegrityAdmin: $integrityAdmin, onboardingAdmin: $onboardingAdmin)->render();
+            $this->dashboard(restExposurePanel: $panel, fileIntegrityAdmin: $integrityAdmin, onboardingAdmin: $onboardingAdmin, exposedFilesAdmin: $exposedFilesAdmin)->render();
 
             return (string) ob_get_clean();
         }
@@ -698,6 +819,8 @@ namespace BastionSecurityWP\Tests\Unit {
             ?RestExposurePanel $restExposurePanel = null,
             ?FileIntegrityAdmin $fileIntegrityAdmin = null,
             ?OnboardingAdmin $onboardingAdmin = null,
+            ?CoreIntegrityAdmin $coreIntegrityAdmin = null,
+            ?ExposedFileAdmin $exposedFilesAdmin = null,
         ): SecurityDashboard {
             $values = [
                 'wp_debug' => false,
@@ -858,6 +981,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 restExposurePanel: $restExposurePanel,
                 fileIntegrityAdmin: $fileIntegrityAdmin,
                 onboardingAdmin: $onboardingAdmin,
+                coreIntegrityAdmin: $coreIntegrityAdmin,
+                exposedFilesAdmin: $exposedFilesAdmin,
             );
         }
     }

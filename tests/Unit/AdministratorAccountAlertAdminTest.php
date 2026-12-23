@@ -169,7 +169,7 @@ namespace BastionSecurityWP\Tests\Unit {
             $readme = (string) file_get_contents(dirname(__DIR__, 2) . '/README.md');
 
             foreach ([
-                'eleven security tools', 'thirteen Cerrojo diagnostics', 'Administrator Account Alerts',
+                'thirteen security tools', 'fifteen Cerrojo diagnostics', 'Administrator Account Alerts',
                 'comma or newline', '50 recipients', '254 bytes', 'never falls back to `admin_email`',
                 'Administrator role granted', 'Administrator role removed', 'Administrator account deleted',
                 '`add_user_role`', '`remove_user_role`', '`deleted_user`', '`set_user_role`', '`user_register`',
@@ -177,7 +177,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'does not prove who caused', 'IP addresses', 'user agents', 'one plain-text `wp_mail` call per recipient',
                 '`remove_user_from_blog`', '`remove_all_caps`', 'super-admin', 'network deletion',
                 'does not call `switch_to_blog`', 'does not reverse account changes',
-                '`bastion_security_wp_administrator_account_alerts`', 'no enforcement', 'no AJAX or REST mutation path',
+                '`bastion_security_wp_administrator_account_alerts`', 'no enforcement', 'the only AJAX endpoint is the logged-in-only core integrity step action with its own nonce', 'there is no REST mutation path',
             ] as $expected) {
                 self::assertStringContainsString($expected, $readme, $expected);
             }
@@ -226,8 +226,8 @@ namespace BastionSecurityWP\Tests\Unit {
                 'changed/unchanged/failed',
                 'failed control keeps its prior state',
                 'nothing changes on render or on a refused request',
-                'twenty-two options',
-                'eleven security tools',
+                'twenty-nine options',
+                'thirteen security tools',
                 '**Quick setup and global rollback:**',
                 '**WP-CLI:**',
             ] as $expected) {
@@ -247,7 +247,7 @@ namespace BastionSecurityWP\Tests\Unit {
                 'wp cerrojo headers',
                 'Quick setup card on the Overview tab',
                 'acknowledgement',
-                'twenty-two options',
+                'twenty-nine options',
             ] as $expected) {
                 self::assertStringContainsString($expected, $wordpressReadme, $expected);
             }
