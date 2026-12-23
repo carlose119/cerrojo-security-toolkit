@@ -50,7 +50,7 @@ smokeCheck(has_action($hook) !== false, 'Cerrojo management page was not registe
 
 $tests = apply_filters('site_status_tests', []);
 $diagnostics = array_filter(array_keys($tests['direct'] ?? []), static fn (string $key): bool => str_starts_with($key, 'bastion_security_wp_'));
-smokeCheck(count($diagnostics) === 13, 'Expected thirteen registered Cerrojo diagnostics.');
+smokeCheck(count($diagnostics) === 15, 'Expected fifteen registered Cerrojo diagnostics.');
 
 foreach (['overview' => 'bastion-diagnostics', 'hardening' => 'bastion-file-editor', 'headers' => 'bastion-header-actions', 'rest-api' => 'bastion-rest-route-controls'] as $tab => $panel) {
     $_GET = ['page' => FileEditorAdmin::PAGE_SLUG, 'tab' => $tab];
